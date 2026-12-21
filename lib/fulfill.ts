@@ -41,7 +41,8 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
   if (!orderId) return;
   const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
   if (!order || order.status === "paid") return; // idempotent
-  if (session.payment_status !== "paid") return;
+  // "no_payment_required" = a 100%-off promotion code (e.g. an internal test). It fulfils, but brings in $0 revenue.
+  if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") return;
   const email = session.customer_details?.email ?? (order.metadata as { email?: string })?.email ?? "";
   const customer = email ? await upsertCustomer(email, typeof session.customer === "string" ? session.customer : null) : null;
   const pi = typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? null);
