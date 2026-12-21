@@ -8,6 +8,8 @@ import { toView } from "@/lib/view-load";
 import { appUrl } from "@/lib/env";
 import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
+import { RerunPanel } from "@/components/report/RerunPanel";
+import { rerunStatus } from "@/lib/rerun";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -27,7 +29,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
             Payment received — thank you. Your report is being built now; we&apos;ll also email the link to {r.email ?? "you"}.
           </div>
         )}
-        <ProgressView estimate="Usually takes about 10 minutes. We ask every question several times on each engine." id={r.id} token={t!} initial={r.progress ?? null} title={`Building the AI visibility report for ${r.domain}`} />
+        <ProgressView estimate="Usually takes about 10 minutes. We ask every question several times on each engine." id={r.id} token={t!} initial={r.progress ?? null} title={r.source === "rerun" ? `Re-running your AI visibility report for ${r.domain}` : `Building the AI visibility report for ${r.domain}`} />
       </div>
     );
   }
@@ -35,7 +37,36 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   const view = toView(r);
   const upgradeHref = view.kind === "pro" || view.whiteLabel ? undefined : `/checkout?tier=pro&domain=${encodeURIComponent(r.domain)}`;
   const q = `?t=${encodeURIComponent(t!)}`;
-  return <FullReport r={view} upgradeHref={upgradeHref} planHref={`/p/${r.id}${q}`} shareUrl={`${appUrl}/r/${r.id}${q}`} />;
+  // Re-run: compare with the original report.
+  const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
+  const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
+  const rr = await rerunStatus(r);
+  const rerun =
+    rr.state === "none" ? null : (
+      <RerunPanel
+        id={r.id}
+        token={t!}
+        status={
+          rr.state === "available"
+            ? { state: "available", until: rr.until.toISOString() }
+            : rr.state === "early"
+              ? { state: "early", availableFrom: rr.availableFrom.toISOString() }
+              : rr.state === "used"
+                ? { state: "used", href: `/r/${rr.childId}?t=${encodeURIComponent(rr.childToken)}#changes` }
+                : { state: "expired" }
+        }
+      />
+    );
+  return (
+    <FullReport
+      r={view}
+      upgradeHref={upgradeHref}
+      planHref={`/p/${r.id}${q}`}
+      shareUrl={`${appUrl}/r/${r.id}${q}`}
+      previous={previous}
+      rerun={rerun}
+    />
+  );
 }
 
 export default function ReportPage(props: PageProps<"/r/[id]">) {

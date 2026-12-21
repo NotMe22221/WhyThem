@@ -79,7 +79,9 @@ export async function prepare(report: Report) {
   let site: SiteAnalysis;
   const [brandRow] = await db.select().from(schema.brands).where(eq(schema.brands.domain, report.domain));
   const fresh = brandRow?.siteAnalysis && Date.now() - new Date(brandRow.updatedAt).getTime() < 14 * 864e5;
-  if (fresh && (!preset.deepSite || (brandRow.siteAnalysis as { deep?: boolean }).deep)) {
+  // A re-run must re-read the site: that's where the customer made their fixes.
+  const forceFresh = report.source === "rerun";
+  if (fresh && !forceFresh && (!preset.deepSite || (brandRow.siteAnalysis as { deep?: boolean }).deep)) {
     site = brandRow.siteAnalysis as SiteAnalysis;
     await progress(reportId, "site_analysis", `Using recent analysis of ${report.domain}`);
   } else {

@@ -79,8 +79,10 @@ export async function POST(req: NextRequest) {
   await db.insert(schema.prompts).values(prompts.map((x, i) => ({ reportId: r.id, text: x.text.trim(), intent: x.intent, position: i, userEdited: true })));
   await db.update(schema.reports).set({ kind: p.data.tier, email: p.data.email, competitors, status: "awaiting_payment" }).where(eq(schema.reports.id, r.id));
 
-  const addons = p.data.rerun ? ["rerun"] : [];
-  const amount = tier.priceCents + (p.data.rerun ? TIERS.rerun.priceCents : 0);
+  // Pro already includes a re-run: never charge for the add-on there.
+  const withRerun = !!p.data.rerun && p.data.tier === "snapshot";
+  const addons = withRerun ? ["rerun"] : [];
+  const amount = tier.priceCents + (withRerun ? TIERS.rerun.priceCents : 0);
   const [order] = await db
     .insert(schema.orders)
     .values({ tier: p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain } })
@@ -96,7 +98,7 @@ export async function POST(req: NextRequest) {
     return Response.json({ url: `${appUrl}/r/${r.id}?t=${r.accessToken}` });
   }
   const items = [lineItem(`WhyThem ${tier.name} — ${r.domain}`, tier.priceCents, "One-time AI search visibility report. No subscription.")];
-  if (p.data.rerun) items.push(lineItem("Re-run in 30 days (before/after comparison)", TIERS.rerun.priceCents));
+  if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
   const session = await s.checkout.sessions.create({
     mode: "payment",
     line_items: items,

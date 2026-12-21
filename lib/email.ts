@@ -65,6 +65,14 @@ export async function sendReportReady(reportId: string) {
       subject,
       `Hi,\n\nWe asked ChatGPT and Perplexity ${m?.overall?.promptsTotal ?? 5} questions your buyers ask. ${name} came up in ${mine} of ${total} answers.\n\n${lines ? `Who came up instead:\n${lines}\n\n` : ""}Your results: ${url}\n\nThis was a quick check. The full report asks 50 questions across ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude (3 runs each), lists the exact pages AI reads before recommending ${top?.name ?? "your competitors"}, and gives you a ranked fix plan with ready-to-paste copy.\n\nGet it here (one-time $149, 7-day money-back guarantee): ${checkout}\n\nQuestions? Just reply.\n\n— ${env.FOUNDER_NAME}`,
     );
+  } else if (r.source === "rerun" && r.parentReportId) {
+    const [prev] = await db.select({ score: schema.reports.score }).from(schema.reports).where(eq(schema.reports.id, r.parentReportId));
+    const before = prev?.score ?? null;
+    await send(
+      r.email,
+      `Your re-run for ${name}: AI Visibility Score ${before ?? "?"} → ${r.score ?? "?"}`,
+      `Hi,\n\nYour re-run is ready. Same questions, same competitors, asked again on every engine.\n\nSee what changed (score, mentions per engine, questions won and lost): ${url}#changes\n\n${summary.summary ?? ""}\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
+    );
   } else {
     await send(
       r.email,

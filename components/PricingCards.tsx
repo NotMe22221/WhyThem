@@ -31,7 +31,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
           "Outreach list: the pages to get onto",
           "Fact-check of what AI says about you",
           "Fix kit: FAQ, comparison page, pitch emails",
-          "One free re-run within 30 days",
+          "One free re-run with before/after comparison",
         ]}
         href={q("pro")}
         cta="Get the Pro Report"

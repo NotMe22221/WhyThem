@@ -20,6 +20,7 @@ const INCLUDED: Record<Tier, string[]> = {
     "Outreach list: the cited pages that leave you out",
     "Fact-check of what AI says about you",
     "Fix kit: FAQ, comparison page, pitch emails",
+    "One free re-run with before/after comparison",
     "Everything in Snapshot",
   ],
 };
@@ -79,7 +80,7 @@ export function CheckoutFlow(props: {
           reportId: draft.id,
           token: draft.token,
           email,
-          rerun,
+          rerun: rerun && tier === "snapshot",
           prompts: prompts.filter((p) => p.text.trim().length >= 5).slice(0, props.maxPrompts[tier]),
           competitors: competitors.filter((c) => c.name.trim()),
         }),
@@ -94,7 +95,7 @@ export function CheckoutFlow(props: {
   }
 
   const max = props.maxPrompts[tier];
-  const total = PRICE[tier] + (rerun ? 39 : 0);
+  const total = PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0);
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-14">
@@ -220,13 +221,17 @@ export function CheckoutFlow(props: {
           </div>
 
           <div className="card space-y-4 p-6">
-            <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} className="mt-1" />
-              <span>
-                <span className="font-medium">Add a re-run in 30 days (+$39)</span>
-                <span className="block text-xs text-muted">Same questions, same engines — see exactly what changed after your fixes.</span>
-              </span>
-            </label>
+            {tier === "snapshot" ? (
+              <label className="flex items-start gap-3 text-sm">
+                <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} className="mt-1" />
+                <span>
+                  <span className="font-medium">Add a re-run with before/after comparison (+$39)</span>
+                  <span className="block text-xs text-muted">Same questions, same engines. Run it any time from day 7 to day 60 and see exactly what changed after your fixes.</span>
+                </span>
+              </label>
+            ) : (
+              <p className="text-sm text-muted">Includes one free re-run with before/after comparison (any time from day 7 to day 60).</p>
+            )}
             <label className="block text-sm">
               <span className="font-medium">Email for the report</span>
               <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />

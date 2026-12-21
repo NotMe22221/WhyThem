@@ -9,6 +9,7 @@ import { Bar, Cell, Light, ScoreDial, Section, engineLabel, engineShort } from "
 import { CopyButton } from "./CopyButton";
 import { PrintButton } from "./PrintButton";
 import { ShareBar } from "@/components/ShareBar";
+import { Changes } from "./Changes";
 
 const NAV = [
   ["summary", "Scorecard"],
@@ -23,7 +24,21 @@ const NAV = [
   ["method", "Method"],
 ];
 
-export function FullReport({ r, upgradeHref, planHref, shareUrl }: { r: ViewReport; upgradeHref?: string; planHref?: string; shareUrl?: string }) {
+export function FullReport({
+  r,
+  upgradeHref,
+  planHref,
+  shareUrl,
+  previous,
+  rerun,
+}: {
+  r: ViewReport;
+  upgradeHref?: string;
+  planHref?: string;
+  shareUrl?: string;
+  previous?: ViewReport;
+  rerun?: React.ReactNode;
+}) {
   const m = r.metrics;
   const brand = m.site.brandName;
   const engines = m.usableEngines;
@@ -93,6 +108,8 @@ export function FullReport({ r, upgradeHref, planHref, shareUrl }: { r: ViewRepo
       </div>
 
       <div className="mx-auto max-w-6xl px-5">
+        {rerun && <div className="pt-8">{rerun}</div>}
+        {previous && <Changes now={r} before={previous} />}
         {/* 1. Scorecard */}
         <Section n={1} id="summary" title="Executive scorecard">
           <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
