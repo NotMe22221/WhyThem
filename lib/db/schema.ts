@@ -100,6 +100,7 @@ export const reports = pgTable(
     metrics: jsonb("metrics"),
     recommendations: jsonb("recommendations"),
     fixkit: jsonb("fixkit"),
+    planState: jsonb("plan_state").$type<Record<string, boolean>>(), // action-plan checklist: taskId -> done
     techAudit: jsonb("tech_audit"),
     summary: jsonb("summary"),
     error: text("error"),

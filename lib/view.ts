@@ -43,6 +43,7 @@ export type ViewReport = {
   metrics: StoredMetrics;
   fixes: Fix[];
   fixkit: FixKit | null;
+  planState: Record<string, boolean>;
   tech: TechCheck[];
   summary: { headline: string; summary: string };
   whiteLabel: { agencyName?: string; logoUrl?: string; primaryColor?: string; bookingUrl?: string; contactEmail?: string; showPoweredBy?: boolean } | null;

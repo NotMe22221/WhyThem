@@ -5,6 +5,7 @@ import { io } from "next/cache";
 import type { Metadata } from "next";
 import { getReport, tokenOk } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
+import { appUrl } from "@/lib/env";
 import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
 
@@ -33,7 +34,8 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
 
   const view = toView(r);
   const upgradeHref = view.kind === "pro" || view.whiteLabel ? undefined : `/checkout?tier=pro&domain=${encodeURIComponent(r.domain)}`;
-  return <FullReport r={view} upgradeHref={upgradeHref} />;
+  const q = `?t=${encodeURIComponent(t!)}`;
+  return <FullReport r={view} upgradeHref={upgradeHref} planHref={`/p/${r.id}${q}`} shareUrl={`${appUrl}/r/${r.id}${q}`} />;
 }
 
 export default function ReportPage(props: PageProps<"/r/[id]">) {

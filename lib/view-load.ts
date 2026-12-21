@@ -16,6 +16,7 @@ export function toView(r: Row): ViewReport {
     metrics: r.metrics as ViewReport["metrics"],
     fixes: (r.recommendations as ViewReport["fixes"]) ?? [],
     fixkit: (r.fixkit as ViewReport["fixkit"]) ?? null,
+    planState: (r.planState as Record<string, boolean> | null) ?? {},
     tech: (r.techAudit as ViewReport["tech"]) ?? [],
     summary: (r.summary as ViewReport["summary"]) ?? { headline: "", summary: "" },
     whiteLabel: (r.whiteLabel as ViewReport["whiteLabel"]) ?? null,

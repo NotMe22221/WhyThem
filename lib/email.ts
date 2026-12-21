@@ -69,7 +69,7 @@ export async function sendReportReady(reportId: string) {
     await send(
       r.email,
       `Your AI Visibility Report for ${name} is ready`,
-      `Hi,\n\nYour report is ready: ${url}\n\nHeadline: ${summary.headline ?? ""}\n\n${summary.summary ?? ""}\n\nStart with section 9 — your 30-day plan.\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
+      `Hi,\n\nYour report is ready: ${url}\n\nHeadline: ${summary.headline ?? ""}\n\n${summary.summary ?? ""}\n\nYour action plan (tick tasks off, share with your team, add to your calendar or Notion/Trello/Asana):\n${appUrl}/p/${r.id}?t=${r.accessToken}\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
     );
   }
 }

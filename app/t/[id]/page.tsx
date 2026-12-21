@@ -7,6 +7,8 @@ import { getReport, tokenOk } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
 import { pct } from "@/lib/view";
 import { ProgressView } from "@/components/ProgressView";
+import { ShareBar } from "@/components/ShareBar";
+import { appUrl } from "@/lib/env";
 import { PricingCards } from "@/components/PricingCards";
 import { Bar, ScoreDial, engineLabel } from "@/components/report/parts";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
@@ -141,6 +143,30 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
               </li>
             ))}
           </ol>
+        </div>
+
+        <div className="no-print mt-6 grid gap-4 md:grid-cols-2">
+          <div className="card p-5">
+            <p className="font-medium">Turn these into a plan</p>
+            <p className="mt-1 text-sm text-muted">A checklist with due dates you can tick off, add to your calendar, or import into Notion, Trello or Asana.</p>
+            <a href={`/p/${v.id}?t=${encodeURIComponent(t!)}`} className="btn-ghost mt-4 inline-flex">
+              Open action plan
+            </a>
+          </div>
+          <div className="card p-5">
+            <p className="font-medium">Share this result</p>
+            <p className="mt-1 text-sm text-muted">Send it to your co-founder or team, or post it.</p>
+            <ShareBar
+              className="mt-4"
+              url={`${appUrl}/t/${v.id}?t=${encodeURIComponent(t!)}`}
+              title={`${brand}: AI visibility check`}
+              text={
+                rivals[0]
+                  ? `ChatGPT & Perplexity mentioned ${brand} in ${mentioned} of ${asked} answers. ${rivals[0].name} came up in ${Math.round(rivals[0].mentionRate * asked)}.`
+                  : `How ChatGPT & Perplexity see ${brand}:`
+              }
+            />
+          </div>
         </div>
 
         {v.whiteLabel ? (

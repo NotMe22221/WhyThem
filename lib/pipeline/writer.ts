@@ -63,6 +63,17 @@ const FixKitSchema = z.object({
   factsPage: z.string().default(""),
   pitchEmails: z.array(z.object({ to: z.string(), subject: z.string(), body: z.string() })).default([]),
   redditGuide: z.array(z.string()).default([]),
+  contentPlan: z
+    .array(
+      z.object({
+        week: z.number().int().min(1).max(4),
+        channel: z.enum(["LinkedIn", "X", "Reddit", "YouTube", "Blog"]),
+        title: z.string(),
+        angle: z.string(),
+        question: z.string().default(""),
+      }),
+    )
+    .default([]),
 });
 export type FixKit = z.infer<typeof FixKitSchema> & { faqJsonLd?: string; orgJsonLd?: string };
 
@@ -82,7 +93,7 @@ export async function writeFixKit(args: {
     schema: FixKitSchema,
     name: "fix_kit",
     reportId: args.reportId,
-    maxOutputTokens: 6000,
+    maxOutputTokens: 8000,
     system:
       "You are a senior content strategist who specializes in getting brands recommended by AI assistants. Write practical, honest, ready-to-use assets. Ground every claim in the provided site facts; never invent statistics, customers, awards or prices. Plain, specific language. No hype words.",
     user: `Brand profile: ${JSON.stringify(profile).slice(0, 5000)}
@@ -96,7 +107,8 @@ Write JSON with:
 - comparisonPage: {h1, intro (2 sentences), rows[{feature, us, them}] using only known facts ("—" if unknown), whoShouldChoose (honest), faq[3]} for "${profile.brandName} vs ${args.topCompetitors[0] ?? "alternatives"}".
 - factsPage: markdown "${profile.brandName} at a glance" page (what it is, who it's for, pricing summary, key features, founded/HQ if known, links).
 - pitchEmails: one per listicle above {to: article title, subject, body ≤120 words, use {author_first_name}}.
-- redditGuide: 5 short rules + 2 example helpful replies (as strings).`,
+- redditGuide: 5 short rules + 2 example helpful replies (as strings).
+- contentPlan: a 4-week social & community plan, 3 items per week (12 total) {week 1–4, channel LinkedIn|X|Reddit|YouTube|Blog, title (the post/video/thread), angle (1–2 sentences: what to say and which fact to use), question (the buyer question it targets, from the list above)}. Favour channels AI engines cite (Reddit threads, YouTube comparisons, blog/comparison posts). Each item must be genuinely useful to a buyer, not an ad; Reddit items are helpful answers with disclosed affiliation.`,
   });
   if (!kit) return null;
   const faqJsonLd = JSON.stringify(

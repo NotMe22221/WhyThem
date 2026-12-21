@@ -1,0 +1,44 @@
+"use client";
+import { useEffect, useState } from "react";
+
+/** Share a link via WhatsApp, LinkedIn, X, email, the phone's share sheet, or copy. */
+export function ShareBar({ url, text, title = "Share", className = "" }: { url: string; text: string; title?: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const [canNative, setCanNative] = useState(false);
+  useEffect(() => setCanNative(typeof navigator !== "undefined" && "share" in navigator), []);
+  const e = encodeURIComponent;
+  const links = [
+    { name: "WhatsApp", href: `https://wa.me/?text=${e(`${text} ${url}`)}` },
+    { name: "LinkedIn", href: `https://www.linkedin.com/sharing/share-offsite/?url=${e(url)}` },
+    { name: "X", href: `https://x.com/intent/post?text=${e(text)}&url=${e(url)}` },
+    { name: "Email", href: `mailto:?subject=${e(title)}&body=${e(`${text}\n\n${url}`)}` },
+  ];
+  const btn = "rounded-lg border border-line bg-white px-3 py-1.5 text-sm hover:bg-stone-50";
+  return (
+    <div className={`no-print flex flex-wrap items-center gap-2 ${className}`}>
+      {canNative && (
+        <button
+          className={btn}
+          onClick={() => navigator.share({ title, text, url }).catch(() => {})}
+        >
+          Share…
+        </button>
+      )}
+      {links.map((l) => (
+        <a key={l.name} href={l.href} target="_blank" rel="noopener noreferrer" className={btn}>
+          {l.name}
+        </a>
+      ))}
+      <button
+        className={btn}
+        onClick={async () => {
+          await navigator.clipboard.writeText(url);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        }}
+      >
+        {copied ? "Link copied" : "Copy link"}
+      </button>
+    </div>
+  );
+}

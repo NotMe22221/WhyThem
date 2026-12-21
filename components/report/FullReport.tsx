@@ -8,6 +8,7 @@ import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
 import { Bar, Cell, Light, ScoreDial, Section, engineLabel, engineShort } from "./parts";
 import { CopyButton } from "./CopyButton";
 import { PrintButton } from "./PrintButton";
+import { ShareBar } from "@/components/ShareBar";
 
 const NAV = [
   ["summary", "Scorecard"],
@@ -22,7 +23,7 @@ const NAV = [
   ["method", "Method"],
 ];
 
-export function FullReport({ r, upgradeHref }: { r: ViewReport; upgradeHref?: string }) {
+export function FullReport({ r, upgradeHref, planHref, shareUrl }: { r: ViewReport; upgradeHref?: string; planHref?: string; shareUrl?: string }) {
   const m = r.metrics;
   const brand = m.site.brandName;
   const engines = m.usableEngines;
@@ -68,10 +69,20 @@ export function FullReport({ r, upgradeHref }: { r: ViewReport; upgradeHref?: st
               {engines.length} AI engines · {m.overall.promptsTotal} buyer questions · {totalAnswers} AI answers analysed
             </p>
           </div>
-          <div className="no-print flex gap-2">
+          <div className="no-print flex flex-wrap gap-2">
+            {planHref && (
+              <Link href={planHref} className="btn-primary">
+                Open action plan
+              </Link>
+            )}
             <PrintButton />
           </div>
         </div>
+        {shareUrl && (
+          <div className="mx-auto max-w-6xl px-5 pb-4">
+            <ShareBar url={shareUrl} title={`${brand}: AI visibility report`} text={`Our AI visibility report for ${brand}: who ChatGPT, Gemini and Perplexity recommend, and what to fix.`} />
+          </div>
+        )}
         <nav className="no-print mx-auto flex max-w-6xl gap-4 overflow-x-auto px-5 pb-3 text-sm text-muted">
           {NAV.map(([id, l]) => (
             <a key={id} href={`#${id}`} className="whitespace-nowrap hover:text-foreground">
@@ -462,6 +473,17 @@ export function FullReport({ r, upgradeHref }: { r: ViewReport; upgradeHref?: st
 
         {/* 9. Plan */}
         <Section n={9} id="plan" title="Your 30/60/90-day plan" intro="Quick wins first, then the higher-impact off-site work that takes longer. Within each phase, fixes are ranked by strength of evidence.">
+          {planHref && (
+            <div className="no-print card mb-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm">
+                <span className="font-medium">Turn this into a checklist.</span>{" "}
+                <span className="text-muted">Tick tasks off with your team, add them to your calendar, or import them into Notion, Trello or Asana.</span>
+              </p>
+              <Link href={planHref} className="btn-primary shrink-0">
+                Open action plan
+              </Link>
+            </div>
+          )}
           <div className="space-y-8">
             {[30, 60, 90].map((phase) => {
               const list = r.fixes.filter((f) => f.phase === phase);
@@ -600,6 +622,21 @@ function FixKitView({ kit }: { kit: NonNullable<ViewReport["fixkit"]> }) {
         <Asset key={i} title={`Pitch email: ${e.to}`} text={`Subject: ${e.subject}\n\n${e.body}`} />
       ))}
       {kit.redditGuide.length > 0 && <Asset title="Reddit participation guide" text={kit.redditGuide.map((x) => `• ${x}`).join("\n")} />}
+      {(kit.contentPlan ?? []).length > 0 && (
+        <Asset
+          title="4-week social & community content plan"
+          text={[1, 2, 3, 4]
+            .map(
+              (w) =>
+                `WEEK ${w}\n` +
+                (kit.contentPlan ?? [])
+                  .filter((c) => c.week === w)
+                  .map((c) => `• ${c.channel}: ${c.title}\n  ${c.angle}${c.question ? `\n  Targets: "${c.question}"` : ""}`)
+                  .join("\n"),
+            )
+            .join("\n\n")}
+        />
+      )}
     </div>
   );
 }
