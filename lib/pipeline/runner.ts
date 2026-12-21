@@ -15,7 +15,7 @@ import { buildFixes, outreachTargets } from "@/lib/analysis/recommendations";
 import { classifySource } from "@/lib/domains";
 import * as cdev from "@/lib/contextdev";
 import { logCost } from "@/lib/costs";
-import { sendReportReady } from "@/lib/email";
+import { sendAdminAlert, sendReportReady } from "@/lib/email";
 import type { ReportProgress } from "@/lib/db/schema";
 
 type Report = typeof schema.reports.$inferSelect;
@@ -90,6 +90,40 @@ export async function runReport(reportId: string): Promise<void> {
       .set({ status: terminal ? "failed" : "queued", error: message.slice(0, 1000), lockedUntil: null })
       .where(eq(schema.reports.id, reportId));
   }
+}
+
+/** Email the owner once per report when an engine failed on most of its questions (e.g. provider out of credit). */
+async function alertOnEngineFailures(report: Report, totalJobs: number) {
+  if (!totalJobs) return;
+  const db = await getDb();
+  const runs = await db
+    .select({ engine: schema.engineRuns.engine, ok: schema.engineRuns.ok, noResult: schema.engineRuns.noResult, error: schema.engineRuns.error })
+    .from(schema.engineRuns)
+    .where(eq(schema.engineRuns.reportId, report.id));
+  const byEngine = new Map<string, { total: number; failed: number; error?: string }>();
+  for (const r of runs) {
+    const e = byEngine.get(r.engine) ?? { total: 0, failed: 0 };
+    e.total++;
+    if (!r.ok && !r.noResult) {
+      e.failed++;
+      e.error ??= r.error ?? undefined;
+    }
+    byEngine.set(r.engine, e);
+  }
+  const bad = [...byEngine.entries()].filter(([, e]) => e.total >= 3 && e.failed / e.total >= 0.5);
+  if (!bad.length) return;
+  const [already] = await db
+    .select({ id: schema.events.id })
+    .from(schema.events)
+    .where(and(eq(schema.events.name, "engine_alert"), eq(schema.events.reportId, report.id)))
+    .limit(1);
+  if (already) return;
+  await db.insert(schema.events).values({ name: "engine_alert", reportId: report.id, props: { engines: bad.map(([k]) => k) } });
+  const lines = bad.map(([k, e]) => `- ${k}: ${e.failed} of ${e.total} calls failed. Error: ${e.error ?? "unknown"}`).join("\n");
+  await sendAdminAlert(
+    `${bad.map(([k]) => k).join(", ")} failing (${report.kind} report for ${report.domain})`,
+    `An AI engine failed on most questions in a ${report.kind}${report.orderId ? " (PAID)" : ""} report for ${report.domain}.\n\n${lines}\n\nCommon causes: provider balance used up (DataForSEO / Perplexity / OpenAI / Anthropic), an expired or wrong API key, or a provider outage.\nCheck /admin -> Engine health and Recent engine errors. Paid customers can use their free re-run once it's fixed.`,
+  ).catch((e) => console.error("[alert]", e));
 }
 
 /** Hand over to a fresh invocation (best effort; the progress page and the 15-minute schedule also resume runs). */
@@ -252,6 +286,7 @@ async function execute(report: Report, deadline: number) {
   };
   await Promise.all(Array.from({ length: Math.min(24, Math.max(1, todo.length)) }, worker));
   if (idx < todo.length) throw new TimeUp();
+  await alertOnEngineFailures(report, jobs.length);
   await progress(reportId, "extracting", "Reading every answer for brands, quotes and sources…");
 
   /* ---- Step 5: extraction ---- */

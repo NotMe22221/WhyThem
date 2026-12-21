@@ -104,3 +104,12 @@ export async function sendAgencyWelcome(email: string, url: string, credits: num
     `Thanks for buying an agency pack — you have ${credits} white-label reports.\n\nSet up your branding and run your first client report here:\n${url}\n\nTip: start with a prospect you're pitching this month.\n\n— ${env.FOUNDER_NAME}`,
   );
 }
+
+/** Ops alert to the owner (ADMIN_EMAIL). Never sent to customers. */
+export async function sendAdminAlert(subject: string, text: string) {
+  if (!env.ADMIN_EMAIL) {
+    console.warn(`[alert] ${subject}\n${text}`);
+    return;
+  }
+  await send(env.ADMIN_EMAIL, `[WhyThem alert] ${subject}`, text);
+}

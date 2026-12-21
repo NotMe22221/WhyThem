@@ -111,6 +111,21 @@ async function AdminInner() {
       <p className="mt-1 text-sm text-muted">
         Live-mode orders only. Profit = revenue − refunds − disputes − Stripe fees − direct product costs − marketing (the contest formula; fixed costs excluded).
       </p>
+      {engineHealth.some((h) => h.failed >= 3 && h.failed / h.total >= 0.3) && (
+        <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          <p className="font-semibold">An AI engine is failing often:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {engineHealth
+              .filter((h) => h.failed >= 3 && h.failed / h.total >= 0.3)
+              .map((h) => (
+                <li key={h.engine}>
+                  {h.engine}: {h.failed} of {h.total} calls failed in the last 7 days
+                </li>
+              ))}
+          </ul>
+          <p className="mt-2">See &ldquo;Recent engine errors&rdquo; below for the exact message. Usually a provider balance has run out or a key is wrong.</p>
+        </div>
+      )}
       <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Kpi l="Verified profit" v={usd(profit)} strong />
         <Kpi l="Gross revenue" v={usd(o.gross)} />
