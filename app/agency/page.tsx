@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
@@ -15,6 +16,7 @@ type Kind = "snapshot" | "pro" | "teaser";
 const CREDIT_COL = { snapshot: "creditsSnapshot", pro: "creditsPro", teaser: "creditsTeaser" } as const;
 
 async function requireAgency() {
+  await io();
   const id = await getAgencySession();
   if (!id) redirect("/agency/signin");
   const db = await getDb();

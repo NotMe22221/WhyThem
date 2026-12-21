@@ -20,12 +20,39 @@ async function SampleInner() {
     .orderBy(desc(schema.reports.completedAt))
     .limit(1);
   if (!r) {
+    const sections = [
+      ["Executive scorecard", "Your 0–100 AI Visibility Score, mention rate per engine with a confidence range, and the 3 fixes to start with."],
+      ["What AI says about you", "Verbatim quotes from each engine, plus a fact-check of what they get wrong (Pro)."],
+      ["Who gets recommended instead", "Share of voice for you and every competitor, per engine, including brands you didn't know AI was recommending."],
+      ["Question-by-question evidence", "Every buyer question, who won it, and how often each engine mentioned you."],
+      ["Where AI gets its information", "The listicles, review sites, Reddit threads and videos AI cites, and which ones leave you out (your outreach list)."],
+      ["Technical checks", "Whether AI crawlers can read your site, plus content that only loads with JavaScript."],
+      ["Content gaps", "Comparison, alternatives, pricing and FAQ pages AI leans on, and whether you have them."],
+      ["Fix kit (Pro)", "Ready-to-paste FAQ, comparison page outline, facts page and pitch emails."],
+      ["30/60/90-day plan", "Every fix ranked by the strength of the evidence behind it."],
+      ["Methodology", "Exactly how each engine was queried, when, and how the score is calculated."],
+    ];
     return (
-      <div className="mx-auto max-w-xl px-5 py-24 text-center">
-        <h1 className="text-2xl font-semibold">Sample report coming soon</h1>
+      <div className="mx-auto max-w-3xl px-5 py-16">
+        <p className="eyebrow">What&apos;s in a report</p>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">10 sections. Every number traced back to a real AI answer.</h1>
         <p className="mt-3 text-muted">
-          In the meantime, <a className="underline" href="/#check">run a free check on your own site</a>.
+          The fastest way to see it is on your own company: the free check takes about 60 seconds and shows your score, who AI recommends instead, and your top fixes.
         </p>
+        <ol className="mt-8 space-y-3">
+          {sections.map(([t, d], i) => (
+            <li key={t} className="card flex gap-4 p-4">
+              <span className="font-mono text-sm text-muted">{String(i + 1).padStart(2, "0")}</span>
+              <span>
+                <span className="font-medium">{t}</span>
+                <span className="mt-1 block text-sm text-muted">{d}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <a href="/#check" className="btn-accent mt-8 inline-flex">
+          Check my AI visibility, free
+        </a>
       </div>
     );
   }

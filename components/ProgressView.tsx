@@ -13,7 +13,7 @@ const STEPS: [string, string][] = [
   ["recommending", "Building your fix plan"],
 ];
 
-export function ProgressView({ id, token, initial, title }: { id: string; token: string; initial: P | null; title: string }) {
+export function ProgressView({ id, token, initial, title, estimate }: { id: string; token: string; initial: P | null; title: string; estimate?: string }) {
   const router = useRouter();
   const [p, setP] = useState<P | null>(initial);
   const [status, setStatus] = useState<string>(initial?.step ?? "queued");
@@ -45,6 +45,10 @@ export function ProgressView({ id, token, initial, title }: { id: string; token:
     <div className="mx-auto max-w-2xl px-5 py-20">
       <p className="eyebrow">Working on it</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">{title}</h1>
+      {estimate && <p className="mt-2 text-sm text-muted">{estimate}</p>}
+      <p className="sr-only" aria-live="polite">
+        {status === "complete" ? "Your report is ready." : idx >= 0 ? `Step ${idx + 1} of ${STEPS.length}: ${STEPS[idx][1]}` : "Queued"}
+      </p>
       <div className="card mt-8 p-6">
         <ol className="space-y-3">
           {STEPS.map(([k, label], i) => {
@@ -69,8 +73,15 @@ export function ProgressView({ id, token, initial, title }: { id: string; token:
           })}
         </ol>
         {p?.step === "running_engines" && p.total > 0 && (
-          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-stone-100">
-            <div className="h-full bg-accent transition-all" style={{ width: `${Math.round((p.done / p.total) * 100)}%` }} />
+          <div
+            className="mt-5 h-1.5 overflow-hidden rounded-full bg-stone-100"
+            role="progressbar"
+            aria-label="AI answers collected"
+            aria-valuemin={0}
+            aria-valuemax={p.total}
+            aria-valuenow={p.done}
+          >
+            <div className="h-full bg-accent transition-all motion-reduce:transition-none" style={{ width: `${Math.round((p.done / p.total) * 100)}%` }} />
           </div>
         )}
         <div className="mt-6 space-y-1 border-t border-line pt-4 font-mono text-xs text-muted">
@@ -78,9 +89,13 @@ export function ProgressView({ id, token, initial, title }: { id: string; token:
             <p key={m.at + m.text}>› {m.text}</p>
           ))}
         </div>
-        {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-4 text-sm text-red-700">
+            {error}
+          </p>
+        )}
       </div>
-      <p className="mt-6 text-sm text-muted">You can close this page. We&apos;ll email you when it&apos;s ready.</p>
+      <p className="mt-6 text-sm text-muted">It&apos;s safe to close this page. We&apos;ll email you the link when it&apos;s ready, and this page updates by itself.</p>
     </div>
   );
 }

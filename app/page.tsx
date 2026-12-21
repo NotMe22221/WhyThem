@@ -15,13 +15,19 @@ export default function Home() {
             See who ChatGPT recommends <span className="text-accent">instead of you.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
-            WhyThem asks ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your buyers ask, hundreds of times. Then it
-            shows who they recommend, which pages they read, and exactly what to fix. One-time report, ready in about 10 minutes.
+            We ask ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your buyers ask, then show who they recommend, which pages
+            they trust, and what to fix. Free check in about 60 seconds.
           </p>
         </div>
         <div className="card mt-10 max-w-3xl p-5 shadow-sm">
           <TeaserForm />
         </div>
+        <p className="mt-4 text-sm text-muted">
+          Want to see what you get first?{" "}
+          <Link href="/sample" className="font-medium text-foreground underline underline-offset-4">
+            See a sample report
+          </Link>
+        </p>
         <div className="mt-6 flex flex-wrap gap-2 text-xs text-muted">
           {ENGINES.map((e) => (
             <span key={e} className="rounded-full border border-line bg-white px-3 py-1">{e}</span>

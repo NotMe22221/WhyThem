@@ -13,17 +13,28 @@ type Draft = {
 };
 
 const PRICE: Record<Tier, number> = { snapshot: 49, pro: 149 };
+const INCLUDED: Record<Tier, string[]> = {
+  snapshot: ["30 buyer questions × 5 AI engines", "Competitor share of voice and leaderboard", "Map of the pages AI cites", "Technical checks", "30/60/90-day fix plan"],
+  pro: [
+    "50 buyer questions × 6 engines, 3 runs each",
+    "Outreach list: the cited pages that leave you out",
+    "Fact-check of what AI says about you",
+    "Fix kit: FAQ, comparison page, pitch emails",
+    "Everything in Snapshot",
+  ],
+};
 
 export function CheckoutFlow(props: {
   initialTier: Tier;
   initialDomain: string;
+  initialEmail?: string;
   teaserId?: string;
   teaserToken?: string;
   maxPrompts: Record<Tier, number>;
 }) {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(props.initialEmail ?? "");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [prompts, setPrompts] = useState<Draft["prompts"]>([]);
   const [competitors, setCompetitors] = useState<Draft["competitors"]>([]);
@@ -96,6 +107,7 @@ export function CheckoutFlow(props: {
             key={t}
             type="button"
             onClick={() => setTier(t)}
+            aria-pressed={tier === t}
             className={`card p-4 text-left ${tier === t ? "ring-2 ring-accent" : ""}`}
           >
             <p className="text-sm font-medium">{t === "pro" ? "Pro Report" : "Snapshot"}</p>
@@ -105,15 +117,26 @@ export function CheckoutFlow(props: {
         ))}
       </div>
 
+      <ul className="mt-4 grid gap-1.5 text-sm sm:max-w-md">
+        {INCLUDED[tier].map((i) => (
+          <li key={i} className="flex gap-2">
+            <span className="text-accent" aria-hidden>
+              ✓
+            </span>
+            {i}
+          </li>
+        ))}
+      </ul>
+
       {!draft ? (
         <form onSubmit={prepare} className="card mt-8 space-y-4 p-6">
           <label className="block text-sm">
             <span className="font-medium">Your website</span>
-            <input className="input mt-1" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="yourcompany.com" required />
+            <input className="input mt-1" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="yourcompany.com" required inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} />
           </label>
           <label className="block text-sm">
             <span className="font-medium">Email for the report</span>
-            <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required />
+            <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoComplete="email" />
           </label>
           <button className="btn-primary" disabled={busy !== null}>
             {busy === "draft" ? "Reading your site and drafting buyer questions… (~30s)" : "Continue"}
@@ -211,11 +234,26 @@ export function CheckoutFlow(props: {
             <button className="btn-primary w-full sm:w-auto" disabled={busy !== null}>
               {busy === "pay" ? "Starting checkout…" : `Pay $${total} and run my report`}
             </button>
-            <p className="text-xs text-muted">One-time payment, no subscription. If any engine fails, we re-run it free. Full refund within 7 days if the report doesn&apos;t deliver what&apos;s listed.</p>
+            <ul className="space-y-1 text-xs text-muted">
+              <li>🔒 Secure payment by Stripe. We never see your card details.</li>
+              <li>One-time payment, no subscription.</li>
+              <li>
+                7-day money-back guarantee if the report doesn&apos;t include what&apos;s listed (
+                <a href="/legal/refunds" className="underline" target="_blank">
+                  refund policy
+                </a>
+                ).
+              </li>
+              <li>After payment you&apos;ll see your report being built live, and we&apos;ll email you the link (usually about 10 minutes).</li>
+            </ul>
           </div>
         </form>
       )}
-      {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

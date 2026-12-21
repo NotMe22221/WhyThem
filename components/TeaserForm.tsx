@@ -27,15 +27,19 @@ export function TeaserForm({ source = "organic", compact = false }: { source?: s
   return (
     <form onSubmit={submit} className={compact ? "space-y-3" : "space-y-3"}>
       <div className={compact ? "flex flex-col gap-3" : "flex flex-col gap-3 sm:flex-row"}>
-        <input className="input sm:flex-[1.2]" placeholder="yourcompany.com" value={domain} onChange={(e) => setDomain(e.target.value)} required aria-label="Your website" />
-        <input className="input sm:flex-1" type="email" placeholder="you@yourcompany.com" value={email} onChange={(e) => setEmail(e.target.value)} required aria-label="Work email" />
+        <input className="input sm:flex-[1.2]" placeholder="yourcompany.com" value={domain} onChange={(e) => setDomain(e.target.value)} required aria-label="Your website" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} />
+        <input className="input sm:flex-1" type="email" placeholder="you@yourcompany.com" value={email} onChange={(e) => setEmail(e.target.value)} required aria-label="Work email" autoComplete="email" />
         <input className="hidden" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} aria-hidden />
         <button className="btn-accent whitespace-nowrap" disabled={busy}>
-          {busy ? "Starting…" : "Run a free check"}
+          {busy ? "Starting…" : "Check my AI visibility"}
         </button>
       </div>
-      {error && <p className="text-sm text-red-700">{error}</p>}
-      <p className="text-xs text-muted">Free quick check: 5 buyer questions on 2 AI engines. No card needed. We&apos;ll email you the result.</p>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      <p className="text-xs text-muted">Free · no card · results in about 60 seconds. 5 buyer questions on 2 AI engines. We&apos;ll also email you a copy.</p>
     </form>
   );
 }

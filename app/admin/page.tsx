@@ -8,8 +8,20 @@ import { io } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { isAdmin, sign } from "@/lib/session";
+import { createReport, kickoff } from "@/lib/reports";
+import { normalizeDomain } from "@/lib/domains";
 
 export const metadata: Metadata = { title: "Admin — WhyThem", robots: { index: false } };
+
+async function makeSample(fd: FormData) {
+  "use server";
+  if (!(await isAdmin())) redirect("/admin");
+  const domain = normalizeDomain(String(fd.get("domain") ?? ""));
+  if (!domain) redirect("/admin?sample=invalid");
+  const r = await createReport({ kind: "pro", domain, source: "sample", status: "queued" });
+  await kickoff(r.id);
+  redirect(`/r/${r.id}?t=${r.accessToken}`);
+}
 
 async function login(fd: FormData) {
   "use server";
@@ -63,6 +75,14 @@ async function AdminInner() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <h1 className="text-2xl font-semibold">Admin</h1>
+      <form action={makeSample} className="card mt-4 flex flex-wrap items-end gap-3 p-4">
+        <label className="text-sm">
+          <span className="font-medium">Create the public sample report</span>
+          <span className="block text-xs text-muted">Runs a full Pro report (real API costs, budgeted up to $6) and shows it on /sample. Use a well-known company.</span>
+          <input name="domain" className="input mt-2 w-64" placeholder="e.g. cal.com" required />
+        </label>
+        <button className="btn-ghost">Run sample report</button>
+      </form>
       <p className="mt-1 text-sm text-muted">
         Live-mode orders only. Profit = revenue − refunds − disputes − Stripe fees − direct product costs − marketing (the contest formula; fixed costs excluded).
       </p>
@@ -89,7 +109,7 @@ async function AdminInner() {
       <div className="mt-6">
         <Table
           title="Reports"
-          head={["When", "Domain", "Kind", "Status", "Score", "Cost", ""]}
+          head={["When", "Domain", "Kind", "Status", "Score", "Cost", "Link"]}
           rows={reports.map((r) => [
             r.createdAt.toLocaleString(),
             r.domain + (r.demo ? " (demo)" : ""),

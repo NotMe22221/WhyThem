@@ -26,7 +26,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
             Payment received — thank you. Your report is being built now; we&apos;ll also email the link to {r.email ?? "you"}.
           </div>
         )}
-        <ProgressView id={r.id} token={t!} initial={r.progress ?? null} title={`Building the AI visibility report for ${r.domain}`} />
+        <ProgressView estimate="Usually takes about 10 minutes. We ask every question several times on each engine." id={r.id} token={t!} initial={r.progress ?? null} title={`Building the AI visibility report for ${r.domain}`} />
       </div>
     );
   }

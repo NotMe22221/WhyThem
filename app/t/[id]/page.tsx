@@ -22,7 +22,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   if (!r || !tokenOk(r.accessToken, t)) notFound();
 
   if (r.status !== "complete" || !r.metrics) {
-    return <ProgressView id={r.id} token={t!} initial={r.progress ?? null} title={`Asking AI about ${r.domain}…`} />;
+    return <ProgressView estimate="Usually takes about a minute." id={r.id} token={t!} initial={r.progress ?? null} title={`Asking AI about ${r.domain}…`} />;
   }
 
   const v = toView(r);
@@ -35,6 +35,8 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   const asked = m.overall.answersTotal;
   const mentioned = Math.round(m.overall.mentionRate * asked);
   const nq = m.overall.promptsTotal;
+  const lockedPages = m.outreach.length || m.sources.topUrls.length;
+  const proHref = `/checkout?${new URLSearchParams({ tier: "pro", domain: v.domain, teaser: v.id, tt: t! })}`;
   const hook =
     mentioned === 0
       ? `We asked AI ${nq} questions your buyers ask. ${brand} wasn't mentioned once.`
@@ -79,6 +81,26 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
           </div>
         </div>
 
+        {!v.whiteLabel && (
+          <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-foreground bg-white p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold">
+                {rivals[0] ? `See exactly why AI picks ${rivals[0].name}, and how to take that spot.` : "See the full picture across every AI engine."}
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                Locked in this quick check: {Math.max(0, m.brands.length - 1 - rivals.length) > 0 ? `${m.brands.length - 1 - rivals.length} more competitors, ` : ""}
+                {lockedPages} cited pages, {Math.max(0, v.fixes.length - 3)} more fixes. The Pro Report asks 50 questions across 6 engines, 3 times each.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+              <a href={proHref} className="btn-primary">
+                Get my Pro Report · $149
+              </a>
+              <span className="text-xs text-muted">One-time · 7-day money-back guarantee</span>
+            </div>
+          </div>
+        )}
+
         <div className="mt-6 grid gap-6 md:grid-cols-2">
           {(quote || instead) && (
             <figure className="card p-6">
@@ -111,9 +133,12 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
           <p className="eyebrow">Top fixes we&apos;d start with</p>
           <ol className="mt-4 space-y-2 text-sm">
             {v.fixes.slice(0, 3).map((f, i) => (
-              <li key={f.id}>
-                <span className="font-mono text-muted">{i + 1}.</span> <span className="font-medium">{f.title}</span>
-                <span className="ml-2 text-xs text-muted">{f.impact} impact</span>
+              <li key={f.id} className="flex gap-3">
+                <span className="font-mono text-muted">{i + 1}.</span>
+                <span>
+                  <span className="font-medium">{f.title}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{f.impact} impact · {f.effort} effort</span>
+                </span>
               </li>
             ))}
           </ol>

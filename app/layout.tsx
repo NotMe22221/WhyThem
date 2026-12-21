@@ -24,9 +24,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <span className="grid h-7 w-7 place-items-center rounded-lg bg-foreground text-[13px] text-white">W?</span>
               WhyThem
             </Link>
-            <nav className="flex items-center gap-5 text-sm text-muted">
+            <nav className="flex items-center gap-4 text-sm text-muted sm:gap-5" aria-label="Main">
               <Link href="/pricing" className="hover:text-foreground">Pricing</Link>
-              <Link href="/agencies" className="hover:text-foreground">Agencies</Link>
+              <Link href="/agencies" className="hidden hover:text-foreground sm:inline">Agencies</Link>
               <Link href="/methodology" className="hidden hover:text-foreground sm:inline">Methodology</Link>
               <Link href="/#check" className="rounded-lg bg-foreground px-3 py-1.5 font-medium text-white hover:bg-black">Free check</Link>
             </nav>
@@ -39,6 +39,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 sm:flex-row sm:items-center sm:justify-between">
             <p>© 2026 WhyThem. One-time AI search visibility reports.</p>
             <div className="flex flex-wrap gap-5">
+              <Link href="/agencies">Agencies</Link>
+              <Link href="/sample">Sample report</Link>
               <Link href="/methodology">Methodology</Link>
               <Link href="/legal/terms">Terms</Link>
               <Link href="/legal/privacy">Privacy</Link>

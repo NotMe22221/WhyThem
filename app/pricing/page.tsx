@@ -15,6 +15,7 @@ export default function Pricing() {
         Monitoring tools charge $99–$500 a month to watch a number. Most companies first need to know where they stand and what to fix. That&apos;s what this is.
       </p>
       <div className="mt-10">
+        <h2 className="sr-only">Plans</h2>
         <PricingCards />
       </div>
       <div className="mt-12 grid gap-4 md:grid-cols-3">

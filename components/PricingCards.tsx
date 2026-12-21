@@ -40,11 +40,18 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         name="Agencies"
         price="$499"
         priceNote="for 10 reports"
-        tagline="White-label reports under your brand."
-        items={["10 client reports with your logo and colours", "Free prospect checks for your outreach", "Client-ready share links", "25-pack: $999"]}
+        tagline="White-label reports under your brand. $49.90 per report."
+        items={["10 client reports with your logo and colours", "Free prospect checks for your outreach", "Client-ready share links", "25-pack: $999 (under $40 per report)"]}
         href="/agencies"
         cta="See agency packs"
       />
+      <p className="text-sm text-muted lg:col-span-3">
+        AI monitoring tools charge $29–$699 a month. This is a one-time report: pay once, keep it. Secure payment by Stripe.{" "}
+        <Link href="/sample" className="underline underline-offset-4">
+          See a sample report
+        </Link>
+        .
+      </p>
     </div>
   );
 }
@@ -54,7 +61,7 @@ function Card(props: { name: string; price: string; priceNote?: string; tagline:
     <div className={`card flex flex-col p-7 ${props.featured ? "border-foreground ring-1 ring-foreground" : ""}`}>
       <div className="flex items-center justify-between">
         <h3 className="font-semibold">{props.name}</h3>
-        {props.featured && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-white">Most popular</span>}
+        {props.featured && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-white">Recommended</span>}
       </div>
       <p className="mt-4 text-4xl font-semibold tracking-tight">
         {props.price}
@@ -72,6 +79,7 @@ function Card(props: { name: string; price: string; priceNote?: string; tagline:
       <Link href={props.href} className={`${props.featured ? "btn-primary" : "btn-ghost"} mt-7`}>
         {props.cta}
       </Link>
+      <p className="mt-3 text-center text-xs text-muted">7-day money-back guarantee</p>
     </div>
   );
 }
