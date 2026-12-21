@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, isNull, lt, or, sql, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { env, isProd } from "@/lib/env";
+import { appUrl, env, isProd } from "@/lib/env";
 import { analyzeSite, discoverCompetitors, type Competitor, type SiteAnalysis } from "./site";
 import { generatePrompts, type GeneratedPrompt } from "./prompts";
 import { extractBatch, type Extraction } from "./extract";
@@ -19,7 +19,20 @@ import { sendReportReady } from "@/lib/email";
 import type { ReportProgress } from "@/lib/db/schema";
 
 type Report = typeof schema.reports.$inferSelect;
-const LOCK_MS = 14 * 60 * 1000;
+/**
+ * Each invocation works for at most RUN_BUDGET_MS, then saves, releases its lock and hands over to a fresh
+ * request. Keeps every chunk inside Vercel's function time limit (300s on Hobby) so a long Pro report never
+ * gets killed mid-flight and stuck behind a lock.
+ */
+// New work stops at the budget; calls already in flight may take up to ~150s more (DataForSEO timeout).
+const RUN_BUDGET_MS = Number(process.env.RUN_BUDGET_MS ?? 120_000);
+// Covers budget + in-flight calls + the writing steps, so the lock never expires under a live run.
+const LOCK_MS = RUN_BUDGET_MS + 6 * 60_000;
+class TimeUp extends Error {
+  constructor() {
+    super("time budget reached");
+  }
+}
 
 async function progress(reportId: string, status: string, msg?: string, done?: number, total?: number) {
   const db = await getDb();
@@ -56,9 +69,19 @@ export async function runReport(reportId: string): Promise<void> {
   const report = await lock(reportId);
   if (!report) return;
   const db = await getDb();
+  const deadline = Date.now() + RUN_BUDGET_MS;
   try {
-    await execute(report);
+    await execute(report, deadline);
   } catch (e) {
+    if (e instanceof TimeUp) {
+      // Not a failure: release the lock, give back the attempt, and continue in a new request.
+      await db
+        .update(schema.reports)
+        .set({ lockedUntil: null, attempts: sql`greatest(${schema.reports.attempts} - 1, 0)` })
+        .where(eq(schema.reports.id, reportId));
+      await continueInNewRequest(report);
+      return;
+    }
     console.error("[runner] failed", reportId, e);
     const message = e instanceof Error ? e.message : String(e);
     const terminal = report.attempts >= 3;
@@ -66,6 +89,18 @@ export async function runReport(reportId: string): Promise<void> {
       .update(schema.reports)
       .set({ status: terminal ? "failed" : "queued", error: message.slice(0, 1000), lockedUntil: null })
       .where(eq(schema.reports.id, reportId));
+  }
+}
+
+/** Hand over to a fresh invocation (best effort; the progress page and the 15-minute schedule also resume runs). */
+async function continueInNewRequest(report: Report) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10_000);
+    await fetch(`${appUrl}/api/report/${report.id}?t=${encodeURIComponent(report.accessToken)}`, { cache: "no-store", signal: ctrl.signal });
+    clearTimeout(timer);
+  } catch (e) {
+    console.warn("[runner] continuation ping failed; the schedule will resume it", e);
   }
 }
 
@@ -124,7 +159,7 @@ export async function prepare(report: Report) {
   return { site, competitors, prompts, brand };
 }
 
-async function execute(report: Report) {
+async function execute(report: Report, deadline: number) {
   const db = await getDb();
   const kind = report.kind as ReportKind;
   const preset = PRESETS[kind];
@@ -166,8 +201,12 @@ async function execute(report: Report) {
   let spent = Number(report.costUsd) || 0;
   const engineByKey = new Map(resolved.map((x) => [x.e, x.r!]));
   let idx = 0;
+  let didWork = false; // every chunk makes progress, however small the budget
   const worker = async () => {
-    while (idx < todo.length) {
+    let first = true;
+    while (idx < todo.length && (first || Date.now() < deadline)) {
+      first = false;
+      didWork = true;
       const j = todo[idx++];
       if (spent > preset.budgetUsd * 2) throw new Error(`Budget exceeded ($${spent.toFixed(2)})`);
       const eng = engineByKey.get(j.engine)!;
@@ -212,6 +251,7 @@ async function execute(report: Report) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(24, Math.max(1, todo.length)) }, worker));
+  if (idx < todo.length) throw new TimeUp();
   await progress(reportId, "extracting", "Reading every answer for brands, quotes and sources…");
 
   /* ---- Step 5: extraction ---- */
@@ -220,6 +260,8 @@ async function execute(report: Report) {
   const pending = runs.filter((r) => r.ok && !r.noResult && !r.extraction && r.answerText);
   const useLlm = preset.llmExtraction && !anyDemo;
   for (let i = 0; i < pending.length; i += 5) {
+    if (i > 0 && Date.now() > deadline) throw new TimeUp(); // extraction is saved per batch, so the next chunk resumes here
+    didWork = true;
     const batch = pending.slice(i, i + 5);
     const ex = await extractBatch(
       batch.map((r) => ({ id: r.id, text: r.answerText ?? "" })),
@@ -279,6 +321,9 @@ async function execute(report: Report) {
     tracked.map((t) => ({ key: t.key, name: t.name, domain: t.domain, isTarget: t.isTarget })),
     site.techScore,
   );
+
+  // The writing steps below take a minute or two: if this chunk is already past its budget, start them fresh.
+  if (didWork && Date.now() > deadline) throw new TimeUp();
 
   /* ---- Step 7: outreach targets (scrape top cited pages, see who they mention) ---- */
   const pageMentions: Record<string, string[]> = {};
