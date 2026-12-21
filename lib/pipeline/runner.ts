@@ -169,7 +169,18 @@ async function execute(report: Report) {
       const j = todo[idx++];
       if (spent > preset.budgetUsd * 2) throw new Error(`Budget exceeded ($${spent.toFixed(2)})`);
       const eng = engineByKey.get(j.engine)!;
-      const res = await eng.adapter.run(j.text, { reportId, demoContext, seed: `${reportId}|${j.run}`, countryCode: "US", locationCode: 2840, languageCode: "en" });
+      const opts = { reportId, demoContext, seed: `${reportId}|${j.run}`, countryCode: "US", locationCode: 2840, languageCode: "en" };
+      let res = await eng.adapter.run(j.text, opts);
+      // Transient failures (timeouts, empty answers, 5xx after HTTP retries): try the question again, twice at most.
+      for (let attempt = 1; attempt <= 2 && !res.ok && !res.noResult && spent <= preset.budgetUsd * 2; attempt++) {
+        spent += res.costUsd;
+        if (res.costUsd > 0 && j.engine !== "web_answer") {
+          await logCost({ reportId, provider: providerOf(eng.adapter.id), operation: `engine_${eng.adapter.id}_retry`, costUsd: res.costUsd });
+        }
+        console.warn(`[engine] ${eng.adapter.id} failed (${res.error ?? "unknown"}), retry ${attempt}`);
+        await new Promise((r) => setTimeout(r, 1500 * attempt));
+        res = await eng.adapter.run(j.text, opts);
+      }
       spent += res.costUsd;
       if (res.costUsd > 0 && j.engine !== "web_answer") {
         await logCost({ reportId, provider: providerOf(eng.adapter.id), operation: `engine_${eng.adapter.id}`, costUsd: res.costUsd });

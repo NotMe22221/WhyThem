@@ -3,7 +3,7 @@ import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { desc, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { io } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -72,6 +72,20 @@ async function AdminInner() {
     .orderBy(desc(R.createdAt))
     .limit(50);
 
+  const E = schema.engineRuns;
+  const engineErrors = await db
+    .select({ at: E.createdAt, engine: E.engine, via: E.collectedVia, error: E.error, domain: R.domain })
+    .from(E)
+    .leftJoin(R, eq(R.id, E.reportId))
+    .where(eq(E.ok, false))
+    .orderBy(desc(E.createdAt))
+    .limit(25);
+  const engineHealth = await db
+    .select({ engine: E.engine, total: sql<number>`count(*)::int`, failed: sql<number>`(count(*) filter (where not ${E.ok}))::int` })
+    .from(E)
+    .where(sql`${E.createdAt} > now() - interval '7 days'`)
+    .groupBy(E.engine);
+
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
       <h1 className="text-2xl font-semibold">Admin</h1>
@@ -98,6 +112,18 @@ async function AdminInner() {
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Table title="Costs by provider" head={["Provider", "Category", "USD"]} rows={costs.sort((a, b) => b.usd - a.usd).map((c) => [c.provider, c.category, `$${Number(c.usd).toFixed(2)}`])} />
         <Table title="Funnel events" head={["Event", "Count"]} rows={funnel.sort((a, b) => b.n - a.n).map((f) => [f.name, String(f.n)])} />
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_2fr]">
+        <Table
+          title="Engine health (7 days)"
+          head={["Engine", "Calls", "Failed"]}
+          rows={engineHealth.map((h) => [h.engine, String(h.total), `${h.failed} (${h.total ? Math.round((h.failed / h.total) * 100) : 0}%)`])}
+        />
+        <Table
+          title="Recent engine errors"
+          head={["When", "Engine", "Report", "Error"]}
+          rows={engineErrors.map((x) => [x.at.toLocaleString(), x.engine, x.domain ?? "—", (x.error ?? "unknown").slice(0, 160)])}
+        />
       </div>
       <div className="mt-6">
         <Table

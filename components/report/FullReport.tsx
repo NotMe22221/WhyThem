@@ -128,20 +128,15 @@ export function FullReport({ r, upgradeHref }: { r: ViewReport; upgradeHref?: st
             <div className="card p-6">
               <p className="eyebrow">Share of AI answers mentioning each brand</p>
               <ul className="mt-4 space-y-3">
-                {rivals.slice(0, 3).map((b) => (
-                  <li key={b.key} className="flex items-center gap-3 text-sm">
-                    <span className="w-32 truncate font-medium">{b.name}</span>
-                    <Bar value={b.mentionRate} />
-                    <span className="w-14 text-right text-muted">{pct(b.mentionRate)}</span>
-                  </li>
-                ))}
-                {me && (
-                  <li className="flex items-center gap-3 text-sm">
-                    <span className="w-32 font-semibold leading-tight">{brand} (you)</span>
-                    <Bar value={me.mentionRate} highlight />
-                    <span className="w-14 text-right text-muted">{pct(me.mentionRate)}</span>
-                  </li>
-                )}
+                {[...rivals.slice(0, 3), ...(me ? [me] : [])]
+                  .sort((a, b) => b.mentionRate - a.mentionRate)
+                  .map((b) => (
+                    <li key={b.key} className="flex items-center gap-3 text-sm">
+                      <span className={`w-32 leading-tight ${b.isTarget ? "font-semibold" : "truncate font-medium"}`}>{b.isTarget ? `${brand} (you)` : b.name}</span>
+                      <Bar value={b.mentionRate} highlight={b.isTarget} />
+                      <span className="w-14 text-right text-muted">{pct(b.mentionRate)}</span>
+                    </li>
+                  ))}
               </ul>
             </div>
             <div className="card p-6">

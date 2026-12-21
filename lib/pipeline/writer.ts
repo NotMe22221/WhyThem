@@ -133,7 +133,7 @@ export async function writeSummary(
     name: "summary",
     reportId,
     system:
-      "You write the executive summary of an AI search visibility report for a busy founder. Plain English, specific numbers, no hype, no promises about rankings or traffic. headline ≤ 12 words; summary 4–5 sentences.",
+      "You write the executive summary of an AI search visibility report for a busy founder. Plain English, specific numbers, no hype, no promises about rankings or traffic. headline ≤ 12 words; summary 4–5 sentences. Terminology: mention rate = share of AI *answers* that mention the brand (say \"mentioned in 80% of ChatGPT answers\", never \"80% of mentions\"); share of voice = share of all brand mentions. Only state facts present in the data. If the sample is small (fewer than 20 answers), say it is a quick check.",
     user: JSON.stringify({
       brand: brandName,
       score: metrics.score,

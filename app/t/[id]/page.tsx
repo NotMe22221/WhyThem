@@ -61,22 +61,17 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
             <p className="mt-3 text-center text-xs text-muted">AI Visibility Score (quick check)</p>
           </div>
           <div className="card p-6">
-            <p className="eyebrow">Who AI recommends instead</p>
+            <p className="eyebrow">How often AI mentions each brand</p>
             <ul className="mt-4 space-y-3">
-              {rivals.map((b) => (
-                <li key={b.key} className="flex items-center gap-3 text-sm">
-                  <span className="w-36 truncate font-medium">{b.name}</span>
-                  <Bar value={b.mentionRate} />
-                  <span className="w-20 text-right text-muted">{pct(b.mentionRate)}</span>
-                </li>
-              ))}
-              {me && (
-                <li className="flex items-center gap-3 text-sm">
-                  <span className="w-36 font-semibold leading-tight">{brand} (you)</span>
-                  <Bar value={me.mentionRate} highlight />
-                  <span className="w-20 text-right text-muted">{pct(me.mentionRate)}</span>
-                </li>
-              )}
+              {[...rivals, ...(me ? [me] : [])]
+                  .sort((a, b) => b.mentionRate - a.mentionRate)
+                  .map((b) => (
+                    <li key={b.key} className="flex items-center gap-3 text-sm">
+                      <span className={`w-36 leading-tight ${b.isTarget ? "font-semibold" : "truncate font-medium"}`}>{b.isTarget ? `${brand} (you)` : b.name}</span>
+                      <Bar value={b.mentionRate} highlight={b.isTarget} />
+                      <span className="w-20 text-right text-muted">{pct(b.mentionRate)}</span>
+                    </li>
+                  ))}
             </ul>
           </div>
         </div>
@@ -85,7 +80,11 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
           <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-foreground bg-white p-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-semibold">
-                {rivals[0] ? `See exactly why AI picks ${rivals[0].name}, and how to take that spot.` : "See the full picture across every AI engine."}
+                {!rivals[0]
+                  ? "See the full picture across every AI engine."
+                  : me && me.mentionRate >= rivals[0].mentionRate
+                    ? `You're ahead in this quick check. See if that holds on every engine, and how to stay ahead of ${rivals[0].name}.`
+                    : `See exactly why AI picks ${rivals[0].name}, and how to take that spot.`}
               </p>
               <p className="mt-1 text-sm text-muted">
                 Locked in this quick check: {Math.max(0, m.brands.length - 1 - rivals.length) > 0 ? `${m.brands.length - 1 - rivals.length} more competitors, ` : ""}

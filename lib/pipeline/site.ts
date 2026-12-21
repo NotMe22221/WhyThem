@@ -147,6 +147,12 @@ export async function analyzeSite(domain: string, opts: { reportId: string; deep
       quotes: st.quotes,
     };
   });
+  // An FAQ can live on the homepage or pricing page without a /faq URL: count FAQ markup or an FAQ heading too.
+  const faqOnPage =
+    pages.some((p) => p.jsonLdTypes.includes("FAQPage")) ||
+    scraped.some((sp) => /^#{1,4}\s*(faq|frequently asked questions|questions\??|common questions)\b/im.test(sp.markdown)) ||
+    /frequently asked questions/i.test(rawHome.text);
+  inventory.hasFaq = inventory.hasFaq || faqOnPage;
 
   // 3) robots.txt per bot
   const robots: Record<string, boolean | null> = {};
