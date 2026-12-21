@@ -61,7 +61,14 @@ export async function recentTeaser(domain: string) {
   const [r] = await db
     .select()
     .from(schema.reports)
-    .where(and(eq(schema.reports.domain, domain), eq(schema.reports.kind, "teaser"), gt(schema.reports.createdAt, new Date(Date.now() - 7 * 864e5))))
+    .where(
+      and(
+        eq(schema.reports.domain, domain),
+        eq(schema.reports.kind, "teaser"),
+        eq(schema.reports.demo, false), // never reuse results that contain demo answers
+        gt(schema.reports.createdAt, new Date(Date.now() - 3 * 864e5)),
+      ),
+    )
     .orderBy(desc(schema.reports.createdAt))
     .limit(1);
   return r && r.status === "complete" ? r : null;
