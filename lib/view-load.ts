@@ -1,0 +1,24 @@
+import "server-only";
+import type { schema } from "@/lib/db";
+import type { ViewReport } from "@/lib/view";
+
+type Row = typeof schema.reports.$inferSelect;
+
+export function toView(r: Row): ViewReport {
+  return {
+    id: r.id,
+    kind: r.kind,
+    domain: r.domain,
+    demo: r.demo,
+    score: r.score ?? 0,
+    createdAt: r.createdAt,
+    completedAt: r.completedAt,
+    metrics: r.metrics as ViewReport["metrics"],
+    fixes: (r.recommendations as ViewReport["fixes"]) ?? [],
+    fixkit: (r.fixkit as ViewReport["fixkit"]) ?? null,
+    tech: (r.techAudit as ViewReport["tech"]) ?? [],
+    summary: (r.summary as ViewReport["summary"]) ?? { headline: "", summary: "" },
+    whiteLabel: (r.whiteLabel as ViewReport["whiteLabel"]) ?? null,
+    competitors: (r.competitors as ViewReport["competitors"]) ?? [],
+  };
+}

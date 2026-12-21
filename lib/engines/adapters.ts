@@ -1,0 +1,403 @@
+import "server-only";
+import { env, has } from "@/lib/env";
+import { fetchJson, withSlot } from "@/lib/http";
+import { PRICES } from "@/lib/costs";
+import { domainOfUrl } from "@/lib/domains";
+import { webAnswer } from "@/lib/contextdev";
+import { demoAnswer } from "./demo";
+import { ENGINE_LABELS, type EngineAdapter, type EngineCitation, type EngineId, type EngineResult, type RunOpts } from "./types";
+
+const fail = (error: string, t0: number, via: EngineResult["collectedVia"]): EngineResult => ({
+  ok: false,
+  answerText: "",
+  citations: [],
+  collectedVia: via,
+  latencyMs: Date.now() - t0,
+  costUsd: 0,
+  error,
+});
+
+function dedupeCitations(list: { url?: string; title?: string; citedText?: string }[]): EngineCitation[] {
+  const seen = new Set<string>();
+  const out: EngineCitation[] = [];
+  for (const c of list) {
+    if (!c.url || !/^https?:\/\//.test(c.url)) continue;
+    const key = c.url.replace(/[#?].*$/, "").replace(/\/$/, "");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ url: c.url, title: c.title, domain: domainOfUrl(c.url), citedText: c.citedText });
+  }
+  return out;
+}
+
+/* ---------------- DataForSEO (ChatGPT app, Gemini app, Google AI Overviews) ---------------- */
+
+function dfsAuth() {
+  return "Basic " + Buffer.from(`${env.DATAFORSEO_LOGIN}:${env.DATAFORSEO_PASSWORD}`).toString("base64");
+}
+
+type DfsSource = { url?: string; title?: string; domain?: string; snippet?: string };
+type DfsResp = {
+  cost?: number;
+  tasks?: {
+    status_code?: number;
+    status_message?: string;
+    cost?: number;
+    result?: {
+      model?: string;
+      markdown?: string;
+      sources?: DfsSource[];
+      items?: {
+        type?: string;
+        markdown?: string;
+        text?: string;
+        sources?: DfsSource[];
+        references?: DfsSource[];
+        items?: { type?: string; text?: string; markdown?: string; references?: DfsSource[] }[];
+      }[];
+    }[];
+  }[];
+};
+
+function dfsLlmAdapter(id: "chatgpt_app" | "gemini_app", path: string): EngineAdapter {
+  return {
+    id,
+    label: ENGINE_LABELS[id].label,
+    shortLabel: ENGINE_LABELS[id].short,
+    maxConcurrency: 10,
+    available: () => has.dataforseo,
+    async run(prompt, opts) {
+      const t0 = Date.now();
+      const task: Record<string, unknown> = {
+        keyword: prompt.replace(/%/g, "%25").replace(/\+/g, "%2B"),
+        location_code: opts.locationCode ?? 2840,
+        language_code: opts.languageCode ?? "en",
+      };
+      if (id === "chatgpt_app") task.force_web_search = true;
+      const res = await withSlot("dataforseo", 10, () =>
+        fetchJson<DfsResp>(`https://api.dataforseo.com/v3/ai_optimization/${path}/llm_scraper/live/advanced`, {
+          method: "POST",
+          headers: { Authorization: dfsAuth(), "Content-Type": "application/json" },
+          body: JSON.stringify([task]),
+          timeoutMs: 150_000,
+        }),
+      );
+      const t = res.data?.tasks?.[0];
+      if (!res.ok || !t || (t.status_code && t.status_code >= 40000)) {
+        return fail(res.error ?? t?.status_message ?? "DataForSEO error", t0, "app_scraper");
+      }
+      const r = t.result?.[0];
+      const answer =
+        r?.markdown ??
+        (r?.items ?? []).map((i) => i.markdown ?? i.text ?? "").filter(Boolean).join("\n\n");
+      const sources = [...(r?.sources ?? []), ...(r?.items ?? []).flatMap((i) => i.sources ?? [])];
+      return {
+        ok: !!answer,
+        answerText: answer ?? "",
+        citations: dedupeCitations(sources),
+        model: r?.model,
+        collectedVia: "app_scraper",
+        latencyMs: Date.now() - t0,
+        costUsd: t.cost ?? res.data?.cost ?? PRICES.dataforseoLlmLive,
+        error: answer ? undefined : "empty answer",
+      };
+    },
+  };
+}
+
+const googleAio: EngineAdapter = {
+  id: "google_aio",
+  label: ENGINE_LABELS.google_aio.label,
+  shortLabel: ENGINE_LABELS.google_aio.short,
+  maxConcurrency: 6,
+  available: () => has.dataforseo,
+  async run(prompt, opts) {
+    const t0 = Date.now();
+    const res = await withSlot("dataforseo", 10, () =>
+      fetchJson<DfsResp>("https://api.dataforseo.com/v3/serp/google/organic/live/advanced", {
+        method: "POST",
+        headers: { Authorization: dfsAuth(), "Content-Type": "application/json" },
+        body: JSON.stringify([
+          {
+            keyword: prompt,
+            location_code: opts.locationCode ?? 2840,
+            language_code: opts.languageCode ?? "en",
+            device: "desktop",
+            load_async_ai_overview: true,
+          },
+        ]),
+        timeoutMs: 120_000,
+      }),
+    );
+    const t = res.data?.tasks?.[0];
+    if (!res.ok || !t) return fail(res.error ?? "DataForSEO SERP error", t0, "serp");
+    const items = t.result?.[0]?.items ?? [];
+    const aio = items.find((i) => i.type === "ai_overview" || i.type === "knowledge_graph_ai_overview_item");
+    const cost = t.cost ?? res.data?.cost ?? PRICES.dataforseoSerpLive;
+    if (!aio) {
+      return { ok: true, noResult: true, answerText: "", citations: [], collectedVia: "serp", latencyMs: Date.now() - t0, costUsd: cost };
+    }
+    const els = aio.items ?? [];
+    const text = els.map((e) => e.markdown ?? e.text ?? "").join("\n\n") || aio.markdown || aio.text || "";
+    const refs = [...els.flatMap((e) => e.references ?? []), ...(aio.references ?? [])];
+    return {
+      ok: true,
+      noResult: !text,
+      answerText: text,
+      citations: dedupeCitations(refs),
+      collectedVia: "serp",
+      latencyMs: Date.now() - t0,
+      costUsd: cost,
+    };
+  },
+};
+
+/* ---------------- Perplexity Agent API ---------------- */
+
+const perplexity: EngineAdapter = {
+  id: "perplexity_api",
+  label: ENGINE_LABELS.perplexity_api.label,
+  shortLabel: ENGINE_LABELS.perplexity_api.short,
+  maxConcurrency: 8,
+  available: () => has.perplexity,
+  async run(prompt, opts) {
+    const t0 = Date.now();
+    const res = await withSlot("perplexity", 8, () =>
+      fetchJson<{
+        model?: string;
+        output?: {
+          type: string;
+          results?: { id?: number; url?: string; title?: string; snippet?: string }[];
+          content?: { type: string; text?: string }[];
+        }[];
+        usage?: { input_tokens?: number; output_tokens?: number; cost?: { total_cost?: number } };
+        error?: unknown;
+      }>("https://api.perplexity.ai/v1/agent", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.PERPLEXITY_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "perplexity/sonar",
+          input: prompt,
+          tools: [{ type: "web_search", ...(opts.countryCode ? { user_location: { country: opts.countryCode } } : {}) }],
+          max_output_tokens: 1200,
+        }),
+        timeoutMs: 90_000,
+      }),
+    );
+    if (!res.ok || !res.data) return fail(res.error ?? "Perplexity error", t0, "api");
+    const out = res.data.output ?? [];
+    const text = out
+      .filter((o) => o.type === "message")
+      .flatMap((o) => o.content ?? [])
+      .filter((c) => c.type === "output_text")
+      .map((c) => c.text ?? "")
+      .join("\n");
+    const results = out.filter((o) => o.type === "search_results").flatMap((o) => o.results ?? []);
+    const u = res.data.usage;
+    const cost =
+      u?.cost?.total_cost ??
+      (u?.input_tokens ?? 0) * PRICES.perplexity.in + (u?.output_tokens ?? 0) * PRICES.perplexity.out + PRICES.perplexity.search;
+    return {
+      ok: !!text,
+      answerText: text,
+      citations: dedupeCitations(results),
+      model: res.data.model ?? "perplexity/sonar",
+      collectedVia: "api",
+      latencyMs: Date.now() - t0,
+      costUsd: cost,
+      error: text ? undefined : "empty answer",
+    };
+  },
+};
+
+/* ---------------- Anthropic Claude (Haiku + web search) ---------------- */
+
+const claude: EngineAdapter = {
+  id: "claude_api",
+  label: ENGINE_LABELS.claude_api.label,
+  shortLabel: ENGINE_LABELS.claude_api.short,
+  maxConcurrency: 5,
+  available: () => has.anthropic,
+  async run(prompt, opts) {
+    const t0 = Date.now();
+    const res = await withSlot("anthropic", 5, () =>
+      fetchJson<{
+        model?: string;
+        content?: {
+          type: string;
+          text?: string;
+          citations?: { url?: string; title?: string; cited_text?: string }[];
+          content?: { url?: string; title?: string }[];
+        }[];
+        usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } };
+      }>("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": env.ANTHROPIC_API_KEY!,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "claude-haiku-5-5",
+          max_tokens: 1200,
+          messages: [{ role: "user", content: prompt }],
+          tools: [
+            {
+              type: "web_search_20250305",
+              name: "web_search",
+              max_uses: 2,
+              user_location: { type: "approximate", country: opts.countryCode ?? "US" },
+            },
+          ],
+        }),
+        timeoutMs: 90_000,
+      }),
+    );
+    if (!res.ok || !res.data) return fail(res.error ?? "Anthropic error", t0, "api");
+    const blocks = res.data.content ?? [];
+    const text = blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+    const cited = blocks.flatMap((b) =>
+      (b.citations ?? []).map((c) => ({ url: c.url, title: c.title, citedText: c.cited_text })),
+    );
+    const u = res.data.usage ?? {};
+    const cost =
+      (u.input_tokens ?? 0) * PRICES.anthropicHaiku.in +
+      (u.output_tokens ?? 0) * PRICES.anthropicHaiku.out +
+      (u.server_tool_use?.web_search_requests ?? 0) * PRICES.anthropicHaiku.search;
+    return {
+      ok: !!text,
+      answerText: text,
+      citations: dedupeCitations(cited),
+      model: res.data.model,
+      collectedVia: "api",
+      latencyMs: Date.now() - t0,
+      costUsd: cost,
+      error: text ? undefined : "empty answer",
+    };
+  },
+};
+
+/* ---------------- OpenAI Responses API + web_search ---------------- */
+
+const chatgptApi: EngineAdapter = {
+  id: "chatgpt_api",
+  label: ENGINE_LABELS.chatgpt_api.label,
+  shortLabel: ENGINE_LABELS.chatgpt_api.short,
+  maxConcurrency: 8,
+  available: () => has.openai,
+  async run(prompt, opts) {
+    const t0 = Date.now();
+    const res = await withSlot("openai", 8, () =>
+      fetchJson<{
+        model?: string;
+        output?: {
+          type: string;
+          content?: { type: string; text?: string; annotations?: { type: string; url?: string; title?: string }[] }[];
+        }[];
+        usage?: { input_tokens?: number; output_tokens?: number };
+      }>("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "gpt-5.4-mini",
+          input: prompt,
+          tools: [{ type: "web_search", user_location: { type: "approximate", country: opts.countryCode ?? "US" } }],
+          tool_choice: "required",
+          max_tool_calls: 2,
+        }),
+        timeoutMs: 90_000,
+      }),
+    );
+    if (!res.ok || !res.data) return fail(res.error ?? "OpenAI error", t0, "api");
+    const out = res.data.output ?? [];
+    const parts = out.filter((o) => o.type === "message").flatMap((o) => o.content ?? []);
+    const text = parts.map((p) => p.text ?? "").join("");
+    const cites = parts.flatMap((p) => (p.annotations ?? []).filter((a) => a.type === "url_citation"));
+    const searches = out.filter((o) => o.type === "web_search_call").length;
+    const u = res.data.usage ?? {};
+    const cost =
+      (u.input_tokens ?? 0) * PRICES.openaiMini.in + (u.output_tokens ?? 0) * PRICES.openaiMini.out + searches * PRICES.openaiMini.search;
+    return {
+      ok: !!text,
+      answerText: text,
+      citations: dedupeCitations(cites),
+      model: res.data.model,
+      collectedVia: "api",
+      latencyMs: Date.now() - t0,
+      costUsd: cost,
+      error: text ? undefined : "empty answer",
+    };
+  },
+};
+
+/* ---------------- Context.dev Answers ("live web answer") ---------------- */
+
+const contextAnswer: EngineAdapter = {
+  id: "web_answer",
+  label: ENGINE_LABELS.web_answer.label,
+  shortLabel: ENGINE_LABELS.web_answer.short,
+  maxConcurrency: 5,
+  available: () => has.contextdev,
+  async run(prompt, opts) {
+    const t0 = Date.now();
+    const r = await webAnswer(
+      `A buyer asks: "${prompt}". Research the live web and answer as a helpful assistant would: recommend the best specific options (companies or products) with a one-sentence reason each.`,
+      { reportId: opts.reportId },
+    );
+    if (!r?.json_content) return fail("Context.dev answer failed", t0, "api");
+    const rec = r.json_content.recommended ?? [];
+    const text =
+      (r.json_content.answer ?? "") +
+      (rec.length ? "\n\n" + rec.map((x, i) => `${i + 1}. ${x.name}${x.reason ? ` — ${x.reason}` : ""}`).join("\n") : "");
+    const sources = (r.sources ?? []).map((s) => (typeof s === "string" ? { url: s } : s));
+    return {
+      ok: !!text.trim(),
+      answerText: text,
+      citations: dedupeCitations(sources),
+      collectedVia: "api",
+      latencyMs: Date.now() - t0,
+      costUsd: 0, // already logged by the Context.dev client
+    };
+  },
+};
+
+/* ---------------- Registry ---------------- */
+
+const REAL: Record<EngineId, EngineAdapter> = {
+  chatgpt_app: dfsLlmAdapter("chatgpt_app", "chat_gpt"),
+  gemini_app: dfsLlmAdapter("gemini_app", "gemini"),
+  google_aio: googleAio,
+  perplexity_api: perplexity,
+  claude_api: claude,
+  chatgpt_api: chatgptApi,
+  web_answer: contextAnswer,
+};
+
+/** Fallbacks when the primary collection method has no key configured. */
+const FALLBACK: Partial<Record<EngineId, EngineId>> = { chatgpt_app: "chatgpt_api" };
+
+export type ResolvedEngine = { requested: EngineId; adapter: EngineAdapter; demo: boolean };
+
+export function resolveEngine(id: EngineId): ResolvedEngine | null {
+  if (env.DEMO_MODE !== "force") {
+    const a = REAL[id];
+    if (a.available()) return { requested: id, adapter: a, demo: false };
+    const fb = FALLBACK[id];
+    if (fb && REAL[fb].available()) return { requested: id, adapter: REAL[fb], demo: false };
+    if (env.DEMO_MODE === "off") return null;
+  }
+  return { requested: id, adapter: demoAdapter(id), demo: true };
+}
+
+function demoAdapter(id: EngineId): EngineAdapter {
+  return {
+    id,
+    label: ENGINE_LABELS[id].label,
+    shortLabel: ENGINE_LABELS[id].short,
+    maxConcurrency: 50,
+    available: () => true,
+    async run(prompt: string, opts: RunOpts) {
+      return demoAnswer(id, prompt, opts);
+    },
+  };
+}

@@ -1,0 +1,155 @@
+import { Suspense } from "react";
+import { PageLoading } from "@/components/PageLoading";
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { desc, sql } from "drizzle-orm";
+import { io } from "next/cache";
+import { getDb, schema } from "@/lib/db";
+import { env } from "@/lib/env";
+import { isAdmin, sign } from "@/lib/session";
+
+export const metadata: Metadata = { title: "Admin — WhyThem", robots: { index: false } };
+
+async function login(fd: FormData) {
+  "use server";
+  if (env.ADMIN_PASSWORD && fd.get("password") === env.ADMIN_PASSWORD) {
+    (await cookies()).set("wt_admin", sign("admin"), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 7 * 86400, path: "/" });
+  }
+  redirect("/admin");
+}
+
+const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+async function AdminInner() {
+  await io();
+  if (!(await isAdmin())) {
+    return (
+      <form action={login} className="mx-auto mt-24 max-w-sm space-y-3 px-5">
+        <h1 className="text-xl font-semibold">Admin</h1>
+        <input className="input" type="password" name="password" placeholder="Password" />
+        <button className="btn-primary w-full">Sign in</button>
+      </form>
+    );
+  }
+  const db = await getDb();
+  const O = schema.orders;
+  const [o] = await db
+    .select({
+      gross: sql<number>`coalesce(sum(case when ${O.status} <> 'pending' and ${O.status} <> 'dev_unpaid' and ${O.livemode} then ${O.amountCents} end),0)::int`,
+      refunds: sql<number>`coalesce(sum(case when ${O.livemode} then ${O.refundedCents} end),0)::int`,
+      disputed: sql<number>`coalesce(sum(case when ${O.status}='disputed' and ${O.livemode} then ${O.amountCents} end),0)::int`,
+      fees: sql<number>`coalesce(sum(case when ${O.livemode} then ${O.stripeFeeCents} end),0)::int`,
+      paidCount: sql<number>`(count(*) filter (where ${O.status}='paid' and ${O.livemode}))::int`,
+    })
+    .from(O);
+  const costs = await db
+    .select({ category: schema.costLedger.category, provider: schema.costLedger.provider, usd: sql<number>`sum(${schema.costLedger.costUsd})::float` })
+    .from(schema.costLedger)
+    .groupBy(schema.costLedger.category, schema.costLedger.provider);
+  const direct = Math.round(costs.filter((c) => c.category === "direct_product").reduce((s, c) => s + Number(c.usd), 0) * 100);
+  const marketing = Math.round(costs.filter((c) => c.category === "marketing").reduce((s, c) => s + Number(c.usd), 0) * 100);
+  const profit = o.gross - o.refunds - o.disputed - o.fees - direct - marketing;
+
+  const funnel = await db.select({ name: schema.events.name, n: sql<number>`count(*)::int` }).from(schema.events).groupBy(schema.events.name);
+  const orders = await db.select().from(O).orderBy(desc(O.createdAt)).limit(50);
+  const R = schema.reports;
+  const reports = await db
+    .select({ id: R.id, domain: R.domain, kind: R.kind, status: R.status, score: R.score, cost: R.costUsd, demo: R.demo, token: R.accessToken, createdAt: R.createdAt })
+    .from(R)
+    .orderBy(desc(R.createdAt))
+    .limit(50);
+
+  return (
+    <div className="mx-auto max-w-6xl px-5 py-12">
+      <h1 className="text-2xl font-semibold">Admin</h1>
+      <p className="mt-1 text-sm text-muted">
+        Live-mode orders only. Profit = revenue − refunds − disputes − Stripe fees − direct product costs − marketing (the contest formula; fixed costs excluded).
+      </p>
+      <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <Kpi l="Verified profit" v={usd(profit)} strong />
+        <Kpi l="Gross revenue" v={usd(o.gross)} />
+        <Kpi l="Refunds + disputes" v={usd(o.refunds + o.disputed)} />
+        <Kpi l="Stripe fees" v={usd(o.fees)} />
+        <Kpi l="Direct + marketing" v={usd(direct + marketing)} />
+        <Kpi l="Paid orders" v={String(o.paidCount)} />
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <Table title="Costs by provider" head={["Provider", "Category", "USD"]} rows={costs.sort((a, b) => b.usd - a.usd).map((c) => [c.provider, c.category, `$${Number(c.usd).toFixed(2)}`])} />
+        <Table title="Funnel events" head={["Event", "Count"]} rows={funnel.sort((a, b) => b.n - a.n).map((f) => [f.name, String(f.n)])} />
+      </div>
+      <div className="mt-6">
+        <Table
+          title="Orders"
+          head={["When", "Tier", "Amount", "Fee", "Status", "Live"]}
+          rows={orders.map((x) => [x.createdAt.toLocaleString(), x.tier, usd(x.amountCents), x.stripeFeeCents != null ? usd(x.stripeFeeCents) : "—", x.status, x.livemode ? "yes" : "no"])}
+        />
+      </div>
+      <div className="mt-6">
+        <Table
+          title="Reports"
+          head={["When", "Domain", "Kind", "Status", "Score", "Cost", ""]}
+          rows={reports.map((r) => [
+            r.createdAt.toLocaleString(),
+            r.domain + (r.demo ? " (demo)" : ""),
+            r.kind,
+            r.status,
+            r.score != null ? String(r.score) : "—",
+            `$${Number(r.cost ?? 0).toFixed(2)}`,
+            <a key={r.id} className="underline" href={`/${r.kind === "teaser" ? "t" : "r"}/${r.id}?t=${r.token}`}>
+              open
+            </a>,
+          ])}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Kpi({ l, v, strong }: { l: string; v: string; strong?: boolean }) {
+  return (
+    <div className={`card p-4 ${strong ? "ring-2 ring-accent" : ""}`}>
+      <p className="text-xs text-muted">{l}</p>
+      <p className="mt-1 text-xl font-semibold">{v}</p>
+    </div>
+  );
+}
+
+function Table({ title, head, rows }: { title: string; head: string[]; rows: React.ReactNode[][] }) {
+  return (
+    <div className="card overflow-x-auto">
+      <p className="border-b border-line p-3 text-sm font-medium">{title}</p>
+      <table className="w-full text-left text-xs">
+        <thead className="text-muted">
+          <tr>
+            {head.map((h, i) => (
+              <th key={i} className="p-2">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-t border-line/60">
+              {r.map((c, j) => (
+                <td key={j} className="p-2">
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function Admin() {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <AdminInner />
+    </Suspense>
+  );
+}

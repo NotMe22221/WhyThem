@@ -1,0 +1,43 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { normalizeDomain } from "@/lib/domains";
+import { createReport, kickoff, rateLimit, recentTeaser, teaserCapReached, teasersToday, track } from "@/lib/reports";
+
+export const maxDuration = 300;
+
+const Body = z.object({
+  domain: z.string().min(3).max(200),
+  email: z.string().email().max(200),
+  company: z.string().optional(), // honeypot — must be empty
+  source: z.string().max(40).optional(),
+});
+
+const DISPOSABLE = /@(mailinator|guerrillamail|10minutemail|tempmail|yopmail|trashmail|sharklasers|getnada|dispostable)\./i;
+
+export async function POST(req: NextRequest) {
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: "Please enter a valid website and work email." }, { status: 400 });
+  const { email, company, source } = parsed.data;
+  if (company) return Response.json({ error: "Rejected" }, { status: 400 });
+  if (DISPOSABLE.test(email)) return Response.json({ error: "Please use your work email." }, { status: 400 });
+  const domain = normalizeDomain(parsed.data.domain);
+  if (!domain) return Response.json({ error: "That doesn't look like a valid website." }, { status: 400 });
+
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const [okIp, okEmail] = await Promise.all([
+    rateLimit(`teaser:ip:${ip}`, 3, 864e5),
+    rateLimit(`teaser:email:${email.toLowerCase()}`, 5, 864e5),
+  ]);
+  if (!okIp || !okEmail) return Response.json({ error: "You've hit today's free check limit. Try again tomorrow, or get the full report." }, { status: 429 });
+
+  const cached = await recentTeaser(domain);
+  if (cached) {
+    await track("teaser_reused", { domain, source }, cached.id);
+    return Response.json({ id: cached.id, token: cached.accessToken, reused: true });
+  }
+  const queued = teaserCapReached(await teasersToday());
+  const r = await createReport({ kind: "teaser", domain, email, source: source ?? "organic" });
+  await track("teaser_started", { domain, source, queued }, r.id);
+  if (!queued) await kickoff(r.id);
+  return Response.json({ id: r.id, token: r.accessToken, queued });
+}

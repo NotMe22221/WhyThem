@@ -1,0 +1,57 @@
+import { z } from "zod";
+
+/**
+ * All configuration lives here. Every external key is optional so the app runs
+ * locally in DEMO mode (deterministic sample engine answers) without any account.
+ * In production, paid reports refuse to run with demo engines.
+ */
+const schema = z.object({
+  NODE_ENV: z.string().default("development"),
+  NEXT_PUBLIC_APP_URL: z.string().default("http://localhost:3000"),
+  APP_NAME: z.string().default("WhyThem"),
+  FOUNDER_NAME: z.string().default("The WhyThem team"),
+  ADMIN_PASSWORD: z.string().optional(),
+  ADMIN_EMAIL: z.string().optional(),
+
+  DATABASE_URL: z.string().optional(), // Neon in production; embedded PGlite locally when absent
+  PGLITE_DIR: z.string().default(".data/pglite"),
+
+  CONTEXT_DEV_API_KEY: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  PERPLEXITY_API_KEY: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  DATAFORSEO_LOGIN: z.string().optional(),
+  DATAFORSEO_PASSWORD: z.string().optional(),
+  SERPAPI_API_KEY: z.string().optional(),
+
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default("WhyThem <hello@example.com>"),
+
+  /** "auto": engines without keys use demo answers (blocked for paid reports in production). "off": never. */
+  DEMO_MODE: z.enum(["auto", "off", "force"]).default("auto"),
+  PROMPT_REVIEW_BEFORE_PAYMENT: z.string().default("true"),
+  TEASER_DAILY_CAP: z.coerce.number().default(300),
+  DAILY_SPEND_CAP_USD: z.coerce.number().default(75),
+  CRON_SECRET: z.string().optional(),
+});
+
+export const env = schema.parse(process.env);
+
+export const isProd = env.NODE_ENV === "production";
+export const appUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+
+export const has = {
+  contextdev: !!env.CONTEXT_DEV_API_KEY,
+  openai: !!env.OPENAI_API_KEY,
+  anthropic: !!env.ANTHROPIC_API_KEY,
+  perplexity: !!env.PERPLEXITY_API_KEY,
+  gemini: !!env.GEMINI_API_KEY,
+  dataforseo: !!(env.DATAFORSEO_LOGIN && env.DATAFORSEO_PASSWORD),
+  serpapi: !!env.SERPAPI_API_KEY,
+  stripe: !!env.STRIPE_SECRET_KEY,
+  resend: !!env.RESEND_API_KEY,
+};

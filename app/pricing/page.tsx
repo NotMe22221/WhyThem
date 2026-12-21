@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { PricingCards } from "@/components/PricingCards";
+
+export const metadata: Metadata = {
+  title: "Pricing — WhyThem AI visibility reports",
+  description: "One-time AI search visibility reports. Snapshot $49, Pro $149, agency packs from $499. No subscription.",
+};
+
+export default function Pricing() {
+  return (
+    <div className="mx-auto max-w-6xl px-5 py-16">
+      <p className="eyebrow">Pricing</p>
+      <h1 className="mt-3 text-4xl font-semibold tracking-tight">One report. One price. No subscription.</h1>
+      <p className="mt-3 max-w-2xl text-muted">
+        Monitoring tools charge $99–$500 a month to watch a number. Most companies first need to know where they stand and what to fix. That&apos;s what this is.
+      </p>
+      <div className="mt-10">
+        <PricingCards />
+      </div>
+      <div className="mt-12 grid gap-4 md:grid-cols-3">
+        {[
+          ["Re-run in 30 days — $39", "Add at checkout. Same questions, same engines, before/after comparison."],
+          ["Engine failed? Free re-run.", "If an engine is unavailable during your run, we re-run it at no charge."],
+          ["7-day guarantee", "If the report doesn't include what's listed, full refund."],
+        ].map(([t, d]) => (
+          <div key={t} className="card p-5">
+            <p className="font-medium">{t}</p>
+            <p className="mt-2 text-sm text-muted">{d}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

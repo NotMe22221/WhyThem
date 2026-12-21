@@ -1,0 +1,221 @@
+"use client";
+import { useState } from "react";
+
+type Tier = "snapshot" | "pro";
+type Draft = {
+  id: string;
+  token: string;
+  brandName: string;
+  category: string;
+  logo?: string;
+  competitors: { name: string; domain: string }[];
+  prompts: { text: string; intent: string }[];
+};
+
+const PRICE: Record<Tier, number> = { snapshot: 49, pro: 149 };
+
+export function CheckoutFlow(props: {
+  initialTier: Tier;
+  initialDomain: string;
+  teaserId?: string;
+  teaserToken?: string;
+  maxPrompts: Record<Tier, number>;
+}) {
+  const [tier, setTier] = useState<Tier>(props.initialTier);
+  const [domain, setDomain] = useState(props.initialDomain);
+  const [email, setEmail] = useState("");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [prompts, setPrompts] = useState<Draft["prompts"]>([]);
+  const [competitors, setCompetitors] = useState<Draft["competitors"]>([]);
+  const [rerun, setRerun] = useState(false);
+  const [busy, setBusy] = useState<null | "draft" | "pay">(null);
+  const [error, setError] = useState<string | null>(null);
+  const [newComp, setNewComp] = useState("");
+
+  async function prepare(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("draft");
+    setError(null);
+    try {
+      const res = await fetch("/api/draft", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tier, domain, email: email || undefined, teaserId: props.teaserId, teaserToken: props.teaserToken }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+      setDraft(data);
+      setPrompts(data.prompts);
+      setCompetitors(data.competitors);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function pay(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft) return;
+    setBusy("pay");
+    setError(null);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          tier,
+          reportId: draft.id,
+          token: draft.token,
+          email,
+          rerun,
+          prompts: prompts.filter((p) => p.text.trim().length >= 5).slice(0, props.maxPrompts[tier]),
+          competitors: competitors.filter((c) => c.name.trim()),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error ?? "Couldn't start checkout.");
+      window.location.href = data.url;
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(null);
+    }
+  }
+
+  const max = props.maxPrompts[tier];
+  const total = PRICE[tier] + (rerun ? 39 : 0);
+
+  return (
+    <div className="mx-auto max-w-4xl px-5 py-14">
+      <p className="eyebrow">Step {draft ? 2 : 1} of 2</p>
+      <h1 className="mt-3 text-3xl font-semibold tracking-tight">{draft ? `Review your report setup for ${draft.brandName}` : "Get your AI visibility report"}</h1>
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:max-w-md">
+        {(["snapshot", "pro"] as Tier[]).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTier(t)}
+            className={`card p-4 text-left ${tier === t ? "ring-2 ring-accent" : ""}`}
+          >
+            <p className="text-sm font-medium">{t === "pro" ? "Pro Report" : "Snapshot"}</p>
+            <p className="text-2xl font-semibold">${PRICE[t]}</p>
+            <p className="text-xs text-muted">{props.maxPrompts[t]} questions</p>
+          </button>
+        ))}
+      </div>
+
+      {!draft ? (
+        <form onSubmit={prepare} className="card mt-8 space-y-4 p-6">
+          <label className="block text-sm">
+            <span className="font-medium">Your website</span>
+            <input className="input mt-1" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="yourcompany.com" required />
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium">Email for the report</span>
+            <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required />
+          </label>
+          <button className="btn-primary" disabled={busy !== null}>
+            {busy === "draft" ? "Reading your site and drafting buyer questions… (~30s)" : "Continue"}
+          </button>
+          <p className="text-xs text-muted">Next, you&apos;ll review the questions and competitors we&apos;ll test before paying.</p>
+        </form>
+      ) : (
+        <form onSubmit={pay} className="mt-8 space-y-8">
+          <div className="card p-6">
+            <div className="flex items-center gap-3">
+              {draft.logo && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={draft.logo} alt="" className="h-9 w-9 rounded-md border border-line object-contain p-1" />
+              )}
+              <div>
+                <p className="font-medium">{draft.brandName}</p>
+                <p className="text-xs text-muted">{draft.category}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="card p-6">
+            <h2 className="font-semibold">Competitors we&apos;ll track</h2>
+            <p className="mt-1 text-xs text-muted">We&apos;ll also flag any other brand AI recommends often.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {competitors.map((c, i) => (
+                <span key={i} className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-sm">
+                  {c.name}
+                  <button type="button" aria-label={`Remove ${c.name}`} className="text-muted hover:text-foreground" onClick={() => setCompetitors(competitors.filter((_, j) => j !== i))}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            {competitors.length < 15 && (
+              <div className="mt-3 flex gap-2">
+                <input className="input max-w-xs" value={newComp} onChange={(e) => setNewComp(e.target.value)} placeholder="Add a competitor (name or domain)" />
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => {
+                    const v = newComp.trim();
+                    if (!v) return;
+                    const isDomain = /\.[a-z]{2,}$/i.test(v);
+                    setCompetitors([...competitors, { name: isDomain ? v.split(".")[0].replace(/^\w/, (x) => x.toUpperCase()) : v, domain: isDomain ? v : "" }]);
+                    setNewComp("");
+                  }}
+                >
+                  Add
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="card p-6">
+            <h2 className="font-semibold">
+              Buyer questions we&apos;ll ask AI <span className="text-sm font-normal text-muted">({Math.min(prompts.length, max)} of {max})</span>
+            </h2>
+            <p className="mt-1 text-xs text-muted">Edit anything that doesn&apos;t sound like your buyers.</p>
+            <ol className="mt-4 space-y-2">
+              {prompts.slice(0, max).map((p, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <span className="w-6 text-right font-mono text-xs text-muted">{i + 1}</span>
+                  <input
+                    className="input"
+                    value={p.text}
+                    onChange={(e) => setPrompts(prompts.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
+                  />
+                  <span className="hidden w-24 text-[10px] uppercase tracking-wide text-muted sm:block">{p.intent}</span>
+                  <button type="button" aria-label="Remove question" className="text-muted hover:text-foreground" onClick={() => setPrompts(prompts.filter((_, j) => j !== i))}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {prompts.length < max && (
+              <button type="button" className="btn-ghost mt-3" onClick={() => setPrompts([...prompts, { text: "", intent: "recommendation" }])}>
+                Add a question
+              </button>
+            )}
+          </div>
+
+          <div className="card space-y-4 p-6">
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} className="mt-1" />
+              <span>
+                <span className="font-medium">Add a re-run in 30 days (+$39)</span>
+                <span className="block text-xs text-muted">Same questions, same engines — see exactly what changed after your fixes.</span>
+              </span>
+            </label>
+            <label className="block text-sm">
+              <span className="font-medium">Email for the report</span>
+              <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </label>
+            <button className="btn-primary w-full sm:w-auto" disabled={busy !== null}>
+              {busy === "pay" ? "Starting checkout…" : `Pay $${total} and run my report`}
+            </button>
+            <p className="text-xs text-muted">One-time payment, no subscription. If any engine fails, we re-run it free. Full refund within 7 days if the report doesn&apos;t deliver what&apos;s listed.</p>
+          </div>
+        </form>
+      )}
+      {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+    </div>
+  );
+}

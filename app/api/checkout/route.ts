@@ -1,0 +1,114 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
+import { appUrl, has, isProd } from "@/lib/env";
+import { getReport, kickoff, tokenOk, track } from "@/lib/reports";
+import { PRESETS, TIERS } from "@/lib/pipeline/presets";
+import { lineItem, stripe } from "@/lib/stripe";
+import { normalizeDomain } from "@/lib/domains";
+import { slugKey } from "@/lib/analysis/matcher";
+import { fulfillAgency } from "@/lib/fulfill";
+
+const ReportBody = z.object({
+  tier: z.enum(["snapshot", "pro"]),
+  reportId: z.string(),
+  token: z.string(),
+  email: z.string().email(),
+  rerun: z.boolean().optional(),
+  prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
+  competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
+});
+const AgencyBody = z.object({
+  tier: z.enum(["agency10", "agency25"]),
+  email: z.string().email(),
+  agencyDomain: z.string().min(3).max(200),
+});
+
+export async function POST(req: NextRequest) {
+  const json = await req.json().catch(() => null);
+  const db = await getDb();
+
+  /* ---------- Agency packs ---------- */
+  if (json?.tier === "agency10" || json?.tier === "agency25") {
+    const p = AgencyBody.safeParse(json);
+    if (!p.success) return Response.json({ error: "Enter your email and agency website." }, { status: 400 });
+    const domain = normalizeDomain(p.data.agencyDomain);
+    if (!domain) return Response.json({ error: "Invalid agency website." }, { status: 400 });
+    const tier = TIERS[p.data.tier];
+    const [order] = await db
+      .insert(schema.orders)
+      .values({ tier: p.data.tier, amountCents: tier.priceCents, metadata: { email: p.data.email, agencyDomain: domain } })
+      .returning();
+    const s = stripe();
+    if (!s) {
+      if (isProd) return Response.json({ error: "Payments are not configured." }, { status: 503 });
+      const url = await fulfillAgency(order.id, { email: p.data.email, agencyDomain: domain, devMode: true });
+      return Response.json({ url });
+    }
+    const session = await s.checkout.sessions.create({
+      mode: "payment",
+      line_items: [lineItem(`WhyThem ${tier.name}`, tier.priceCents, `${tier.credits} white-label AI visibility reports. No subscription.`)],
+      customer_email: p.data.email,
+      customer_creation: "always",
+      allow_promotion_codes: true,
+      metadata: { orderId: order.id, tier: p.data.tier },
+      success_url: `${appUrl}/agency/welcome?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}/agencies`,
+    });
+    await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
+    await track("checkout_started", { tier: p.data.tier });
+    return Response.json({ url: session.url });
+  }
+
+  /* ---------- Snapshot / Pro ---------- */
+  const p = ReportBody.safeParse(json);
+  if (!p.success) return Response.json({ error: "Please check your email, questions and competitors." }, { status: 400 });
+  const r = await getReport(p.data.reportId);
+  if (!r || !tokenOk(r.accessToken, p.data.token) || !["draft", "awaiting_payment"].includes(r.status)) {
+    return Response.json({ error: "This checkout has expired. Please start again." }, { status: 400 });
+  }
+  const tier = TIERS[p.data.tier];
+  const max = PRESETS[p.data.tier].promptCount;
+  const prompts = p.data.prompts.slice(0, max);
+  const competitors = p.data.competitors
+    .map((c) => ({ key: slugKey(c.name), name: c.name.trim(), domain: normalizeDomain(c.domain) ?? `${slugKey(c.name)}.com` }))
+    .filter((c, i, arr) => arr.findIndex((x) => x.key === c.key) === i);
+
+  await db.delete(schema.prompts).where(eq(schema.prompts.reportId, r.id));
+  await db.insert(schema.prompts).values(prompts.map((x, i) => ({ reportId: r.id, text: x.text.trim(), intent: x.intent, position: i, userEdited: true })));
+  await db.update(schema.reports).set({ kind: p.data.tier, email: p.data.email, competitors, status: "awaiting_payment" }).where(eq(schema.reports.id, r.id));
+
+  const addons = p.data.rerun ? ["rerun"] : [];
+  const amount = tier.priceCents + (p.data.rerun ? TIERS.rerun.priceCents : 0);
+  const [order] = await db
+    .insert(schema.orders)
+    .values({ tier: p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain } })
+    .returning();
+
+  const s = stripe();
+  if (!s) {
+    if (isProd || has.stripe) return Response.json({ error: "Payments are not configured." }, { status: 503 });
+    // Local development without Stripe: run immediately (order stays unpaid/test — never counted).
+    await db.update(schema.orders).set({ status: "dev_unpaid" }).where(eq(schema.orders.id, order.id));
+    await db.update(schema.reports).set({ status: "queued", orderId: order.id }).where(eq(schema.reports.id, r.id));
+    await kickoff(r.id);
+    return Response.json({ url: `${appUrl}/r/${r.id}?t=${r.accessToken}` });
+  }
+  const items = [lineItem(`WhyThem ${tier.name} — ${r.domain}`, tier.priceCents, "One-time AI search visibility report. No subscription.")];
+  if (p.data.rerun) items.push(lineItem("Re-run in 30 days (before/after comparison)", TIERS.rerun.priceCents));
+  const session = await s.checkout.sessions.create({
+    mode: "payment",
+    line_items: items,
+    customer_email: p.data.email,
+    customer_creation: "always",
+    allow_promotion_codes: true,
+    metadata: { orderId: order.id, reportId: r.id, tier: p.data.tier },
+    payment_intent_data: { metadata: { orderId: order.id, reportId: r.id } },
+    success_url: `${appUrl}/r/${r.id}?t=${r.accessToken}&paid=1`,
+    cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}`,
+  });
+  await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
+  await track("checkout_started", { tier: p.data.tier, domain: r.domain }, r.id);
+  return Response.json({ url: session.url });
+}

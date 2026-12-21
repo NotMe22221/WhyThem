@@ -1,0 +1,622 @@
+import Link from "next/link";
+import type { ViewReport } from "@/lib/view";
+import { pct } from "@/lib/view";
+import { EVIDENCE } from "@/lib/analysis/recommendations";
+import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
+import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
+import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
+import { Bar, Cell, Light, ScoreDial, Section, engineLabel, engineShort } from "./parts";
+import { CopyButton } from "./CopyButton";
+import { PrintButton } from "./PrintButton";
+
+const NAV = [
+  ["summary", "Scorecard"],
+  ["about-you", "What AI says"],
+  ["instead", "Who wins"],
+  ["prompts", "Questions"],
+  ["sources", "Sources"],
+  ["technical", "Technical"],
+  ["content", "Content gaps"],
+  ["fixkit", "Fix kit"],
+  ["plan", "Plan"],
+  ["method", "Method"],
+];
+
+export function FullReport({ r, upgradeHref }: { r: ViewReport; upgradeHref?: string }) {
+  const m = r.metrics;
+  const brand = m.site.brandName;
+  const engines = m.usableEngines;
+  const allEngines = Object.keys(m.engines);
+  const rivals = m.brands.filter((b) => !b.isTarget);
+  const me = m.brands.find((b) => b.isTarget);
+  const maxSov = Math.max(...m.brands.map((b) => b.sov), 0.0001);
+  const isPro = r.kind === "pro";
+  const wl = r.whiteLabel;
+  const brandColor = wl?.primaryColor ?? m.site.primaryColor ?? "#0f766e";
+  const totalAnswers = m.overall.answersTotal;
+  const siteRead = m.site.usedContextDev || m.site.pages.length > 0 || Number(m.site.urlInventory.total ?? 0) > 0;
+
+  return (
+    <div style={{ ["--brand" as string]: brandColor }}>
+      {wl && <style>{".site-chrome{display:none}"}</style>}
+      {r.demo && (
+        <div className="no-print bg-amber-100 px-5 py-2 text-center text-sm text-amber-900">
+          Demo data: engine answers in this report are synthetic because API keys aren&apos;t configured. Don&apos;t share it as real results.
+        </div>
+      )}
+
+      {/* Cover */}
+      <div className="border-b border-line bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-12 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="flex items-center gap-3">
+              {m.site.logo && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={m.site.logo} alt="" className="h-10 w-10 rounded-lg border border-line bg-white object-contain p-1" />
+              )}
+              <p className="eyebrow">{wl?.agencyName ? `Prepared by ${wl.agencyName}` : "AI search visibility report"}</p>
+              {wl?.logoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={wl.logoUrl} alt={wl.agencyName ?? ""} className="ml-auto h-8 max-w-[140px] object-contain" />
+              )}
+            </div>
+            <h1 className="mt-4 text-4xl font-semibold tracking-tight">{brand}</h1>
+            <p className="mt-2 text-sm text-muted">
+              {r.domain} · {m.site.category} · {new Date(r.completedAt ?? r.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {engines.length} AI engines · {m.overall.promptsTotal} buyer questions · {totalAnswers} AI answers analysed
+            </p>
+          </div>
+          <div className="no-print flex gap-2">
+            <PrintButton />
+          </div>
+        </div>
+        <nav className="no-print mx-auto flex max-w-6xl gap-4 overflow-x-auto px-5 pb-3 text-sm text-muted">
+          {NAV.map(([id, l]) => (
+            <a key={id} href={`#${id}`} className="whitespace-nowrap hover:text-foreground">
+              {l}
+            </a>
+          ))}
+        </nav>
+      </div>
+
+      <div className="mx-auto max-w-6xl px-5">
+        {/* 1. Scorecard */}
+        <Section n={1} id="summary" title="Executive scorecard">
+          <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+            <div className="card flex flex-col items-center justify-center p-6">
+              <ScoreDial score={r.score} grade={m.grade} />
+              <p className="mt-3 text-center text-xs text-muted">AI Visibility Score</p>
+            </div>
+            <div className="card p-6">
+              <h3 className="text-xl font-semibold leading-snug">{r.summary.headline}</h3>
+              <p className="mt-3 text-sm leading-relaxed text-muted">{r.summary.summary}</p>
+              <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                <Kpi label="Mentioned in" value={pct(m.overall.mentionRate)} sub="of AI answers" />
+                <Kpi label="Share of voice" value={pct(m.overall.sov)} sub={`vs ${rivals[0]?.name ?? "leader"} ${pct(rivals[0]?.sov)}`} />
+                <Kpi label="Questions won" value={`${m.overall.promptsWon}/${m.overall.promptsTotal}`} sub="most-mentioned brand" />
+              </div>
+            </div>
+          </div>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {allEngines.map((e) => {
+              const em = m.engines[e];
+              return (
+                <div key={e} className="card p-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium">{engineLabel(e)}</p>
+                    {em.available && em.answers > 0 ? <Light rate={em.mentionRate} /> : null}
+                  </div>
+                  {em.available && em.answers > 0 ? (
+                    <>
+                      <p className="mt-2 text-2xl font-semibold">{pct(em.mentionRate)}</p>
+                      <p className="text-xs text-muted">
+                        mentioned in {Math.round(em.mentionRate * em.answers)} of {em.answers} answers · range {pct(em.ci[0])}–{pct(em.ci[1])}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="mt-2 text-sm text-muted">
+                      {em.noResultCount > 0 && em.answers === 0 ? "No AI Overview shown for these questions." : "Temporarily unavailable — included in your re-run."}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <div className="card p-6">
+              <p className="eyebrow">Share of AI answers mentioning each brand</p>
+              <ul className="mt-4 space-y-3">
+                {rivals.slice(0, 3).map((b) => (
+                  <li key={b.key} className="flex items-center gap-3 text-sm">
+                    <span className="w-32 truncate font-medium">{b.name}</span>
+                    <Bar value={b.mentionRate} />
+                    <span className="w-14 text-right text-muted">{pct(b.mentionRate)}</span>
+                  </li>
+                ))}
+                {me && (
+                  <li className="flex items-center gap-3 text-sm">
+                    <span className="w-32 font-semibold leading-tight">{brand} (you)</span>
+                    <Bar value={me.mentionRate} highlight />
+                    <span className="w-14 text-right text-muted">{pct(me.mentionRate)}</span>
+                  </li>
+                )}
+              </ul>
+            </div>
+            <div className="card p-6">
+              <p className="eyebrow">Your highest-impact fixes</p>
+              <ol className="mt-4 space-y-3 text-sm">
+                {r.fixes.slice(0, 3).map((f, i) => (
+                  <li key={f.id} className="flex gap-3">
+                    <span className="font-mono text-muted">{i + 1}.</span>
+                    <span>
+                      <span className="font-medium">{f.title}</span>
+                      <span className="ml-2 text-xs text-muted">
+                        {f.impact} impact · {f.effort} effort
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </Section>
+
+        {/* 2. What AI says */}
+        <Section n={2} id="about-you" title="What AI says about you" intro="Verbatim quotes from the answers. Where an engine never mentioned you, we show what it said instead.">
+          <div className="grid gap-4 md:grid-cols-2">
+            {m.quotes.aboutYou.map((q, i) => (
+              <figure key={i} className="card p-5">
+                <figcaption className="text-xs text-muted">
+                  {engineLabel(q.engine)} · asked &ldquo;{q.prompt}&rdquo;
+                </figcaption>
+                <blockquote className="mt-3 text-sm leading-relaxed">&ldquo;{q.quote}&rdquo;</blockquote>
+                <p className={`mt-3 text-xs ${q.sentiment >= 0.35 ? "text-emerald-700" : q.sentiment < -0.15 ? "text-red-700" : "text-muted"}`}>
+                  Tone: {q.sentiment >= 0.35 ? "positive" : q.sentiment < -0.15 ? "negative" : "neutral"}
+                </p>
+              </figure>
+            ))}
+            {m.quotes.insteadOfYou.map((q, i) => (
+              <figure key={`i${i}`} className="card border-dashed p-5">
+                <figcaption className="text-xs text-muted">
+                  {engineLabel(q.engine)} never mentioned {brand}. Asked &ldquo;{q.prompt}&rdquo;, it said:
+                </figcaption>
+                <blockquote className="mt-3 text-sm leading-relaxed">&ldquo;{q.quote}&rdquo;</blockquote>
+              </figure>
+            ))}
+          </div>
+          {isPro ? (
+            <div className="mt-8">
+              <h3 className="font-semibold">Facts AI gets wrong</h3>
+              {m.factErrors.length ? (
+                <div className="card mt-3 overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-line text-xs text-muted">
+                      <tr>
+                        <th className="p-3">What AI said</th>
+                        <th className="p-3">What your site says</th>
+                        <th className="p-3">Engine</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {m.factErrors.map((f, i) => (
+                        <tr key={i} className="border-b border-line/60 last:border-0">
+                          <td className="p-3">{f.claim}</td>
+                          <td className="p-3">
+                            {f.truth}
+                            {f.sourceUrl && (
+                              <a href={f.sourceUrl} className="ml-1 text-xs text-muted underline" target="_blank" rel="noreferrer">
+                                source
+                              </a>
+                            )}
+                          </td>
+                          <td className="p-3 text-muted">{engineShort(f.engine)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-muted">We didn&apos;t find clear factual errors in what AI said about you.</p>
+              )}
+            </div>
+          ) : (
+            <Locked href={upgradeHref} text="Fact-check of what AI says about you is included in the Pro Report." />
+          )}
+        </Section>
+
+        {/* 3. Who wins */}
+        <Section n={3} id="instead" title="Who gets recommended instead" intro="Share of voice = a brand's mentions as a share of all tracked-brand mentions. Per-engine columns show how often each brand appears in that engine's answers.">
+          <div className="card overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-line text-xs text-muted">
+                <tr>
+                  <th className="p-3">Brand</th>
+                  <th className="w-48 p-3">Share of voice</th>
+                  <th className="p-3">Recommended</th>
+                  <th className="p-3">Questions won</th>
+                  {engines.map((e) => (
+                    <th key={e} className="p-3 text-center">
+                      {engineShort(e)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {m.brands.slice(0, 14).map((b) => {
+                  const comp = r.competitors.find((c) => c.key === b.key);
+                  return (
+                    <tr key={b.key} className={`border-b border-line/60 last:border-0 ${b.isTarget ? "bg-stone-50 font-semibold" : ""}`}>
+                      <td className="p-3">
+                        {b.name}
+                        {b.isTarget && <span className="ml-1 text-xs font-normal text-muted">(you)</span>}
+                        {comp?.discovered && <span className="ml-1 rounded bg-amber-100 px-1.5 text-[10px] font-normal text-amber-900">discovered</span>}
+                      </td>
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <Bar value={b.sov} max={maxSov} highlight={b.isTarget} />
+                          <span className="w-10 text-right text-xs">{pct(b.sov)}</span>
+                        </div>
+                      </td>
+                      <td className="p-3">{pct(b.recRate)}</td>
+                      <td className="p-3">{b.promptsWon}</td>
+                      {engines.map((e) => (
+                        <td key={e} className="p-3 text-center text-xs">
+                          {pct(b.perEngine[e])}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {r.competitors.some((c) => c.discovered) && (
+            <p className="mt-3 text-sm text-muted">
+              <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-900">discovered</span> brands weren&apos;t on your competitor list, but AI
+              recommended them in at least 10% of answers.
+            </p>
+          )}
+        </Section>
+
+        {/* 4. Prompts */}
+        <Section n={4} id="prompts" title="Question-by-question evidence" intro="Each cell shows how many of that engine's answers mentioned you (mentioned / answers). The winner is the brand mentioned most across all engines.">
+          <div className="card overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-line text-xs text-muted">
+                <tr>
+                  <th className="p-3">Buyer question</th>
+                  <th className="p-3">Winner</th>
+                  {engines.map((e) => (
+                    <th key={e} className="p-3 text-center">
+                      {engineShort(e)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {m.prompts.map((p) => (
+                  <tr key={p.id} className="border-b border-line/60 last:border-0">
+                    <td className="max-w-md p-3">
+                      {p.text}
+                      <span className="ml-2 text-[10px] uppercase tracking-wide text-muted">{p.intent}</span>
+                    </td>
+                    <td className={`p-3 text-sm ${p.winnerIsTarget ? "font-semibold text-accent" : ""}`}>{p.winner ?? "—"}</td>
+                    {engines.map((e) => {
+                      const c = p.perEngine[e];
+                      return (
+                        <td key={e} className="p-3 text-center">
+                          {c ? c.total === 0 && c.noResult ? <span className="text-[10px] text-muted">no AIO</span> : <Cell k={c.mentioned} n={c.total} /> : <span className="text-xs text-muted">—</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        {/* 5. Sources */}
+        <Section
+          n={5}
+          id="sources"
+          title="Where AI gets its information"
+          intro={`The engines cited ${m.sources.totalCitations} sources. The outreach list shows frequently cited pages that mention your competitors but not you. These are the pages to get onto.`}
+        >
+          <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+            <div className="card p-6">
+              <p className="eyebrow">Citations by source type</p>
+              <ul className="mt-4 space-y-3 text-sm">
+                {Object.entries(m.sources.share)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([t, v]) => (
+                    <li key={t}>
+                      <div className="flex justify-between">
+                        <span>{SOURCE_LABELS[t as SourceType] ?? t}</span>
+                        <span className="text-muted">{pct(v)}</span>
+                      </div>
+                      <Bar value={v} max={Math.max(...Object.values(m.sources.share))} highlight={t === "own"} />
+                    </li>
+                  ))}
+              </ul>
+            </div>
+            <div className="card overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-line text-xs text-muted">
+                  <tr>
+                    <th className="p-3">Page AI cites</th>
+                    <th className="p-3">Mentions</th>
+                    <th className="p-3">Cited by</th>
+                    <th className="p-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(isPro ? m.outreach : m.outreach.slice(0, 8)).map((o) => (
+                    <tr key={o.url} className="border-b border-line/60 last:border-0 align-top">
+                      <td className="max-w-xs p-3">
+                        <a href={o.url} target="_blank" rel="noreferrer" className="font-medium underline decoration-line underline-offset-2 hover:decoration-foreground">
+                          {o.title || o.domain}
+                        </a>
+                        <p className="text-xs text-muted">
+                          {o.domain} · {SOURCE_LABELS[o.type as SourceType] ?? o.type}
+                        </p>
+                      </td>
+                      <td className="p-3 text-xs">
+                        {o.competitorsMentioned
+                          .slice(0, 3)
+                          .map((k) => m.brands.find((b) => b.key === k)?.name ?? k)
+                          .join(", ") || "—"}
+                      </td>
+                      <td className="p-3 text-xs text-muted">
+                        {o.engines.map(engineShort).join(", ")} ({o.citations}×)
+                      </td>
+                      <td className="p-3 text-xs font-medium">{o.action}</td>
+                    </tr>
+                  ))}
+                  {m.outreach.length === 0 && (
+                    <tr>
+                      <td className="p-4 text-sm text-muted" colSpan={4}>
+                        No frequently cited third-party pages left you out. Nice.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              {!isPro && m.outreach.length > 8 && <Locked href={upgradeHref} text={`${m.outreach.length - 8} more pages in the Pro Report.`} inline />}
+            </div>
+          </div>
+        </Section>
+
+        {/* 6. Technical */}
+        <Section n={6} id="technical" title="Technical checks" intro="Pass/fail gates that can stop AI engines from reading or quoting your site. Hygiene items are optional and have no proven effect on AI citations.">
+          <div className="grid gap-3 md:grid-cols-2">
+            {r.tech.map((t) => (
+              <div key={t.id} className="card flex gap-3 p-4">
+                <span
+                  className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs text-white ${
+                    t.status === "pass" ? "bg-emerald-600" : t.status === "fail" ? (t.hygiene ? "bg-stone-400" : "bg-red-600") : "bg-stone-300"
+                  }`}
+                >
+                  {t.status === "pass" ? "✓" : t.status === "fail" ? "✕" : "?"}
+                </span>
+                <div>
+                  <p className="text-sm font-medium">
+                    {t.label}
+                    {t.hygiene && <span className="ml-2 text-[10px] uppercase tracking-wide text-muted">optional</span>}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{t.detail}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+
+        {/* 7. Content gaps */}
+        <Section n={7} id="content" title="Content gaps" intro="Page types AI engines lean on when they recommend vendors, and whether your site has them.">
+          {!siteRead && <p className="mb-4 text-sm text-muted">We couldn&apos;t read enough of {r.domain} to check these reliably, so they&apos;re marked &ldquo;Not checked&rdquo;.</p>}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              ["Comparison pages (“vs”)", m.site.urlInventory.hasCompare],
+              ["Alternatives pages", m.site.urlInventory.hasAlternatives],
+              ["Clear pricing page", m.site.urlInventory.hasPricing],
+              ["FAQ", m.site.urlInventory.hasFaq],
+              ["Case studies / customers", m.site.urlInventory.hasCaseStudies],
+              ["About / company page", m.site.urlInventory.hasAbout],
+            ].map(([label, ok]) => (
+              <div key={String(label)} className="card flex items-center justify-between p-4 text-sm">
+                <span>{label}</span>
+                {siteRead ? <span className={ok ? "text-emerald-700" : "text-red-700"}>{ok ? "Found" : "Missing"}</span> : <span className="text-muted">Not checked</span>}
+              </div>
+            ))}
+          </div>
+          {m.site.pages.length > 0 && (
+            <div className="card mt-6 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-line text-xs text-muted">
+                  <tr>
+                    <th className="p-3">Key page</th>
+                    <th className="p-3">Words</th>
+                    <th className="p-3">Statistics found</th>
+                    <th className="p-3">Structured data</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.site.pages.map((p) => (
+                    <tr key={p.url} className="border-b border-line/60 last:border-0">
+                      <td className="max-w-xs truncate p-3">{p.url.replace(/^https?:\/\//, "")}</td>
+                      <td className="p-3">{p.words}</td>
+                      <td className={`p-3 ${p.stats < 2 ? "text-red-700" : ""}`}>{p.stats}</td>
+                      <td className="p-3 text-xs text-muted">{p.jsonLdTypes.slice(0, 3).join(", ") || "none"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="mt-4 text-xs text-muted">
+            Why statistics matter: {EVIDENCE["geo-paper"].claim} ({EVIDENCE["geo-paper"].source})
+          </p>
+        </Section>
+
+        {/* 8. Fix kit */}
+        <Section n={8} id="fixkit" title="Fix kit" intro="Ready-to-paste assets drafted from your own site's facts. Review before publishing.">
+          {isPro && r.fixkit ? <FixKitView kit={r.fixkit} /> : isPro ? <p className="text-sm text-muted">The fix kit couldn&apos;t be generated for this run. It will be included in your free re-run.</p> : <Locked href={upgradeHref} text="Drafted FAQ, comparison page, facts page and pitch emails are included in the Pro Report." />}
+        </Section>
+
+        {/* 9. Plan */}
+        <Section n={9} id="plan" title="Your 30/60/90-day plan" intro="Quick wins first, then the higher-impact off-site work that takes longer. Within each phase, fixes are ranked by strength of evidence.">
+          <div className="space-y-8">
+            {[30, 60, 90].map((phase) => {
+              const list = r.fixes.filter((f) => f.phase === phase);
+              if (!list.length) return null;
+              return (
+                <div key={phase}>
+                  <h3 className="font-semibold">First {phase} days</h3>
+                  <div className="mt-3 space-y-3">
+                    {list.map((f) => (
+                      <details key={f.id} className="card group p-5" open={phase === 30}>
+                        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3">
+                          <span className="font-medium">{f.title}</span>
+                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{f.impact} impact</span>
+                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{f.effort} effort</span>
+                        </summary>
+                        <p className="mt-3 text-sm leading-relaxed text-muted">{f.why}</p>
+                        <div className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">{f.how}</div>
+                        {f.evidence.length > 0 && (
+                          <p className="mt-3 text-xs text-muted">
+                            Evidence:{" "}
+                            {f.evidence.map((id, i) => (
+                              <span key={id}>
+                                {i > 0 && "; "}
+                                <a className="underline" href={EVIDENCE[id]?.url} target="_blank" rel="noreferrer">
+                                  {EVIDENCE[id]?.source}
+                                </a>
+                              </span>
+                            ))}
+                          </p>
+                        )}
+                      </details>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+
+        {/* 10. Method */}
+        <Section n={10} id="method" title="Methodology and caveats">
+          <div className="grid gap-6 text-sm leading-relaxed lg:grid-cols-2">
+            <div className="card p-6">
+              <h3 className="font-semibold">How this report was produced</h3>
+              <ul className="mt-3 space-y-2 text-muted">
+                {allEngines.map((e) => (
+                  <li key={e}>
+                    <span className="text-foreground">{engineLabel(e)}</span>: {m.engineVia[e] === "demo" ? "demo data (no API key configured)" : ENGINE_LABELS[(m.engineVia[e] ?? e) as EngineId]?.via ?? m.engineVia[e]}
+                  </li>
+                ))}
+                <li>
+                  {m.overall.promptsTotal} buyer questions, {totalAnswers} valid answers, collected{" "}
+                  {new Date(r.completedAt ?? r.createdAt).toUTCString().slice(0, 16)} (US, English).
+                </li>
+                <li>Site analysis, competitor discovery and cited-page checks powered by Context.dev.</li>
+              </ul>
+            </div>
+            <div className="card p-6">
+              <h3 className="font-semibold">How the score works</h3>
+              <p className="mt-3 text-muted">
+                AI Visibility Score = {SCORE_WEIGHTS.mention * 100}% mention rate + {SCORE_WEIGHTS.sov * 100}% share of voice (relative to the leader) +{" "}
+                {SCORE_WEIGHTS.citation * 100}% citation rate + {SCORE_WEIGHTS.sentiment * 100}% sentiment + {SCORE_WEIGHTS.tech * 100}% technical checks. Engines are
+                weighted equally.
+              </p>
+              <h3 className="mt-5 font-semibold">Caveats</h3>
+              <ul className="mt-2 list-disc space-y-1.5 pl-4 text-muted">
+                <li>AI answers vary between runs. In published studies the same brand list repeated less than 1% of the time, so we report how often you appear, not a rank.</li>
+                <li>API answers can differ from what people see in apps; each engine above is labelled with how it was collected.</li>
+                <li>This report measures AI answers at one point in time. It can&apos;t guarantee future answers.</li>
+              </ul>
+            </div>
+          </div>
+        </Section>
+
+        {wl?.bookingUrl ? (
+          <div className="card mb-16 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+            <p className="font-medium">Questions about this report? Talk to {wl.agencyName}.</p>
+            <a href={wl.bookingUrl} className="btn-primary">
+              Book a call
+            </a>
+          </div>
+        ) : !wl ? (
+          <div className="no-print card mb-16 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+            <p className="text-sm">
+              {isPro ? "Your free re-run unlocks in 30 days — reply to your report email to schedule it." : "Want the outreach list, fact-check and fix kit?"}
+            </p>
+            {!isPro && upgradeHref && (
+              <Link href={upgradeHref} className="btn-primary">
+                Get the Pro Report
+              </Link>
+            )}
+          </div>
+        ) : null}
+        {wl && wl.showPoweredBy && <p className="mb-10 text-center text-xs text-muted">Powered by WhyThem</p>}
+      </div>
+    </div>
+  );
+}
+
+function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-xl bg-stone-50 p-4">
+      <p className="text-xs text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-semibold">{value}</p>
+      <p className="text-xs text-muted">{sub}</p>
+    </div>
+  );
+}
+
+function Locked({ text, href, inline }: { text: string; href?: string; inline?: boolean }) {
+  return (
+    <div className={`${inline ? "m-3" : "mt-6"} flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-stone-50 p-4 text-sm`}>
+      <span className="text-muted">🔒 {text}</span>
+      {href && (
+        <Link href={href} className="font-medium underline">
+          Upgrade
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function FixKitView({ kit }: { kit: NonNullable<ViewReport["fixkit"]> }) {
+  const faqText = kit.faq.map((f) => `Q: ${f.q}\nA: ${f.a}`).join("\n\n");
+  const cp = kit.comparisonPage;
+  const compText = cp
+    ? `# ${cp.h1}\n\n${cp.intro}\n\n| Feature | Us | Them |\n|---|---|---|\n${cp.rows.map((r) => `| ${r.feature} | ${r.us} | ${r.them} |`).join("\n")}\n\n## Who should choose which\n${cp.whoShouldChoose}\n\n${cp.faq.map((f) => `**${f.q}**\n${f.a}`).join("\n\n")}`
+    : "";
+  return (
+    <div className="space-y-6">
+      <Asset title="FAQ answering your buyers' questions" text={faqText} />
+      {kit.faqJsonLd && <Asset title="FAQPage structured data (optional)" text={kit.faqJsonLd} mono />}
+      {compText && <Asset title="Comparison page outline" text={compText} />}
+      {kit.factsPage && <Asset title="“At a glance” facts page" text={kit.factsPage} />}
+      {kit.pitchEmails.map((e, i) => (
+        <Asset key={i} title={`Pitch email: ${e.to}`} text={`Subject: ${e.subject}\n\n${e.body}`} />
+      ))}
+      {kit.redditGuide.length > 0 && <Asset title="Reddit participation guide" text={kit.redditGuide.map((x) => `• ${x}`).join("\n")} />}
+    </div>
+  );
+}
+
+function Asset({ title, text, mono }: { title: string; text: string; mono?: boolean }) {
+  return (
+    <div className="card p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-medium">{title}</h3>
+        <CopyButton text={text} />
+      </div>
+      <pre className={`mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-stone-50 p-4 text-xs leading-relaxed ${mono ? "font-mono" : "font-sans"}`}>{text}</pre>
+    </div>
+  );
+}

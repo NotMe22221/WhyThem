@@ -1,0 +1,151 @@
+import { Suspense } from "react";
+import { PageLoading } from "@/components/PageLoading";
+import { notFound } from "next/navigation";
+import { io } from "next/cache";
+import type { Metadata } from "next";
+import { getReport, tokenOk } from "@/lib/reports";
+import { toView } from "@/lib/view-load";
+import { pct } from "@/lib/view";
+import { ProgressView } from "@/components/ProgressView";
+import { PricingCards } from "@/components/PricingCards";
+import { Bar, ScoreDial, engineLabel } from "@/components/report/parts";
+import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
+
+export const metadata: Metadata = { robots: { index: false, follow: false } };
+
+async function TeaserPageInner(props: PageProps<"/t/[id]">) {
+  const { id } = await props.params;
+  const sp = await props.searchParams;
+  const t = typeof sp.t === "string" ? sp.t : null;
+  await io();
+  const r = await getReport(id);
+  if (!r || !tokenOk(r.accessToken, t)) notFound();
+
+  if (r.status !== "complete" || !r.metrics) {
+    return <ProgressView id={r.id} token={t!} initial={r.progress ?? null} title={`Asking AI about ${r.domain}…`} />;
+  }
+
+  const v = toView(r);
+  const m = v.metrics;
+  const brand = m.site.brandName;
+  const rivals = m.brands.filter((b) => !b.isTarget).slice(0, 3);
+  const me = m.brands.find((b) => b.isTarget);
+  const quote = m.quotes.aboutYou[0] ?? null;
+  const instead = m.quotes.insteadOfYou[0] ?? null;
+  const asked = m.overall.answersTotal;
+  const mentioned = Math.round(m.overall.mentionRate * asked);
+  const nq = m.overall.promptsTotal;
+  const hook =
+    mentioned === 0
+      ? `We asked AI ${nq} questions your buyers ask. ${brand} wasn't mentioned once.`
+      : `${brand} came up in ${mentioned} of ${asked} AI answers${rivals[0] ? `. ${rivals[0].name} came up in ${Math.round(rivals[0].mentionRate * asked)}` : ""}.`;
+
+  return (
+    <div>
+      {v.whiteLabel && <style>{".site-chrome{display:none}"}</style>}
+      {v.demo && (
+        <div className="bg-amber-100 px-5 py-2 text-center text-sm text-amber-900">Demo data: engine answers are synthetic because API keys aren&apos;t configured.</div>
+      )}
+      <div className="mx-auto max-w-5xl px-5 py-14">
+        <p className="eyebrow">Free AI visibility check · {v.domain}</p>
+        <h1 className="mt-3 max-w-3xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{hook}</h1>
+        <p className="mt-3 text-sm text-muted">
+          Quick check: {m.overall.promptsTotal} questions on {Object.keys(m.engines).map(engineLabel).join(" and ")}. The full report asks 30–50 questions across 5+ engines.
+        </p>
+
+        <div className="mt-10 grid gap-6 lg:grid-cols-[260px_1fr]">
+          <div className="card flex flex-col items-center justify-center p-6">
+            <ScoreDial score={v.score} grade={m.grade} />
+            <p className="mt-3 text-center text-xs text-muted">AI Visibility Score (quick check)</p>
+          </div>
+          <div className="card p-6">
+            <p className="eyebrow">Who AI recommends instead</p>
+            <ul className="mt-4 space-y-3">
+              {rivals.map((b) => (
+                <li key={b.key} className="flex items-center gap-3 text-sm">
+                  <span className="w-36 truncate font-medium">{b.name}</span>
+                  <Bar value={b.mentionRate} />
+                  <span className="w-20 text-right text-muted">{pct(b.mentionRate)}</span>
+                </li>
+              ))}
+              {me && (
+                <li className="flex items-center gap-3 text-sm">
+                  <span className="w-36 font-semibold leading-tight">{brand} (you)</span>
+                  <Bar value={me.mentionRate} highlight />
+                  <span className="w-20 text-right text-muted">{pct(me.mentionRate)}</span>
+                </li>
+              )}
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          {(quote || instead) && (
+            <figure className="card p-6">
+              <figcaption className="text-xs text-muted">
+                {quote
+                  ? `${engineLabel(quote.engine)} on “${quote.prompt}”`
+                  : `${engineLabel(instead!.engine)} on “${instead!.prompt}” — without mentioning ${brand}`}
+              </figcaption>
+              <blockquote className="mt-3 text-sm leading-relaxed">&ldquo;{(quote ?? instead)!.quote}&rdquo;</blockquote>
+            </figure>
+          )}
+          <div className="card relative overflow-hidden p-6">
+            <p className="eyebrow">Pages AI cites in your category</p>
+            <ul className="mt-4 select-none space-y-2 text-sm blur-[5px]" aria-hidden>
+              {(m.outreach.length ? m.outreach : m.sources.topUrls).slice(0, 5).map((o, i) => (
+                <li key={i} className="truncate">
+                  {"domain" in o ? o.domain : ""} — {"type" in o ? (SOURCE_LABELS[o.type as SourceType] ?? o.type) : ""}
+                </li>
+              ))}
+            </ul>
+            <div className="absolute inset-0 grid place-items-center bg-white/40">
+              <p className="rounded-full bg-foreground px-4 py-2 text-xs font-medium text-white">
+                {m.outreach.length || m.sources.topUrls.length} cited pages unlocked in the full report
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="card mt-6 p-6">
+          <p className="eyebrow">Top fixes we&apos;d start with</p>
+          <ol className="mt-4 space-y-2 text-sm">
+            {v.fixes.slice(0, 3).map((f, i) => (
+              <li key={f.id}>
+                <span className="font-mono text-muted">{i + 1}.</span> <span className="font-medium">{f.title}</span>
+                <span className="ml-2 text-xs text-muted">{f.impact} impact</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        {v.whiteLabel ? (
+          <div className="card mt-10 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+            <p className="font-medium">Want the full picture and a fix plan? Talk to {v.whiteLabel.agencyName ?? "us"}.</p>
+            {v.whiteLabel.bookingUrl ? (
+              <a href={v.whiteLabel.bookingUrl} className="btn-primary">Book a call</a>
+            ) : v.whiteLabel.contactEmail ? (
+              <a href={`mailto:${v.whiteLabel.contactEmail}`} className="btn-primary">Get in touch</a>
+            ) : null}
+          </div>
+        ) : (
+          <div className="mt-14">
+            <h2 className="text-2xl font-semibold tracking-tight">See the whole picture</h2>
+            <p className="mt-2 text-sm text-muted">Every engine, every question, every cited page, and the exact fixes. Delivered in about 10 minutes.</p>
+            <div className="mt-6">
+              <PricingCards domain={v.domain} teaser={{ id: v.id, token: t! }} />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function TeaserPage(props: PageProps<"/t/[id]">) {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <TeaserPageInner {...props} />
+    </Suspense>
+  );
+}

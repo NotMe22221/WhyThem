@@ -1,0 +1,449 @@
+import "server-only";
+import { and, eq, isNull, lt, or, sql, inArray } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
+import { env, isProd } from "@/lib/env";
+import { analyzeSite, discoverCompetitors, type Competitor, type SiteAnalysis } from "./site";
+import { generatePrompts, type GeneratedPrompt } from "./prompts";
+import { extractBatch, type Extraction } from "./extract";
+import { PRESETS, WEB_ANSWER_MAX_PROMPTS, type ReportKind } from "./presets";
+import { factAudit, writeFixKit, writeSummary, type FactError } from "./writer";
+import { resolveEngine } from "@/lib/engines/adapters";
+import type { EngineId } from "@/lib/engines/types";
+import { findBrands, slugKey, type TrackedBrand } from "@/lib/analysis/matcher";
+import { computeMetrics, type ExtractedAnswer } from "@/lib/analysis/scoring";
+import { buildFixes, outreachTargets } from "@/lib/analysis/recommendations";
+import { classifySource } from "@/lib/domains";
+import * as cdev from "@/lib/contextdev";
+import { logCost } from "@/lib/costs";
+import { sendReportReady } from "@/lib/email";
+import type { ReportProgress } from "@/lib/db/schema";
+
+type Report = typeof schema.reports.$inferSelect;
+const LOCK_MS = 14 * 60 * 1000;
+
+async function progress(reportId: string, status: string, msg?: string, done?: number, total?: number) {
+  const db = await getDb();
+  const [r] = await db.select({ progress: schema.reports.progress, status: schema.reports.status }).from(schema.reports).where(eq(schema.reports.id, reportId));
+  // Drafts (pre-payment previews) keep their status so they can never be resumed/run unpaid.
+  const keep = r?.status === "draft" || r?.status === "awaiting_payment";
+  const p: ReportProgress = r?.progress ?? { step: status, done: 0, total: 0, messages: [] };
+  p.step = status;
+  if (done != null) p.done = done;
+  if (total != null) p.total = total;
+  if (msg) p.messages = [...p.messages, { at: new Date().toISOString(), text: msg }].slice(-30);
+  await db.update(schema.reports).set({ ...(keep ? {} : { status }), progress: p }).where(eq(schema.reports.id, reportId));
+}
+
+/** Acquire a run lock (idempotent: concurrent triggers don't double-run). */
+async function lock(reportId: string): Promise<Report | null> {
+  const db = await getDb();
+  const now = new Date();
+  const rows = await db
+    .update(schema.reports)
+    .set({ lockedUntil: new Date(now.getTime() + LOCK_MS), attempts: sql`${schema.reports.attempts} + 1`, startedAt: sql`coalesce(${schema.reports.startedAt}, now())` })
+    .where(
+      and(
+        eq(schema.reports.id, reportId),
+        or(isNull(schema.reports.lockedUntil), lt(schema.reports.lockedUntil, now)),
+        sql`${schema.reports.status} not in ('complete','draft','awaiting_payment')`,
+      ),
+    )
+    .returning();
+  return rows[0] ?? null;
+}
+
+export async function runReport(reportId: string): Promise<void> {
+  const report = await lock(reportId);
+  if (!report) return;
+  const db = await getDb();
+  try {
+    await execute(report);
+  } catch (e) {
+    console.error("[runner] failed", reportId, e);
+    const message = e instanceof Error ? e.message : String(e);
+    const terminal = report.attempts >= 3;
+    await db
+      .update(schema.reports)
+      .set({ status: terminal ? "failed" : "queued", error: message.slice(0, 1000), lockedUntil: null })
+      .where(eq(schema.reports.id, reportId));
+  }
+}
+
+export async function prepare(report: Report) {
+  const db = await getDb();
+  const kind = report.kind as ReportKind;
+  const preset = PRESETS[kind];
+  const reportId = report.id;
+
+  /* ---- Step 1: site analysis (cached per brand for 14 days) ---- */
+  let site: SiteAnalysis;
+  const [brandRow] = await db.select().from(schema.brands).where(eq(schema.brands.domain, report.domain));
+  const fresh = brandRow?.siteAnalysis && Date.now() - new Date(brandRow.updatedAt).getTime() < 14 * 864e5;
+  if (fresh && (!preset.deepSite || (brandRow.siteAnalysis as { deep?: boolean }).deep)) {
+    site = brandRow.siteAnalysis as SiteAnalysis;
+    await progress(reportId, "site_analysis", `Using recent analysis of ${report.domain}`);
+  } else {
+    await progress(reportId, "site_analysis", `Reading ${report.domain}…`);
+    site = await analyzeSite(report.domain, { reportId, deep: preset.deepSite });
+    const values = { domain: report.domain, name: site.brandName, profile: site.profile, siteAnalysis: { ...site, deep: preset.deepSite }, updatedAt: new Date() };
+    await db.insert(schema.brands).values(values).onConflictDoUpdate({ target: schema.brands.domain, set: values });
+  }
+  const [brand] = await db.select().from(schema.brands).where(eq(schema.brands.domain, report.domain));
+  await progress(reportId, "site_analysis", `Category: ${site.profile.category}`);
+
+  /* ---- Step 2: competitors ---- */
+  let competitors = (report.competitors as Competitor[] | null) ?? null;
+  if (!competitors || competitors.length === 0) {
+    competitors = await discoverCompetitors(site, { reportId, limit: preset.competitorLimit, deep: preset.deepSite });
+    if (competitors.length === 0) {
+      // last-resort: LLM-free fallback so the run can proceed
+      competitors = site.profile.competitorGuesses.slice(0, 5).map((c) => ({ key: slugKey(c.name), name: c.name, domain: c.domain ?? `${slugKey(c.name)}.com` }));
+    }
+    if (competitors.length === 0 && env.DEMO_MODE !== "off") {
+      // Demo mode with no keys: clearly fictional placeholder competitors.
+      competitors = ["Northwind", "Globex", "Initech", "Umbrella Co", "Hooli", "Vandelay"].map((n) => ({
+        key: slugKey(n),
+        name: n,
+        domain: `${slugKey(n).replace(/-/g, "")}.example`,
+      }));
+    }
+  }
+  await db.update(schema.reports).set({ competitors, brandId: brand?.id, techAudit: site.tech }).where(eq(schema.reports.id, reportId));
+  await progress(reportId, "site_analysis", `Competitors: ${competitors.slice(0, 6).map((c) => c.name).join(", ")}`);
+
+  /* ---- Step 3: prompts ---- */
+  let prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
+  if (prompts.length === 0) {
+    await progress(reportId, "prompting", "Writing the questions your buyers ask AI…");
+    const gen: GeneratedPrompt[] = await generatePrompts(site.profile, competitors, preset.promptCount, reportId);
+    await db.insert(schema.prompts).values(gen.map((p, i) => ({ reportId, text: p.text, intent: p.intent, position: i })));
+    prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
+  }
+  return { site, competitors, prompts, brand };
+}
+
+async function execute(report: Report) {
+  const db = await getDb();
+  const kind = report.kind as ReportKind;
+  const preset = PRESETS[kind];
+  const reportId = report.id;
+  const prep = await prepare(report);
+  const site = prep.site;
+  let competitors = prep.competitors;
+  const prompts = prep.prompts;
+
+  /* ---- Step 4: engine fan-out ---- */
+  const target: TrackedBrand = { key: "target", name: site.brandName, domain: report.domain, aliases: site.profile.aliases, isTarget: true };
+  const demoContext = { target: { name: site.brandName, domain: report.domain }, competitors: competitors.map((c) => ({ name: c.name, domain: c.domain })) };
+  const engines = Object.keys(preset.runs) as EngineId[];
+  const resolved = engines.map((e) => ({ e, r: resolveEngine(e) })).filter((x) => x.r);
+  const anyDemo = resolved.some((x) => x.r!.demo);
+  if (anyDemo && isProd && report.orderId && env.DEMO_MODE !== "force") {
+    throw new Error("Engine keys missing in production — refusing to deliver demo data for a paid report.");
+  }
+  if (anyDemo) await db.update(schema.reports).set({ demo: true }).where(eq(schema.reports.id, reportId));
+
+  const recPromptIds = new Set(prompts.filter((p) => p.intent === "recommendation").slice(0, WEB_ANSWER_MAX_PROMPTS).map((p) => p.id));
+  type Job = { promptId: string; text: string; engine: EngineId; run: number };
+  const jobs: Job[] = [];
+  for (const { e } of resolved) {
+    for (const p of prompts) {
+      if (e === "web_answer" && !recPromptIds.has(p.id)) continue;
+      for (let run = 1; run <= (preset.runs[e] ?? 1); run++) jobs.push({ promptId: p.id, text: p.text, engine: e, run });
+    }
+  }
+  const existing = await db
+    .select({ promptId: schema.engineRuns.promptId, engine: schema.engineRuns.engine, run: schema.engineRuns.run })
+    .from(schema.engineRuns)
+    .where(eq(schema.engineRuns.reportId, reportId));
+  const doneKeys = new Set(existing.map((x) => `${x.promptId}|${x.engine}|${x.run}`));
+  const todo = jobs.filter((j) => !doneKeys.has(`${j.promptId}|${j.engine}|${j.run}`));
+  let done = jobs.length - todo.length;
+  await progress(reportId, "running_engines", `Asking ${resolved.length} AI engines ${jobs.length} questions…`, done, jobs.length);
+
+  let spent = Number(report.costUsd) || 0;
+  const engineByKey = new Map(resolved.map((x) => [x.e, x.r!]));
+  let idx = 0;
+  const worker = async () => {
+    while (idx < todo.length) {
+      const j = todo[idx++];
+      if (spent > preset.budgetUsd * 2) throw new Error(`Budget exceeded ($${spent.toFixed(2)})`);
+      const eng = engineByKey.get(j.engine)!;
+      const res = await eng.adapter.run(j.text, { reportId, demoContext, seed: `${reportId}|${j.run}`, countryCode: "US", locationCode: 2840, languageCode: "en" });
+      spent += res.costUsd;
+      if (res.costUsd > 0 && j.engine !== "web_answer") {
+        await logCost({ reportId, provider: providerOf(eng.adapter.id), operation: `engine_${eng.adapter.id}`, costUsd: res.costUsd });
+      }
+      await db
+        .insert(schema.engineRuns)
+        .values({
+          reportId,
+          promptId: j.promptId,
+          engine: j.engine,
+          run: j.run,
+          ok: res.ok,
+          noResult: !!res.noResult,
+          answerText: res.answerText.slice(0, 20000),
+          citations: res.citations.slice(0, 40),
+          model: res.model,
+          collectedVia: eng.demo ? "demo" : eng.adapter.id !== j.engine ? `fallback:${eng.adapter.id}` : res.collectedVia,
+          latencyMs: res.latencyMs,
+          costUsd: res.costUsd.toFixed(6),
+          error: res.error?.slice(0, 500),
+        })
+        .onConflictDoNothing();
+      done++;
+      if (done % 5 === 0 || done === jobs.length) {
+        await progress(reportId, "running_engines", undefined, done, jobs.length);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(24, Math.max(1, todo.length)) }, worker));
+  await progress(reportId, "extracting", "Reading every answer for brands, quotes and sources…");
+
+  /* ---- Step 5: extraction ---- */
+  let runs = await db.select().from(schema.engineRuns).where(eq(schema.engineRuns.reportId, reportId));
+  const tracked: TrackedBrand[] = [target, ...competitors.map((c) => ({ key: c.key, name: c.name, domain: c.domain }))];
+  const pending = runs.filter((r) => r.ok && !r.noResult && !r.extraction && r.answerText);
+  const useLlm = preset.llmExtraction && !anyDemo;
+  for (let i = 0; i < pending.length; i += 5) {
+    const batch = pending.slice(i, i + 5);
+    const ex = await extractBatch(
+      batch.map((r) => ({ id: r.id, text: r.answerText ?? "" })),
+      tracked,
+      target,
+      reportId,
+      useLlm,
+    );
+    await Promise.all(batch.map((r) => db.update(schema.engineRuns).set({ extraction: ex[r.id] }).where(eq(schema.engineRuns.id, r.id))));
+  }
+  runs = await db.select().from(schema.engineRuns).where(eq(schema.engineRuns.reportId, reportId));
+
+  // Discovered competitors: unknown brands appearing in ≥10% of valid answers.
+  const valid = runs.filter((r) => r.ok && !r.noResult);
+  const unk = new Map<string, number>();
+  for (const r of valid) for (const n of new Set((r.extraction as Extraction | null)?.unknownBrands ?? [])) unk.set(n, (unk.get(n) ?? 0) + 1);
+  const known = new Set(tracked.map((t) => t.key));
+  const discovered = [...unk.entries()]
+    .filter(([n, c]) => c / Math.max(1, valid.length) >= 0.1 && !known.has(slugKey(n)) && n.toLowerCase() !== site.brandName.toLowerCase())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([name]) => ({ key: slugKey(name), name, domain: `${slugKey(name).replace(/-/g, "")}.com`, discovered: true }) as Competitor);
+  if (discovered.length) {
+    competitors = [...competitors, ...discovered];
+    tracked.push(...discovered.map((c) => ({ key: c.key, name: c.name, domain: c.domain })));
+    await db.update(schema.reports).set({ competitors }).where(eq(schema.reports.id, reportId));
+  }
+
+  /* ---- Step 6: metrics ---- */
+  await progress(reportId, "scoring", "Scoring visibility and mapping sources…");
+  const compDomains = competitors.map((c) => c.domain);
+  const answers: ExtractedAnswer[] = runs.map((r) => {
+    const ex = (r.extraction as Extraction | null) ?? null;
+    // Re-run deterministic presence with the final brand set (covers discovered brands).
+    const order = r.answerText ? findBrands(r.answerText, tracked).map((h) => h.key) : [];
+    const cits = ((r.citations as { url: string; title?: string; domain: string }[] | null) ?? []).map((c) => ({
+      ...c,
+      type: classifySource(c.url, c.title, report.domain, compDomains),
+    }));
+    return {
+      engine: r.engine,
+      promptId: r.promptId,
+      run: r.run,
+      ok: r.ok,
+      noResult: r.noResult,
+      brandsInOrder: order,
+      recommended: (ex?.recommended ?? []).filter((k) => order.includes(k)),
+      sentiment: ex?.sentiment ?? {},
+      quotes: ex?.quotes ?? {},
+      targetCited: cits.some((c) => c.domain === report.domain),
+      citations: cits,
+    };
+  });
+  const metrics = computeMetrics(
+    answers,
+    resolved.map((x) => x.e),
+    tracked.map((t) => ({ key: t.key, name: t.name, domain: t.domain, isTarget: t.isTarget })),
+    site.techScore,
+  );
+
+  /* ---- Step 7: outreach targets (scrape top cited pages, see who they mention) ---- */
+  const pageMentions: Record<string, string[]> = {};
+  const candidates = metrics.sources.topUrls.filter((u) => !["own", "competitor"].includes(u.type)).slice(0, preset.outreachScrapes);
+  if (candidates.length) {
+    await progress(reportId, "recommending", `Checking the ${candidates.length} most-cited pages…`);
+    await Promise.all(
+      candidates.map(async (u) => {
+        const page = await cdev.scrape(u.url, { reportId });
+        if (page?.markdown) pageMentions[u.url] = findBrands(page.markdown, tracked).map((h) => h.key);
+      }),
+    );
+  }
+  // Pages we didn't scrape: use the answers that cited them to infer which brands they support.
+  for (const u of metrics.sources.topUrls) {
+    if (pageMentions[u.url]) continue;
+    const citing = answers.filter((a) => a.citations.some((c) => c.url.replace(/[#?].*$/, "") === u.url));
+    // A page "supports" the target when most answers citing it also mention the target.
+    const withTarget = citing.filter((a) => a.brandsInOrder.includes("target")).length;
+    const others = [...new Set(citing.flatMap((a) => a.brandsInOrder.filter((k) => k !== "target")))];
+    pageMentions[u.url] = withTarget / Math.max(1, citing.length) >= 0.5 ? ["target", ...others] : others;
+  }
+  const outreach = outreachTargets(metrics, pageMentions);
+
+  /* ---- Step 8: quotes, facts, fixes, kit, summary ---- */
+  const promptText = new Map(prompts.map((p) => [p.id, p.text]));
+  const quotes = collectQuotes(answers, promptText, metrics.brands.filter((b) => !b.isTarget)[0]?.key);
+  let factErrors: FactError[] = [];
+  if (preset.factAudit && !anyDemo) {
+    const claimsByEngine: Record<string, string[]> = {};
+    for (const r of runs) {
+      const claims = (r.extraction as Extraction | null)?.targetClaims ?? [];
+      if (claims.length) (claimsByEngine[r.engine] ??= []).push(...claims);
+    }
+    factErrors = await factAudit(site.profile, claimsByEngine, reportId);
+  }
+  const brandedIds = new Set(prompts.filter((p) => p.intent === "branded").map((p) => p.id));
+  const brandedSents = answers.filter((a) => brandedIds.has(a.promptId)).map((a) => a.sentiment["target"]).filter((s): s is number => typeof s === "number");
+  const fixes = buildFixes({
+    metrics,
+    site,
+    brandName: site.brandName,
+    topCompetitor: metrics.brands.find((b) => !b.isTarget)?.name,
+    outreach,
+    factErrors: factErrors.length,
+    branded: { sentiment: brandedSents.length ? brandedSents.reduce((a, b) => a + b, 0) / brandedSents.length : null },
+  });
+
+  let fixkit = null;
+  if (preset.fixkit) {
+    await progress(reportId, "recommending", "Drafting your fix kit…");
+    const missed = prompts.filter((p) => metrics.promptWinners[p.id] !== "target" && p.intent !== "branded").map((p) => p.text);
+    fixkit = await writeFixKit({
+      profile: site.profile,
+      domain: report.domain,
+      topCompetitors: metrics.brands.filter((b) => !b.isTarget).slice(0, 3).map((b) => b.name),
+      missedPrompts: missed,
+      outreach,
+      factErrors,
+      reportId,
+    });
+  }
+  const summary = await writeSummary(site.brandName, metrics, fixes, outreach.length, factErrors.length, reportId);
+
+  /* ---- Step 9: per-prompt table ---- */
+  const promptRows = prompts.map((p) => {
+    const perEngine: Record<string, { mentioned: number; total: number; noResult: number }> = {};
+    for (const a of answers.filter((x) => x.promptId === p.id)) {
+      const pe = (perEngine[a.engine] ??= { mentioned: 0, total: 0, noResult: 0 });
+      if (a.noResult) pe.noResult++;
+      else if (a.ok) {
+        pe.total++;
+        if (a.brandsInOrder.includes("target")) pe.mentioned++;
+      }
+    }
+    const winnerKey = metrics.promptWinners[p.id] ?? null;
+    return { id: p.id, text: p.text, intent: p.intent, winner: winnerKey ? (metrics.brands.find((b) => b.key === winnerKey)?.name ?? null) : null, winnerIsTarget: winnerKey === "target", perEngine };
+  });
+
+  const totalCost = await reportCost(reportId);
+  await db
+    .update(schema.reports)
+    .set({
+      status: "complete",
+      score: metrics.score,
+      metrics: { ...metrics, prompts: promptRows, quotes, factErrors, outreach, site: siteSummary(site), engineVia: Object.fromEntries(resolved.map((x) => [x.e, x.r!.demo ? "demo" : x.r!.adapter.id])) },
+      recommendations: fixes,
+      fixkit,
+      summary,
+      costUsd: totalCost.toFixed(6),
+      completedAt: new Date(),
+      lockedUntil: null,
+      error: null,
+    })
+    .where(eq(schema.reports.id, reportId));
+  await progress(reportId, "complete", "Your report is ready.");
+  await db.insert(schema.events).values({ name: "report_completed", reportId, props: { kind, cost: totalCost, demo: anyDemo } });
+  if (totalCost > preset.budgetUsd) console.warn(`[runner] report ${reportId} cost $${totalCost.toFixed(2)} > budget $${preset.budgetUsd}`);
+  if (report.email && kind !== "leaderboard") await sendReportReady(reportId).catch((e) => console.error("[email]", e));
+}
+
+function providerOf(id: EngineId) {
+  return ({ chatgpt_app: "dataforseo", gemini_app: "dataforseo", google_aio: "dataforseo", perplexity_api: "perplexity", claude_api: "anthropic", chatgpt_api: "openai", web_answer: "contextdev" } as const)[id];
+}
+
+async function reportCost(reportId: string) {
+  const db = await getDb();
+  const [r] = await db
+    .select({ total: sql<string>`coalesce(sum(${schema.costLedger.costUsd}),0)` })
+    .from(schema.costLedger)
+    .where(eq(schema.costLedger.reportId, reportId));
+  return Number(r?.total ?? 0);
+}
+
+function siteSummary(s: SiteAnalysis) {
+  return {
+    brandName: s.brandName,
+    logo: s.logo,
+    primaryColor: s.primaryColor,
+    category: s.profile.category,
+    oneLiner: s.profile.oneLiner,
+    urlInventory: s.urlInventory,
+    pages: s.pages,
+    usedContextDev: s.usedContextDev,
+  };
+}
+
+export type QuoteSet = {
+  aboutYou: { engine: string; prompt: string; quote: string; sentiment: number }[];
+  insteadOfYou: { engine: string; prompt: string; quote: string; brand: string }[];
+};
+
+function collectQuotes(answers: ExtractedAnswer[], promptText: Map<string, string>, leaderKey?: string): QuoteSet {
+  const aboutYou: QuoteSet["aboutYou"] = [];
+  const insteadOfYou: QuoteSet["insteadOfYou"] = [];
+  const engines = [...new Set(answers.map((a) => a.engine))];
+  for (const e of engines) {
+    const mine = answers
+      .filter((a) => a.engine === e && a.quotes["target"])
+      .map((a) => ({ engine: e, prompt: promptText.get(a.promptId) ?? "", quote: a.quotes["target"], sentiment: a.sentiment["target"] ?? 0 }))
+      // Skip sentences that just echo the question back ("Here are some options for 'Is X good?'").
+      .filter((q) => !echoes(q.quote, q.prompt))
+      .sort((a, b) => b.sentiment - a.sentiment);
+    if (mine.length) {
+      aboutYou.push(mine[0]);
+      if (mine.length > 1 && mine[mine.length - 1].sentiment < mine[0].sentiment) aboutYou.push(mine[mine.length - 1]);
+    } else {
+      const other = answers.find((a) => a.engine === e && !a.brandsInOrder.includes("target") && (leaderKey ? a.quotes[leaderKey] : Object.keys(a.quotes).length));
+      if (other) {
+        const key = leaderKey && other.quotes[leaderKey] ? leaderKey : Object.keys(other.quotes)[0];
+        insteadOfYou.push({ engine: e, prompt: promptText.get(other.promptId) ?? "", quote: other.quotes[key], brand: key });
+      }
+    }
+  }
+  return { aboutYou, insteadOfYou };
+}
+
+function echoes(quote: string, prompt: string) {
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
+  const p = norm(prompt);
+  return p.length > 12 && norm(quote).includes(p.slice(0, Math.min(40, p.length)));
+}
+
+/** Resume stalled/queued reports (called by the cron endpoint). */
+export async function resumeStalled(limit = 3) {
+  const db = await getDb();
+  const now = new Date();
+  const rows = await db
+    .select({ id: schema.reports.id })
+    .from(schema.reports)
+    .where(
+      and(
+        inArray(schema.reports.status, ["queued", "site_analysis", "prompting", "running_engines", "extracting", "scoring", "recommending"]),
+        or(isNull(schema.reports.lockedUntil), lt(schema.reports.lockedUntil, now)),
+        lt(schema.reports.attempts, 4),
+      ),
+    )
+    .limit(limit);
+  for (const r of rows) await runReport(r.id);
+  return rows.length;
+}

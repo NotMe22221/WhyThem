@@ -1,26 +1,67 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fbfaf8;
+  --foreground: #14161a;
+  --muted: #5b616b;
+  --line: #e6e3de;
+  --accent: #0f766e;
+  --accent-ink: #0b4f4a;
+  --brand: var(--accent);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-brand: var(--brand);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
+
+@utility card {
+  @apply rounded-2xl border border-line bg-white;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-foreground text-white hover:bg-black;
+}
+@utility btn-accent {
+  @apply btn bg-accent text-white hover:bg-accent-ink;
+}
+@utility btn-ghost {
+  @apply btn border border-line bg-white hover:bg-stone-50;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-sm outline-none focus:border-foreground;
+}
+@utility eyebrow {
+  @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted;
+}
+.prose-tight p {
+  @apply my-2;
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+  .card { break-inside: avoid; }
+  section { break-inside: avoid-page; }
+}
+
+.prose-page h1 { @apply mt-3 text-4xl font-semibold tracking-tight; }
+.prose-page h2 { @apply mt-10 text-xl font-semibold; }
+.prose-page p { @apply mt-4 leading-relaxed text-[15px]; }
+.prose-page ul { @apply mt-4 list-disc space-y-2 pl-5 text-[15px] leading-relaxed; }
+.prose-page ol { @apply mt-4 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed; }
+.prose-page a { @apply underline underline-offset-2; }

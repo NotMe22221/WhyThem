@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WhyThem: AI search visibility reports
 
-## Getting Started
+WhyThem shows a business which brands ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude recommend instead of them, which pages those engines cite, and what to fix. Each report is a one-time purchase with no subscription.
 
-First, run the development server:
+| Tier | Price | What you get |
+|---|---|---|
+| Free check | $0 | 5 questions × 2 engines. Used as the lead magnet and outreach hook. |
+| Snapshot | $49 | 30 questions × 5 engines, leaderboard, cited-source map, technical checks, 30/60/90 plan |
+| Pro | $149 | 50 questions × 6 engines × 3 runs, outreach list, fact-check, fix kit |
+| Agency packs | $499 / $999 | 10 or 25 white-label reports |
+| Re-run add-on | $39 | The same questions re-run after 30 days |
+
+## Run it locally (no accounts needed)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev           # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+You don't need any keys to try it:
+- The database falls back to embedded PGlite in `.data/`.
+- Engines without keys return clearly labelled **demo** answers.
+- Without Stripe, checkout runs the report straight away and marks the order `dev_unpaid`, so it never counts as revenue.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Useful commands:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test                                   # unit tests (matcher, scoring, domains)
+npm run typecheck
+npm run smoke -- acme.io pro               # run a full report from the CLI
+SOURCE=sample npm run smoke -- acme.io pro # creates the report shown on /sample
+npm run profit                             # contest-formula profit (add -- --csv for order export)
+```
 
-## Learn More
+## Go live
 
-To learn more about Next.js, take a look at the following resources:
+1. **Accounts and keys.** Put these in Vercel env vars (see `.env.example`):
+   - Context.dev
+   - DataForSEO
+   - Perplexity
+   - Anthropic
+   - OpenAI
+   - Stripe (live mode)
+   - Resend, with your sending domain verified
+   - Neon (`DATABASE_URL`)
+   - `ADMIN_PASSWORD`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`
+2. **Database.** Run `npm run db:migrate` against Neon (migrations are in `./drizzle`).
+3. **Stripe webhook.**
+   - URL: `https://YOURDOMAIN/api/stripe/webhook`
+   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created`
+   - Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
+4. **Deploy to Vercel.** `vercel.json` schedules `/api/cron/resume` every 15 minutes to resume stalled reports.
+5. **Smoke test.** Run one real report end to end, then check `/admin` to confirm costs are being logged.
+6. **Set `DEMO_MODE=off`.**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How it works
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Where | What it does |
+|---|---|
+| `lib/pipeline/runner.ts` | Durable pipeline: site analysis → competitors → buyer questions → engine fan-out → extraction → metrics → outreach → fixes / fix kit / summary. Every step is stored in Postgres, so a re-trigger resumes instead of starting over. |
+| `lib/engines/` | One adapter per engine, plus the demo adapter. |
+| `lib/analysis/` | Brand matching, scoring (mention rate with Wilson interval, share of voice, citations, sentiment), and evidence-ranked recommendations. |
+| `lib/contextdev.ts` | Brand data, URL map, scraping, search and live web answers from Context.dev. |
+| `lib/costs.ts` | Every paid API call is logged to `cost_ledger`, so `/admin` and `npm run profit` match the contest formula. |
+| `/r/[id]`, `/t/[id]` | Report and teaser pages. Access needs the secret `?t=` token. Use "Download PDF" to print. |
+| `/agency` | Magic-link sign-in, credits, white-label settings, client reports. |
+| `/admin` | Profit, costs by provider, funnel, orders and reports. |
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See `DECISIONS.md` for the architecture choices.

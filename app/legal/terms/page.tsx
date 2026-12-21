@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { env } from "@/lib/env";
+
+export const metadata: Metadata = { title: "Terms of service — WhyThem" };
+
+export default function Terms() {
+  return (
+    <article className="prose-page mx-auto max-w-3xl px-5 py-16">
+      <h1>Terms of service</h1>
+      <p>Last updated: December 2026. These terms are a plain-language template; have them reviewed before relying on them.</p>
+      <h2>The service</h2>
+      <p>
+        WhyThem produces one-time reports showing how AI assistants and AI search engines answer questions related to your business. Reports are delivered online and by
+        email. There is no subscription.
+      </p>
+      <h2>What we do and don&apos;t promise</h2>
+      <ul>
+        <li>We collect real answers from the engines named in your report, on the date shown, and report them faithfully.</li>
+        <li>AI answers change over time and vary between users. We don&apos;t guarantee any future ranking, mention or traffic.</li>
+        <li>Recommendations are based on published research and our analysis; you decide what to implement.</li>
+      </ul>
+      <h2>Acceptable use</h2>
+      <p>Only request reports for websites you own, represent, or are evaluating for legitimate business purposes. Don&apos;t use the service to harass or misrepresent anyone.</p>
+      <h2>Agency use</h2>
+      <p>Agencies may resell reports under their own brand. Agencies are responsible for their own client relationships and claims they make to clients.</p>
+      <h2>Payment and refunds</h2>
+      <p>
+        Prices are shown in USD before checkout. Payments are processed by Stripe. See our <a href="/legal/refunds">refund policy</a>.
+      </p>
+      <h2>Liability</h2>
+      <p>To the extent permitted by law, our total liability for any claim is limited to the amount you paid for the report in question.</p>
+      <h2>Contact</h2>
+      <p>{env.FOUNDER_NAME} — reply to any email from us.</p>
+    </article>
+  );
+}

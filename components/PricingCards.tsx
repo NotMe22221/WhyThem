@@ -1,0 +1,77 @@
+import Link from "next/link";
+
+export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { id: string; token: string } }) {
+  const q = (tier: string) => {
+    const p = new URLSearchParams({ tier });
+    if (domain) p.set("domain", domain);
+    if (teaser) {
+      p.set("teaser", teaser.id);
+      p.set("tt", teaser.token);
+    }
+    return `/checkout?${p}`;
+  };
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <Card
+        name="Snapshot"
+        price="$49"
+        tagline="Where you stand today."
+        items={["30 buyer questions × 5 AI engines", "Competitor share of voice", "Map of the pages AI cites", "Technical checks", "30/60/90-day plan"]}
+        href={q("snapshot")}
+        cta="Get the Snapshot"
+      />
+      <Card
+        featured
+        name="Pro Report"
+        price="$149"
+        tagline="Everything you need to win the answer."
+        items={[
+          "50 buyer questions × 5 engines, 3 runs each",
+          "+ live web answers (Context.dev)",
+          "Outreach list: the pages to get onto",
+          "Fact-check of what AI says about you",
+          "Fix kit: FAQ, comparison page, pitch emails",
+          "One free re-run within 30 days",
+        ]}
+        href={q("pro")}
+        cta="Get the Pro Report"
+      />
+      <Card
+        name="Agencies"
+        price="$499"
+        priceNote="for 10 reports"
+        tagline="White-label reports under your brand."
+        items={["10 client reports with your logo and colours", "Free prospect checks for your outreach", "Client-ready share links", "25-pack: $999"]}
+        href="/agencies"
+        cta="See agency packs"
+      />
+    </div>
+  );
+}
+
+function Card(props: { name: string; price: string; priceNote?: string; tagline: string; items: string[]; href: string; cta: string; featured?: boolean }) {
+  return (
+    <div className={`card flex flex-col p-7 ${props.featured ? "border-foreground ring-1 ring-foreground" : ""}`}>
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold">{props.name}</h3>
+        {props.featured && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-white">Most popular</span>}
+      </div>
+      <p className="mt-4 text-4xl font-semibold tracking-tight">
+        {props.price}
+        <span className="ml-1.5 text-sm font-normal text-muted">{props.priceNote ?? "one-time"}</span>
+      </p>
+      <p className="mt-2 text-sm text-muted">{props.tagline}</p>
+      <ul className="mt-6 flex-1 space-y-2.5 text-sm">
+        {props.items.map((i) => (
+          <li key={i} className="flex gap-2">
+            <span className="text-accent">✓</span>
+            {i}
+          </li>
+        ))}
+      </ul>
+      <Link href={props.href} className={`${props.featured ? "btn-primary" : "btn-ghost"} mt-7`}>
+        {props.cta}
+      </Link>
+    </div>
+  );
+}

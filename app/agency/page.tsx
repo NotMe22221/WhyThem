@@ -1,0 +1,211 @@
+import { Suspense } from "react";
+import { PageLoading } from "@/components/PageLoading";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
+import { getAgencySession } from "@/lib/session";
+import { createReport, kickoff, track } from "@/lib/reports";
+import { normalizeDomain } from "@/lib/domains";
+
+export const metadata: Metadata = { title: "Agency dashboard — WhyThem", robots: { index: false } };
+
+type Kind = "snapshot" | "pro" | "teaser";
+const CREDIT_COL = { snapshot: "creditsSnapshot", pro: "creditsPro", teaser: "creditsTeaser" } as const;
+
+async function requireAgency() {
+  const id = await getAgencySession();
+  if (!id) redirect("/agency/signin");
+  const db = await getDb();
+  const [a] = await db.select().from(schema.agencies).where(eq(schema.agencies.id, id));
+  if (!a) redirect("/agency/signin");
+  return a;
+}
+
+async function saveSettings(fd: FormData) {
+  "use server";
+  const a = await requireAgency();
+  const db = await getDb();
+  const str = (k: string, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max) || null;
+  const color = str("primaryColor", 7);
+  await db
+    .update(schema.agencies)
+    .set({
+      agencyName: str("agencyName", 80) ?? a.agencyName,
+      logoUrl: str("logoUrl", 500),
+      primaryColor: color && /^#[0-9a-f]{6}$/i.test(color) ? color : a.primaryColor,
+      bookingUrl: str("bookingUrl", 500),
+      contactEmail: str("contactEmail"),
+      showPoweredBy: fd.get("showPoweredBy") === "on",
+    })
+    .where(eq(schema.agencies.id, a.id));
+  revalidatePath("/agency");
+}
+
+async function runReport(fd: FormData) {
+  "use server";
+  const a = await requireAgency();
+  const kind = (["snapshot", "pro", "teaser"].includes(String(fd.get("kind"))) ? fd.get("kind") : "snapshot") as Kind;
+  const domain = normalizeDomain(String(fd.get("domain") ?? ""));
+  if (!domain) redirect("/agency?err=domain");
+  const db = await getDb();
+  const col = schema.agencies[CREDIT_COL[kind]];
+  const spent = await db
+    .update(schema.agencies)
+    .set({ [CREDIT_COL[kind]]: sql`${col} - 1` })
+    .where(and(eq(schema.agencies.id, a.id), gt(col, 0)))
+    .returning({ id: schema.agencies.id });
+  if (!spent.length) redirect("/agency?err=credits");
+  const r = await createReport({
+    kind,
+    domain,
+    source: "agency",
+    agencyId: a.id,
+    email: String(fd.get("notify") ?? "").trim() || a.contactEmail,
+    whiteLabel: {
+      agencyName: a.agencyName ?? undefined,
+      logoUrl: a.logoUrl ?? undefined,
+      primaryColor: a.primaryColor ?? undefined,
+      bookingUrl: a.bookingUrl ?? undefined,
+      contactEmail: a.contactEmail ?? undefined,
+      showPoweredBy: a.showPoweredBy,
+    },
+  });
+  await track("agency_report", { kind, domain }, r.id);
+  await kickoff(r.id);
+  revalidatePath("/agency");
+  redirect("/agency?started=1");
+}
+
+async function AgencyDashboardInner(props: PageProps<"/agency">) {
+  const a = await requireAgency();
+  const sp = await props.searchParams;
+  const db = await getDb();
+  const reports = await db
+    .select({ id: schema.reports.id, domain: schema.reports.domain, kind: schema.reports.kind, status: schema.reports.status, score: schema.reports.score, token: schema.reports.accessToken, createdAt: schema.reports.createdAt })
+    .from(schema.reports)
+    .where(eq(schema.reports.agencyId, a.id))
+    .orderBy(desc(schema.reports.createdAt))
+    .limit(100);
+
+  return (
+    <div className="mx-auto max-w-5xl px-5 py-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">Agency dashboard</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">{a.agencyName}</h1>
+        </div>
+        <div className="flex gap-3 text-sm">
+          <Credit label="Snapshot" n={a.creditsSnapshot} />
+          <Credit label="Pro" n={a.creditsPro} />
+          <Credit label="Quick checks" n={a.creditsTeaser} />
+        </div>
+      </div>
+
+      {sp.err === "credits" && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">No credits left for that report type. <a className="underline" href="/agencies">Buy another pack</a>.</p>}
+      {sp.err === "domain" && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">That doesn&apos;t look like a valid website.</p>}
+      {sp.started && <p className="mt-6 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Report started. It&apos;ll be ready in about 10 minutes and appears below.</p>}
+
+      <form action={runReport} className="card mt-8 grid gap-3 p-6 md:grid-cols-[1fr_160px_1fr_auto] md:items-end">
+        <label className="text-sm">
+          <span className="font-medium">Client website</span>
+          <input name="domain" className="input mt-1" placeholder="client.com" required />
+        </label>
+        <label className="text-sm">
+          <span className="font-medium">Report</span>
+          <select name="kind" className="input mt-1">
+            <option value="snapshot">Snapshot</option>
+            <option value="pro">Pro</option>
+            <option value="teaser">Quick check</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="font-medium">Email me when ready</span>
+          <input name="notify" type="email" className="input mt-1" defaultValue={a.contactEmail ?? ""} />
+        </label>
+        <button className="btn-primary">Run report</button>
+      </form>
+
+      <div className="card mt-6 overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-line text-xs text-muted">
+            <tr>
+              <th className="p-3">Client</th>
+              <th className="p-3">Type</th>
+              <th className="p-3">Status</th>
+              <th className="p-3">Score</th>
+              <th className="p-3">Created</th>
+              <th className="p-3" />
+            </tr>
+          </thead>
+          <tbody>
+            {reports.map((r) => (
+              <tr key={r.id} className="border-b border-line/60 last:border-0">
+                <td className="p-3 font-medium">{r.domain}</td>
+                <td className="p-3">{r.kind}</td>
+                <td className="p-3">{r.status}</td>
+                <td className="p-3">{r.status === "complete" ? r.score : "—"}</td>
+                <td className="p-3 text-muted">{r.createdAt.toLocaleDateString()}</td>
+                <td className="p-3 text-right">
+                  <a className="underline" href={`/${r.kind === "teaser" ? "t" : "r"}/${r.id}?t=${r.token}`}>
+                    Open
+                  </a>
+                </td>
+              </tr>
+            ))}
+            {!reports.length && (
+              <tr>
+                <td className="p-4 text-muted" colSpan={6}>
+                  No reports yet. Run your first one above.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <details className="card mt-6 p-6">
+        <summary className="cursor-pointer font-medium">White-label settings</summary>
+        <form action={saveSettings} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <Field name="agencyName" label="Agency name" value={a.agencyName} />
+          <Field name="logoUrl" label="Logo URL" value={a.logoUrl} />
+          <Field name="primaryColor" label="Brand colour (#hex)" value={a.primaryColor} />
+          <Field name="bookingUrl" label="Booking link (shown on reports)" value={a.bookingUrl} />
+          <Field name="contactEmail" label="Contact email" value={a.contactEmail} />
+          <label className="flex items-center gap-2 self-end text-sm">
+            <input type="checkbox" name="showPoweredBy" defaultChecked={a.showPoweredBy} /> Show &ldquo;Powered by WhyThem&rdquo;
+          </label>
+          <button className="btn-primary sm:col-span-2 sm:w-fit">Save</button>
+        </form>
+        <p className="mt-3 text-xs text-muted">Changes apply to new reports.</p>
+      </details>
+    </div>
+  );
+}
+
+function Credit({ label, n }: { label: string; n: number }) {
+  return (
+    <div className="card px-4 py-2 text-center">
+      <p className="text-xl font-semibold">{n}</p>
+      <p className="text-xs text-muted">{label}</p>
+    </div>
+  );
+}
+
+function Field({ name, label, value }: { name: string; label: string; value: string | null }) {
+  return (
+    <label className="text-sm">
+      <span className="font-medium">{label}</span>
+      <input name={name} className="input mt-1" defaultValue={value ?? ""} />
+    </label>
+  );
+}
+
+export default function AgencyDashboard(props: PageProps<"/agency">) {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <AgencyDashboardInner {...props} />
+    </Suspense>
+  );
+}
