@@ -7,7 +7,7 @@ import { z } from "zod";
  */
 const schema = z.object({
   NODE_ENV: z.string().default("development"),
-  NEXT_PUBLIC_APP_URL: z.string().default("http://localhost:3000"),
+  NEXT_PUBLIC_APP_URL: z.string().optional(),
   APP_NAME: z.string().default("WhyThem"),
   FOUNDER_NAME: z.string().default("The WhyThem team"),
   ADMIN_PASSWORD: z.string().optional(),
@@ -42,7 +42,18 @@ const schema = z.object({
 export const env = schema.parse(process.env);
 
 export const isProd = env.NODE_ENV === "production";
-export const appUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+/**
+ * Public base URL for redirects and email links. Explicit setting wins; on Vercel fall back to the
+ * production domain (or this deployment's URL on previews) so links never point at localhost.
+ */
+function resolveAppUrl() {
+  const explicit = env.NEXT_PUBLIC_APP_URL?.trim();
+  if (explicit && !(process.env.VERCEL && /localhost|127\.0\.0\.1/.test(explicit))) return explicit;
+  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return "http://localhost:3000";
+}
+export const appUrl = resolveAppUrl().replace(/\/$/, "");
 
 export const has = {
   contextdev: !!env.CONTEXT_DEV_API_KEY,
