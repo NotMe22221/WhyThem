@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import "server-only";
 import { env, has } from "@/lib/env";
 import { fetchJson, withSlot } from "@/lib/http";
@@ -210,7 +211,13 @@ const perplexity: EngineAdapter = {
   },
 };
 
-/* ---------------- Anthropic Claude (Haiku + web search) ---------------- */
+/* ---------------- Anthropic Claude (Haiku 5.5 + web search) ---------------- */
+
+let anthropicClient: Anthropic | null = null;
+function anthropic() {
+  // Official SDK: built-in retries (2) on 429/5xx/timeouts.
+  return (anthropicClient ??= new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: 120_000, maxRetries: 2 }));
+}
 
 const claude: EngineAdapter = {
   id: "claude_api",
@@ -220,60 +227,69 @@ const claude: EngineAdapter = {
   available: () => has.anthropic,
   async run(prompt, opts) {
     const t0 = Date.now();
-    const res = await withSlot("anthropic", 5, () =>
-      fetchJson<{
-        model?: string;
-        content?: {
-          type: string;
-          text?: string;
-          citations?: { url?: string; title?: string; cited_text?: string }[];
-          content?: { url?: string; title?: string }[];
-        }[];
-        usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } };
-      }>("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "x-api-key": env.ANTHROPIC_API_KEY!,
-          "anthropic-version": "2023-06-01",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "claude-haiku-5-5",
-          max_tokens: 1200,
-          messages: [{ role: "user", content: prompt }],
-          tools: [
-            {
-              type: "web_search_20250305",
-              name: "web_search",
-              max_uses: 2,
-              user_location: { type: "approximate", country: opts.countryCode ?? "US" },
-            },
-          ],
-        }),
-        timeoutMs: 90_000,
-      }),
-    );
-    if (!res.ok || !res.data) return fail(res.error ?? "Anthropic error", t0, "api");
-    const blocks = res.data.content ?? [];
-    const text = blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
-    const cited = blocks.flatMap((b) =>
-      (b.citations ?? []).map((c) => ({ url: c.url, title: c.title, citedText: c.cited_text })),
-    );
-    const u = res.data.usage ?? {};
-    const cost =
-      (u.input_tokens ?? 0) * PRICES.anthropicHaiku.in +
-      (u.output_tokens ?? 0) * PRICES.anthropicHaiku.out +
-      (u.server_tool_use?.web_search_requests ?? 0) * PRICES.anthropicHaiku.search;
-    return {
-      ok: !!text,
-      answerText: text,
-      citations: dedupeCitations(cited),
-      model: res.data.model,
-      collectedVia: "api",
-      latencyMs: Date.now() - t0,
-      costUsd: cost,
-      error: text ? undefined : "empty answer",
-    };
+    const tools: Anthropic.ToolUnion[] = [
+      { type: "web_search_20260318", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: opts.countryCode ?? "US" } },
+    ];
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: prompt }];
+    const usage = { input: 0, output: 0, searches: 0 };
+    const all: Anthropic.ContentBlock[] = [];
+    let container: string | undefined;
+    try {
+      const res = await withSlot("anthropic", 5, async () => {
+        let r: Anthropic.Message | null = null;
+        // Server-side web search can pause the turn: resume by sending the response back unchanged (capped).
+        for (let i = 0; i < 4; i++) {
+          r = await anthropic().messages.create({
+            model: "claude-haiku-5-5",
+            // Thinking is on by default on Haiku 5.5 and shares this budget, so leave room for the answer.
+            max_tokens: 8000,
+            output_config: { effort: "low" },
+            messages,
+            tools,
+            ...(container ? { container } : {}),
+          });
+          usage.input += r.usage.input_tokens;
+          usage.output += r.usage.output_tokens;
+          usage.searches += r.usage.server_tool_use?.web_search_requests ?? 0;
+          all.push(...r.content);
+          if (r.container?.id) container = r.container.id;
+          if (r.stop_reason !== "pause_turn") break;
+          messages.push({ role: "assistant", content: r.content });
+        }
+        return r!;
+      });
+      const text = all
+        .filter((b): b is Anthropic.TextBlock => b.type === "text")
+        .map((b) => b.text)
+        .join("")
+        .trim();
+      const cited: { url?: string; title?: string; citedText?: string }[] = [];
+      for (const b of all) {
+        if (b.type === "text") {
+          for (const c of b.citations ?? []) if (c.type === "web_search_result_location") cited.push({ url: c.url, title: c.title ?? undefined, citedText: c.cited_text });
+        } else if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
+          // Sources the engine read, even when not quoted inline.
+          for (const x of b.content) if (x.type === "web_search_result") cited.push({ url: x.url, title: x.title });
+        }
+      }
+      const cost = usage.input * PRICES.anthropicHaiku.in + usage.output * PRICES.anthropicHaiku.out + usage.searches * PRICES.anthropicHaiku.search;
+      const refused = res.stop_reason === "refusal";
+      const ok = !!text && !refused && res.stop_reason !== "pause_turn";
+      return {
+        ok,
+        answerText: text,
+        citations: dedupeCitations(cited),
+        model: res.model,
+        collectedVia: "api",
+        latencyMs: Date.now() - t0,
+        costUsd: cost,
+        error: ok ? undefined : refused ? "refusal" : text ? `stop_reason ${res.stop_reason}` : "empty answer",
+      };
+    } catch (e) {
+      const msg = e instanceof Anthropic.APIError ? `Anthropic ${e.status ?? ""}: ${e.message}` : String(e);
+      const cost = usage.input * PRICES.anthropicHaiku.in + usage.output * PRICES.anthropicHaiku.out + usage.searches * PRICES.anthropicHaiku.search;
+      return { ...fail(msg, t0, "api"), costUsd: cost };
+    }
   },
 };
 
