@@ -55,23 +55,29 @@ export async function createReport(input: {
   return r;
 }
 
-/** Recent *completed* teaser for the same domain (7 days) → reuse its results instead of paying again. */
+/** Recent *completed*, fully real teaser for the same domain (3 days) → reuse its results instead of paying again. */
 export async function recentTeaser(domain: string) {
   const db = await getDb();
-  const [r] = await db
+  const rows = await db
     .select()
     .from(schema.reports)
     .where(
       and(
         eq(schema.reports.domain, domain),
         eq(schema.reports.kind, "teaser"),
-        eq(schema.reports.demo, false), // never reuse results that contain demo answers
+        eq(schema.reports.status, "complete"),
         gt(schema.reports.createdAt, new Date(Date.now() - 3 * 864e5)),
       ),
     )
     .orderBy(desc(schema.reports.createdAt))
-    .limit(1);
-  return r && r.status === "complete" ? r : null;
+    .limit(10);
+  // Never reuse anything that contains demo answers: check both the flag and how each engine was collected.
+  return (
+    rows.find((r) => {
+      const via = (r.metrics as { engineVia?: Record<string, string> } | null)?.engineVia ?? {};
+      return !r.demo && Object.keys(via).length > 0 && !Object.values(via).includes("demo");
+    }) ?? null
+  );
 }
 
 /**
