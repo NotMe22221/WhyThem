@@ -33,22 +33,59 @@ const LlmSchema = z.object({
   ),
 });
 
-/** Sentence around index, trimmed to ≤ 200 chars. */
+/**
+ * Strip markdown noise that consumer AI apps return (images, links, citation markers, tables),
+ * so matching and quotes work on readable prose. Link text is kept; URLs are dropped.
+ */
+export function cleanAnswer(text: string) {
+  return text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
+    .replace(/\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, "$1") // links → text
+    .replace(/【[^】]*】|\[\d+(?:,\s*\d+)*\]/g, "") // citation markers
+    .replace(/\(\s*\)/g, "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/^\s*\|?\s*:?-{3,}.*$/gm, "") // table separator rows
+    .replace(/\|/g, " ")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+function tidy(x: string) {
+  return x
+    .replace(/\*\*|__|`/g, "")
+    .replace(/^\s*[-*•\d.)]+\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const words = (x: string) => x.split(/\s+/).filter(Boolean).length;
+
+/** Readable sentence around index (≤ 220 chars). Headings/list labels are joined with the line that follows. */
 export function sentenceAt(text: string, index: number) {
   const start = Math.max(text.lastIndexOf("\n", index), text.lastIndexOf(". ", index) + 1, 0);
   let end = text.indexOf("\n", index);
   const dot = text.indexOf(". ", index);
   if (end === -1 || (dot !== -1 && dot < end)) end = dot === -1 ? text.length : dot + 1;
-  return text
-    .slice(start, end)
-    .replace(/\*\*/g, "")
-    .replace(/^\s*[-*\d.)]+\s*/, "")
-    .trim()
-    .slice(0, 200);
+  let out = tidy(text.slice(start, end));
+  // A bare label like "Cal.com" or "Calendly:" — append the next non-empty line/sentence.
+  let cursor = end;
+  const fragment = (x: string) => words(x) < 3 || (words(x) < 6 && !/[.!?]$/.test(x));
+  for (let i = 0; i < 3 && fragment(out) && cursor < text.length; i++) {
+    const rest = text.slice(cursor).replace(/^[\s.:–—-]+/, "");
+    const nl = rest.indexOf("\n");
+    const d = rest.indexOf(". ");
+    const cut = nl === -1 ? (d === -1 ? rest.length : d + 1) : d !== -1 && d < nl ? d + 1 : nl;
+    const next = tidy(rest.slice(0, cut));
+    if (next) out = `${out.replace(/[:\s]+$/, "")}${/[.!?]$/.test(out) ? " " : " — "}${next}`;
+    cursor = text.length - rest.length + cut + 1;
+  }
+  return out.length > 220 ? out.slice(0, 217).replace(/\s+\S*$/, "") + "…" : out;
 }
 
 /** Heuristic stance: brand listed as a numbered/bulleted item or bold heading → recommended. */
-export function heuristicExtraction(text: string, brands: TrackedBrand[]): Extraction {
+export function heuristicExtraction(raw: string, brands: TrackedBrand[]): Extraction {
+  const text = cleanAnswer(raw);
   const hits = findBrands(text, brands);
   const recommended: string[] = [];
   const warned: string[] = [];
@@ -97,7 +134,7 @@ Known competitors (use these keys as matchKey): ${brands
       .join("; ")}
 For the target use matchKey "target". Unknown brands get matchKey null.
 For each answer return {answerId, brands:[{name, matchKey, stance: recommended|mentioned|warned_against, sentiment -1..1, quote}], targetClaims: [factual statements made about the target]}.
-${answers.map((a) => `<answer id="${a.id}">\n${truncateMiddle(a.text, 5000)}\n</answer>`).join("\n")}
+${answers.map((a) => `<answer id="${a.id}">\n${truncateMiddle(cleanAnswer(a.text), 5000)}\n</answer>`).join("\n")}
 Return JSON: {"results":[...]}`,
   });
   if (!llm) return out;
@@ -115,7 +152,8 @@ Return JSON: {"results":[...]}`,
       // Only trust LLM for brands deterministic matching found (presence = deterministic).
       if (!ex.brandsInOrder.includes(key)) continue;
       ex.sentiment[key] = b.sentiment;
-      if (b.quote) ex.quotes[key] = b.quote.slice(0, 200);
+      const q = tidy(cleanAnswer(b.quote));
+      if (words(q) >= 5) ex.quotes[key] = q.length > 220 ? q.slice(0, 217) + "…" : q;
       ex.recommended = ex.recommended.filter((k) => k !== key);
       ex.warned = ex.warned.filter((k) => k !== key);
       if (b.stance === "recommended") ex.recommended.push(key);
