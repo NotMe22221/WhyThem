@@ -1,7 +1,8 @@
+import { sendReportReady } from "@/lib/email";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { normalizeDomain } from "@/lib/domains";
-import { createReport, kickoff, rateLimit, recentTeaser, teaserCapReached, teasersToday, track } from "@/lib/reports";
+import { cloneTeaser, createReport, kickoff, rateLimit, recentTeaser, teaserCapReached, teasersToday, track } from "@/lib/reports";
 
 export const maxDuration = 300;
 
@@ -32,8 +33,10 @@ export async function POST(req: NextRequest) {
 
   const cached = await recentTeaser(domain);
   if (cached) {
-    await track("teaser_reused", { domain, source }, cached.id);
-    return Response.json({ id: cached.id, token: cached.accessToken, reused: true });
+    const copy = await cloneTeaser(cached, email, source ?? "organic");
+    await track("teaser_reused", { domain, source, from: cached.id }, copy.id);
+    await sendReportReady(copy.id).catch((e) => console.error("[email]", e));
+    return Response.json({ id: copy.id, token: copy.accessToken, reused: true });
   }
   const queued = teaserCapReached(await teasersToday());
   const r = await createReport({ kind: "teaser", domain, email, source: source ?? "organic" });

@@ -4,14 +4,35 @@ import { Resend } from "resend";
 import { env, has, appUrl } from "@/lib/env";
 import { getDb, schema } from "@/lib/db";
 
+async function logEmail(name: "email_sent" | "email_failed" | "email_skipped", to: string, subject: string, error?: string) {
+  try {
+    const db = await getDb();
+    // Recipient domain only (no full address) so the events table holds no personal data.
+    await db.insert(schema.events).values({ name, props: { toDomain: to.split("@")[1] ?? "", subject: subject.slice(0, 120), error: error?.slice(0, 300) } });
+  } catch (e) {
+    console.error("[email] could not log", e);
+  }
+}
+
 async function send(to: string, subject: string, text: string) {
   if (!has.resend) {
     console.log(`[email:dev] to=${to} subject="${subject}"\n${text}\n`);
+    await logEmail("email_skipped", to, subject, "RESEND_API_KEY not set");
     return;
   }
-  const resend = new Resend(env.RESEND_API_KEY);
-  const { error } = await resend.emails.send({ from: env.EMAIL_FROM, to, subject, text });
-  if (error) console.error("[email] send failed", error);
+  try {
+    const resend = new Resend(env.RESEND_API_KEY);
+    const { error } = await resend.emails.send({ from: env.EMAIL_FROM, to, subject, text });
+    if (error) {
+      console.error("[email] send failed", error);
+      await logEmail("email_failed", to, subject, `${error.name ?? "error"}: ${error.message ?? JSON.stringify(error)} (from: ${env.EMAIL_FROM})`);
+    } else {
+      await logEmail("email_sent", to, subject);
+    }
+  } catch (e) {
+    console.error("[email] send threw", e);
+    await logEmail("email_failed", to, subject, String(e));
+  }
 }
 
 export function reportUrl(r: { id: string; accessToken: string }) {

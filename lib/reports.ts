@@ -55,7 +55,7 @@ export async function createReport(input: {
   return r;
 }
 
-/** Recent teaser for the same domain (7 days) → reuse instead of paying again. */
+/** Recent *completed* teaser for the same domain (7 days) → reuse its results instead of paying again. */
 export async function recentTeaser(domain: string) {
   const db = await getDb();
   const [r] = await db
@@ -64,7 +64,39 @@ export async function recentTeaser(domain: string) {
     .where(and(eq(schema.reports.domain, domain), eq(schema.reports.kind, "teaser"), gt(schema.reports.createdAt, new Date(Date.now() - 7 * 864e5))))
     .orderBy(desc(schema.reports.createdAt))
     .limit(1);
-  return r && r.status !== "failed" ? r : null;
+  return r && r.status === "complete" ? r : null;
+}
+
+/**
+ * Give a new requester their own copy of a recent result: own access token and own email,
+ * so one visitor never sees another visitor's report link or email address.
+ */
+export async function cloneTeaser(src: typeof schema.reports.$inferSelect, email: string, source: string | null) {
+  const db = await getDb();
+  const [r] = await db
+    .insert(schema.reports)
+    .values({
+      kind: "teaser",
+      domain: src.domain,
+      email,
+      source,
+      status: "complete",
+      accessToken: newToken(),
+      demo: src.demo,
+      score: src.score,
+      metrics: src.metrics,
+      recommendations: src.recommendations,
+      fixkit: src.fixkit,
+      techAudit: src.techAudit,
+      summary: src.summary,
+      competitors: src.competitors,
+      progress: { step: "complete", done: 1, total: 1, messages: [{ at: new Date().toISOString(), text: "Your report is ready." }] },
+      startedAt: new Date(),
+      completedAt: src.completedAt ?? new Date(),
+      parentReportId: src.id,
+    })
+    .returning();
+  return r;
 }
 
 /** Fixed-window rate limiter stored in Postgres (no extra vendor). */

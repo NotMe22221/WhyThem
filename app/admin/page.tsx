@@ -80,6 +80,12 @@ async function AdminInner() {
     .where(eq(E.ok, false))
     .orderBy(desc(E.createdAt))
     .limit(25);
+  const emailLog = await db
+    .select({ at: schema.events.createdAt, name: schema.events.name, props: schema.events.props })
+    .from(schema.events)
+    .where(sql`${schema.events.name} in ('email_sent','email_failed','email_skipped')`)
+    .orderBy(desc(schema.events.createdAt))
+    .limit(15);
   const engineHealth = await db
     .select({ engine: E.engine, total: sql<number>`count(*)::int`, failed: sql<number>`(count(*) filter (where not ${E.ok}))::int` })
     .from(E)
@@ -128,6 +134,16 @@ async function AdminInner() {
           title="Recent engine errors"
           head={["When", "Engine", "Report", "Error"]}
           rows={engineErrors.map((x) => [x.at.toLocaleString(), x.engine, x.domain ?? "—", (x.error ?? "unknown").slice(0, 160)])}
+        />
+      </div>
+      <div className="mt-6">
+        <Table
+          title="Recent emails"
+          head={["When", "Result", "To (domain)", "Subject", "Error"]}
+          rows={emailLog.map((x) => {
+            const p = (x.props ?? {}) as { toDomain?: string; subject?: string; error?: string };
+            return [x.at.toLocaleString(), x.name.replace("email_", ""), p.toDomain ?? "", p.subject ?? "", p.error ?? ""];
+          })}
         />
       </div>
       <div className="mt-6">
