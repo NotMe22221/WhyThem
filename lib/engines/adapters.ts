@@ -60,6 +60,21 @@ type DfsResp = {
   }[];
 };
 
+/** SERP live/advanced task (AI Overview fields per DataForSEO docs). */
+type DfsAioEl = {
+  type?: string;
+  title?: string;
+  text?: string;
+  markdown?: string;
+  snippet?: string;
+  url?: string;
+  domain?: string;
+  references?: DfsSource[];
+  components?: { text?: string; markdown?: string; references?: DfsSource[] }[];
+};
+type DfsSerpItem = { type?: string; markdown?: string; items?: (DfsAioEl & { items?: DfsAioEl[] })[] };
+type DfsSerpTask = { status_code?: number; status_message?: string; cost?: number; result?: { items?: DfsSerpItem[] }[] };
+
 function dfsLlmAdapter(id: "chatgpt_app" | "gemini_app", path: string): EngineAdapter {
   return {
     id,
@@ -130,17 +145,31 @@ const googleAio: EngineAdapter = {
         timeoutMs: 120_000,
       }),
     );
-    const t = res.data?.tasks?.[0];
-    if (!res.ok || !t) return fail(res.error ?? "DataForSEO SERP error", t0, "serp");
-    const items = t.result?.[0]?.items ?? [];
-    const aio = items.find((i) => i.type === "ai_overview" || i.type === "knowledge_graph_ai_overview_item");
+    const t = res.data?.tasks?.[0] as DfsSerpTask | undefined;
+    // Task-level errors (e.g. out of credit, bad parameter) must fail, not look like "no AI Overview".
+    if (!res.ok || !t || (t.status_code && t.status_code !== 20000)) {
+      return fail(res.error ?? t?.status_message ?? "DataForSEO SERP error", t0, "serp");
+    }
     const cost = t.cost ?? res.data?.cost ?? PRICES.dataforseoSerpLive;
+    const top = t.result?.[0]?.items ?? [];
+    // Standalone AI Overview, or one nested inside the knowledge panel.
+    const aio =
+      top.find((i) => i.type === "ai_overview") ??
+      top.find((i) => i.type === "knowledge_graph_ai_overview_item") ??
+      top.flatMap((i) => i.items ?? []).find((i) => i.type === "knowledge_graph_ai_overview_item");
     if (!aio) {
       return { ok: true, noResult: true, answerText: "", citations: [], collectedVia: "serp", latencyMs: Date.now() - t0, costUsd: cost };
     }
     const els = aio.items ?? [];
-    const text = els.map((e) => e.markdown ?? e.text ?? "").join("\n\n") || aio.markdown || aio.text || "";
-    const refs = [...els.flatMap((e) => e.references ?? []), ...(aio.references ?? [])];
+    const parts = els.flatMap((e) =>
+      e.type === "ai_overview_expanded_element" ? (e.components ?? []).map((c) => c.markdown ?? c.text ?? "") : [e.markdown ?? e.text ?? e.snippet ?? ""],
+    );
+    const text = (aio.markdown ?? "").trim() || parts.filter(Boolean).join("\n\n");
+    const refs: DfsSource[] = els.flatMap((e) => [
+      ...(e.references ?? []),
+      ...(e.components ?? []).flatMap((c) => c.references ?? []),
+      ...(e.type === "ai_overview_video_element" && e.url ? [{ url: e.url, title: e.title, domain: e.domain }] : []),
+    ]);
     return {
       ok: true,
       noResult: !text,
