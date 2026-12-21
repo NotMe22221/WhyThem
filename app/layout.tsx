@@ -11,7 +11,17 @@ export const metadata: Metadata = {
   title: { default: "WhyThem — See who ChatGPT recommends instead of you", template: "%s · WhyThem" },
   description:
     "WhyThem asks ChatGPT, Perplexity, Gemini, Claude and Google's AI Overviews the questions your buyers ask, and shows who they recommend, which pages they read, and what to fix. One-time report.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ??
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000"),
+  ),
+  openGraph: {
+    type: "website",
+    siteName: "WhyThem",
+    title: "See who ChatGPT recommends instead of you",
+    description: "Free check in 60 seconds: who ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews recommend instead of you, and what to fix.",
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

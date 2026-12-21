@@ -88,7 +88,12 @@ async function AdminInner() {
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
-      <h1 className="text-2xl font-semibold">Admin</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Admin</h1>
+        <a href="/admin/prospects" className="btn-ghost">
+          Prospects &amp; outreach →
+        </a>
+      </div>
       <form action={makeSample} className="card mt-4 flex flex-wrap items-end gap-3 p-4">
         <label className="text-sm">
           <span className="font-medium">Create the public sample report</span>

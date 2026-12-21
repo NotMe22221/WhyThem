@@ -26,10 +26,23 @@ export async function sendReportReady(reportId: string) {
   const name = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
   const url = r.kind === "teaser" ? `${appUrl}/t/${r.id}?t=${r.accessToken}` : reportUrl(r);
   if (r.kind === "teaser") {
+    const m = r.metrics as {
+      overall?: { mentionRate?: number; answersTotal?: number; promptsTotal?: number };
+      brands?: { name: string; mentionRate: number; isTarget?: boolean }[];
+    } | null;
+    const total = m?.overall?.answersTotal ?? 0;
+    const mine = Math.round((m?.overall?.mentionRate ?? 0) * total);
+    const rivals = (m?.brands ?? []).filter((b) => !b.isTarget).slice(0, 3);
+    const top = rivals[0];
+    const lines = rivals.map((b) => `  • ${b.name}: ${Math.round(b.mentionRate * total)} of ${total} answers`).join("\n");
+    const checkout = `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, teaser: r.id, tt: r.accessToken })}`;
+    const subject = top
+      ? `${name}: AI mentioned you in ${mine} of ${total} answers (${top.name}: ${Math.round(top.mentionRate * total)})`
+      : `${name}: your quick AI visibility check`;
     await send(
       r.email,
-      `${name}: ${summary.headline ?? "your quick AI visibility check"}`,
-      `Hi,\n\nYour quick AI visibility check for ${name} is ready:\n${url}\n\n${summary.summary ?? ""}\n\nThe full report shows every AI engine, the exact pages AI reads before recommending your competitors, and a 30/60/90-day fix plan. It's a one-time $149 report, ready in about 10 minutes.\n\n— ${env.FOUNDER_NAME}`,
+      subject,
+      `Hi,\n\nWe asked ChatGPT and Perplexity ${m?.overall?.promptsTotal ?? 5} questions your buyers ask. ${name} came up in ${mine} of ${total} answers.\n\n${lines ? `Who came up instead:\n${lines}\n\n` : ""}Your results: ${url}\n\nThis was a quick check. The full report asks 50 questions across ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude (3 runs each), lists the exact pages AI reads before recommending ${top?.name ?? "your competitors"}, and gives you a ranked fix plan with ready-to-paste copy.\n\nGet it here (one-time $149, 7-day money-back guarantee): ${checkout}\n\nQuestions? Just reply.\n\n— ${env.FOUNDER_NAME}`,
     );
   } else {
     await send(
