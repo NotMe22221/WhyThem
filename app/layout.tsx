@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { RefCapture } from "@/components/RefCapture";
+import { FooterExtras, LeaderboardFooterLink } from "@/components/FooterExtras";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -49,11 +50,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         <footer className="site-chrome no-print border-t border-line/70 py-10 text-sm text-muted">
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 sm:flex-row sm:items-center sm:justify-between">
-            <p>© 2026 WhyThem. One-time AI search visibility reports.</p>
+            <div>
+              <p>© 2026 WhyThem. One-time AI search visibility reports.</p>
+              <FooterExtras />
+            </div>
             <div className="flex flex-wrap gap-5">
               <Link href="/agencies">Agencies</Link>
               <Link href="/sample">Sample report</Link>
-              <Link href="/ai-leaderboard">AI leaderboards</Link>
+              <Suspense fallback={null}>
+                <LeaderboardFooterLink />
+              </Suspense>
               <Link href="/methodology">Methodology</Link>
               <Link href="/legal/terms">Terms</Link>
               <Link href="/legal/privacy">Privacy</Link>

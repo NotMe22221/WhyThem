@@ -30,6 +30,9 @@ const schema = z.object({
 
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("WhyThem <hello@example.com>"),
+  SUPPORT_EMAIL: z.string().optional(),
+  /** Business postal address, shown in the footer and required in marketing emails (CAN-SPAM). */
+  POSTAL_ADDRESS: z.string().optional(),
 
   /** "auto": engines without keys use demo answers (blocked for paid reports in production). "off": never. */
   DEMO_MODE: z.enum(["auto", "off", "force"]).default("auto"),

@@ -34,6 +34,7 @@ export async function createReport(input: {
   whiteLabel?: unknown;
   competitors?: unknown;
   parentReportId?: string | null;
+  marketingConsent?: boolean;
 }) {
   const db = await getDb();
   const [r] = await db
@@ -49,6 +50,8 @@ export async function createReport(input: {
       whiteLabel: input.whiteLabel ?? null,
       competitors: input.competitors ?? null,
       parentReportId: input.parentReportId ?? null,
+      marketingConsent: !!input.marketingConsent,
+      consentAt: input.marketingConsent ? new Date() : null,
       progress: { step: "queued", done: 0, total: 0, messages: [{ at: new Date().toISOString(), text: "Queued" }] },
     })
     .returning();
@@ -84,7 +87,7 @@ export async function recentTeaser(domain: string) {
  * Give a new requester their own copy of a recent result: own access token and own email,
  * so one visitor never sees another visitor's report link or email address.
  */
-export async function cloneTeaser(src: typeof schema.reports.$inferSelect, email: string | null, source: string | null) {
+export async function cloneTeaser(src: typeof schema.reports.$inferSelect, email: string | null, source: string | null, consent = false) {
   const db = await getDb();
   const [r] = await db
     .insert(schema.reports)
@@ -93,6 +96,8 @@ export async function cloneTeaser(src: typeof schema.reports.$inferSelect, email
       domain: src.domain,
       email,
       source,
+      marketingConsent: !!email && consent,
+      consentAt: email && consent ? new Date() : null,
       status: "complete",
       accessToken: newToken(),
       demo: src.demo,

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { env } from "@/lib/env";
+import { POSTAL_ADDRESS, SUPPORT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Terms of service" };
 
@@ -7,7 +8,7 @@ export default function Terms() {
   return (
     <article className="prose-page mx-auto max-w-3xl px-5 py-16">
       <h1>Terms of service</h1>
-      <p>Last updated: December 2026. These terms are a plain-language template; have them reviewed before relying on them.</p>
+      <p>Last updated: December 22, 2026.</p>
       <h2>The service</h2>
       <p>
         WhyThem produces one-time reports showing how AI assistants and AI search engines answer questions related to your business. Reports are delivered online and by
@@ -31,12 +32,16 @@ export default function Terms() {
       </p>
       <h2>Payment and refunds</h2>
       <p>
-        Prices are shown in USD before checkout. Payments are processed by Stripe. See our <a href="/legal/refunds">refund policy</a>.
+        Prices are shown in USD before checkout. Payments are processed by Stripe. Every report comes with a 7-day money-back guarantee: see our{" "}
+        <a href="/legal/refunds">refund policy</a>.
       </p>
       <h2>Liability</h2>
       <p>To the extent permitted by law, our total liability for any claim is limited to the amount you paid for the report in question.</p>
       <h2>Contact</h2>
-      <p>{env.FOUNDER_NAME} — reply to any email from us.</p>
+      <p>
+        {env.FOUNDER_NAME} · {SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : "reply to any email from us"}
+        {POSTAL_ADDRESS ? <> · {POSTAL_ADDRESS}</> : null}
+      </p>
     </article>
   );
 }

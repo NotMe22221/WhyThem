@@ -1,0 +1,246 @@
+import "server-only";
+import crypto from "node:crypto";
+import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
+import { appUrl, env } from "@/lib/env";
+import { stripe } from "@/lib/stripe";
+import { track } from "@/lib/reports";
+import { sendMarketing } from "@/lib/email";
+import { LAUNCH, PRO_LIST_CENTS, dollars, launchActive, proPriceCents } from "@/lib/pricing";
+import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
+import { UPGRADE_CREDIT_CENTS } from "@/lib/upgrade";
+import { GUARANTEE } from "@/lib/guarantee";
+
+/*
+ * Follow-up emails. Every send is opt-in (free-check leads who ticked the box, people who ticked it at checkout)
+ * or to existing buyers, goes through sendMarketing (unsubscribe + postal address), and happens once per step.
+ * Runs hourly from /api/cron/nurture.
+ */
+
+const H = 3600e3;
+const D = 24 * H;
+/** Deadline reminders, 9am Pacific (PST = UTC-8). */
+export const DEADLINE_1 = Date.parse("2027-01-13T17:00:00Z");
+export const DEADLINE_2 = Date.parse("2027-01-15T17:00:00Z");
+
+export type LeadStep = "tips1" | "tips2" | "deadline1" | "deadline2";
+
+/** Which free-check follow-ups are due now. Pure, so it's unit-tested. */
+export function dueLeadSteps(createdAt: number, now: number, sent: ReadonlySet<string>): LeadStep[] {
+  const out: LeadStep[] = [];
+  const age = now - createdAt;
+  if (age >= D && age < 7 * D && !sent.has("tips1")) out.push("tips1");
+  // tips2 waits for tips1 so a backlog never sends both at once.
+  if (age >= 3 * D && age < 10 * D && sent.has("tips1") && !sent.has("tips2")) out.push("tips2");
+  if (launchActive(now)) {
+    if (now >= DEADLINE_2 && createdAt < DEADLINE_2 && !sent.has("deadline2")) out.push("deadline2");
+    else if (now >= DEADLINE_1 && now < DEADLINE_2 && createdAt < DEADLINE_1 && !sent.has("deadline1")) out.push("deadline1");
+  }
+  // Never more than one email per run per person.
+  return out.slice(0, 1);
+}
+
+/** Stable, non-reversible key so one person with several free checks gets each email once. */
+export const emailKey = (email: string) => crypto.createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 20);
+
+async function sentSteps(ek: string) {
+  const db = await getDb();
+  const rows = await db
+    .select({ step: sql<string>`${schema.events.props}->>'step'` })
+    .from(schema.events)
+    .where(and(eq(schema.events.name, "nurture_sent"), sql`${schema.events.props}->>'ek' = ${ek}`));
+  return new Set(rows.map((r) => r.step));
+}
+
+async function hasPaid(email: string) {
+  const db = await getDb();
+  const [o] = await db
+    .select({ id: schema.orders.id })
+    .from(schema.orders)
+    .where(and(eq(schema.orders.status, "paid"), sql`lower(${schema.orders.metadata}->>'email') = ${email.trim().toLowerCase()}`))
+    .limit(1);
+  return !!o;
+}
+
+async function markSent(ek: string, step: string, reportId?: string | null) {
+  await track("nurture_sent", { ek, step }, reportId ?? undefined);
+}
+
+type TeaserMetrics = {
+  site?: { brandName?: string; category?: string };
+  overall?: { mentionRate?: number; answersTotal?: number; promptsTotal?: number };
+  brands?: { name: string; mentionRate: number; isTarget?: boolean }[];
+  sources?: { share?: Record<string, number> };
+  outreach?: unknown[];
+};
+
+const sign = env.FOUNDER_NAME;
+const priceLine = (now: number) =>
+  launchActive(now) ? `${dollars(proPriceCents(now))} one-time (launch price until ${LAUNCH.label}, then ${dollars(PRO_LIST_CENTS)})` : `${dollars(proPriceCents(now))} one-time`;
+
+export function leadEmail(step: LeadStep, r: { id: string; domain: string; accessToken: string; metrics: unknown }, now: number) {
+  const m = (r.metrics ?? {}) as TeaserMetrics;
+  const brand = m.site?.brandName ?? r.domain;
+  const category = m.site?.category ?? "your category";
+  const total = m.overall?.answersTotal ?? 0;
+  const mine = Math.round((m.overall?.mentionRate ?? 0) * total);
+  const leader = (m.brands ?? []).filter((b) => !b.isTarget).sort((a, b) => b.mentionRate - a.mentionRate)[0];
+  const results = `${appUrl}/t/${r.id}?t=${r.accessToken}`;
+  const checkout = `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, teaser: r.id, tt: r.accessToken })}`;
+  const pages = m.outreach?.length ?? 0;
+
+  if (step === "tips1")
+    return {
+      subject: `${brand}: what the quick check couldn't show you`,
+      text: `Hi,\n\nYour quick check asked ChatGPT and Perplexity ${m.overall?.promptsTotal ?? 5} questions about ${category}. ${brand} came up in ${mine} of ${total} answers${leader ? `; ${leader.name} came up in ${Math.round(leader.mentionRate * total)}` : ""}.\n\nWhat it couldn't cover:\n- Gemini, Claude and Google's AI Overviews, where many buyers now see answers first\n- ${pages ? `the ${pages} pages` : "the pages"} AI reads before recommending ${leader?.name ?? "your competitors"}, and which ones leave you out\n- whether what AI says about ${brand} is actually true\n\nThe Pro Report covers all of it: 50 questions, 6 engines, 3 runs each, and a ranked fix plan with drafted copy. It's ${priceLine(now)}, with a ${GUARANTEE.short}.\n\nSee a full sample first: ${appUrl}/sample\nGet yours: ${checkout}\n\nYour quick check: ${results}\n\n${sign}`,
+    };
+  if (step === "tips2") {
+    const top = Object.entries(m.sources?.share ?? {})
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([t, v]) => `- ${SOURCE_LABELS[t as SourceType] ?? t}: ${Math.round(v * 100)}% of citations`)
+      .join("\n");
+    return {
+      subject: `The pages AI trusts in ${category}`,
+      text: `Hi,\n\nOne thing from your quick check worth acting on. When AI answered your buyers' questions, it leaned on these kinds of pages:\n\n${top || "- third-party lists, review sites and comparison pages"}\n\nThat's where the fastest wins usually are: getting onto the "best of" lists and review profiles AI already reads, rather than rewriting your own site.\n\nThe Pro Report lists every one of those pages by name, shows which competitors they mention, and drafts the pitch to get you added: ${checkout}\n\n${sign}`,
+    };
+  }
+  const last = step === "deadline2";
+  return {
+    subject: last ? `Last day: Pro Report is ${dollars(LAUNCH.proCents)} until midnight PT` : `Pro Report goes from ${dollars(LAUNCH.proCents)} to ${dollars(PRO_LIST_CENTS)} on Jan 16`,
+    text: `Hi,\n\n${last ? "A quick heads-up: today is the last day of the launch price." : "A heads-up before the launch price ends."} The Pro Report for ${brand} is ${dollars(LAUNCH.proCents)} until ${LAUNCH.label} at 11:59pm Pacific, then ${dollars(PRO_LIST_CENTS)}.\n\nIt's 50 buyer questions across 6 AI engines, the pages AI reads before recommending ${leader?.name ?? "your competitors"}, a fact-check of what AI says about you, drafted fixes, and a free re-run to prove they worked. ${GUARANTEE.long}\n\n${checkout}\n\n${sign}`,
+  };
+}
+
+/** Free-check leads who opted in. */
+async function runLeads(now: number, budget: { left: number }) {
+  const db = await getDb();
+  const R = schema.reports;
+  const leads = await db
+    .select({ id: R.id, email: R.email, domain: R.domain, accessToken: R.accessToken, metrics: R.metrics, createdAt: R.createdAt })
+    .from(R)
+    .where(and(eq(R.kind, "teaser"), eq(R.status, "complete"), eq(R.marketingConsent, true), isNotNull(R.email), gte(R.createdAt, new Date(now - 30 * D))))
+    .orderBy(desc(R.createdAt))
+    .limit(500);
+  const seen = new Set<string>();
+  for (const r of leads) {
+    if (budget.left <= 0) return;
+    const ek = emailKey(r.email!);
+    if (seen.has(ek)) continue; // newest free check per person only
+    seen.add(ek);
+    const [step] = dueLeadSteps(r.createdAt.getTime(), now, await sentSteps(ek));
+    if (!step) continue;
+    if (await hasPaid(r.email!)) continue;
+    const e = leadEmail(step, r, now);
+    if (await sendMarketing(r.email!, e.subject, e.text)) {
+      await markSent(ek, step, r.id);
+      budget.left--;
+    }
+  }
+}
+
+/** Buyers: a Snapshot→Pro upgrade offer (day 2–7) and a feedback/testimonial ask (day 3–14). Once each. */
+async function runBuyers(now: number, budget: { left: number }) {
+  const db = await getDb();
+  const R = schema.reports;
+  const O = schema.orders;
+  const rows = await db
+    .select({ id: R.id, kind: R.kind, email: R.email, domain: R.domain, accessToken: R.accessToken, metrics: R.metrics, completedAt: R.completedAt, source: R.source })
+    .from(R)
+    .innerJoin(O, eq(O.id, R.orderId))
+    .where(and(eq(O.status, "paid"), isNotNull(R.email), isNotNull(R.completedAt), gte(R.completedAt, new Date(now - 14 * D)), lte(R.completedAt, new Date(now - 2 * D))))
+    .limit(300);
+  for (const r of rows) {
+    if (budget.left <= 0) return;
+    const ek = emailKey(r.email!);
+    const sent = await sentSteps(ek);
+    const age = now - r.completedAt!.getTime();
+    const brand = (r.metrics as TeaserMetrics | null)?.site?.brandName ?? r.domain;
+    const reportLink = `${appUrl}/r/${r.id}?t=${r.accessToken}`;
+    let step: string | null = null;
+    let mail: { subject: string; text: string } | null = null;
+    const upStep = `upgrade:${r.id}`;
+    const fbStep = `feedback:${r.id}`;
+    if (r.kind === "snapshot" && age < 7 * D && !sent.has(upStep)) {
+      const [done] = await db.select({ id: R.id }).from(R).where(and(eq(R.parentReportId, r.id), eq(R.source, "upgrade"))).limit(1);
+      if (!done) {
+        step = upStep;
+        const link = `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: r.accessToken })}`;
+        mail = {
+          subject: `Upgrade ${brand}'s Snapshot to Pro for ${dollars(proPriceCents(now) - UPGRADE_CREDIT_CENTS)}`,
+          text: `Hi,\n\nThanks again for getting the Snapshot for ${brand}. If you want the next layer, your ${dollars(UPGRADE_CREDIT_CENTS)} counts toward the Pro Report, so it's ${dollars(proPriceCents(now) - UPGRADE_CREDIT_CENTS)} to upgrade${launchActive(now) ? ` (launch price until ${LAUNCH.label})` : ""}.\n\nPro adds: 50 questions and a 6th engine, 3 runs each; the named list of pages AI reads, with drafted pitches; a fact-check of what AI says about you; a fix kit (comparison page, FAQ, facts page, 4-week content plan); and a free re-run to prove the fixes worked.\n\nUpgrade: ${link}\n\n${sign}`,
+        };
+      }
+    }
+    if (!step && r.kind !== "teaser" && age >= 3 * D && !sent.has(fbStep)) {
+      step = fbStep;
+      mail = {
+        subject: `Was the ${brand} report useful?`,
+        text: `Hi,\n\nQuick one: was your AI visibility report useful? Just hit reply with a sentence or two, good or bad. I read every reply.\n\nIf you're happy for us to quote you on the site (first name and company), say so. We never publish anything without your OK.\n\nAnd if it wasn't useful, tell me why: ${GUARANTEE.long}\n\nYour report: ${reportLink}\n\n${sign}`,
+      };
+    }
+    if (!step || !mail) continue;
+    if (await sendMarketing(r.email!, mail.subject, mail.text)) {
+      await markSent(ek, step, r.id);
+      budget.left--;
+    }
+  }
+}
+
+/**
+ * Abandoned checkouts: Stripe sessions expire after 2h; if the buyer ticked the follow-up box, send Stripe's recovery
+ * link once, then once more 24h later. Polls Stripe, so it works without extra webhook configuration.
+ */
+async function runRecovery(now: number, budget: { left: number }) {
+  const s = stripe();
+  if (!s) return;
+  const db = await getDb();
+  const O = schema.orders;
+  const pending = await db
+    .select()
+    .from(O)
+    .where(and(eq(O.status, "pending"), isNotNull(O.stripeCheckoutSessionId), gte(O.createdAt, new Date(now - 4 * D)), lte(O.createdAt, new Date(now - H))))
+    .limit(100);
+  for (const o of pending) {
+    if (budget.left <= 0) return;
+    const meta = (o.metadata ?? {}) as { email?: string; domain?: string; consent?: boolean; recovery?: { url?: string; firstAt?: number; secondAt?: number } };
+    if (!meta.consent || !meta.email) continue;
+    if (meta.recovery?.secondAt) continue;
+    if (await hasPaid(meta.email)) continue;
+    let rec = meta.recovery ?? {};
+    if (!rec.firstAt) {
+      const session = await s.checkout.sessions.retrieve(o.stripeCheckoutSessionId!).catch(() => null);
+      if (!session || session.status !== "expired") continue;
+      const url = session.after_expiration?.recovery?.url;
+      if (!url) continue;
+      const what = o.tier.startsWith("agency") ? "agency pack" : o.tier === "dfy" ? "done-for-you order" : `report for ${meta.domain ?? "your site"}`;
+      const ok = await sendMarketing(
+        meta.email,
+        `Your ${what} is saved`,
+        `Hi,\n\nYou started checkout for the ${what} but didn't finish. Everything you set up is saved. Pick up where you left off: ${url}\n\nIf something went wrong or you had a question, just reply.\n\n${GUARANTEE.long}\n\n${sign}`,
+      );
+      if (!ok) continue;
+      rec = { url, firstAt: now };
+    } else if (now - rec.firstAt >= D && rec.url) {
+      const ok = await sendMarketing(
+        meta.email,
+        `Still want it? Your checkout link expires soon`,
+        `Hi,\n\nLast note from me on this: your saved checkout is still here if you want it: ${rec.url}\n\n${launchActive(now) ? `The Pro Report launch price (${dollars(LAUNCH.proCents)}) ends ${LAUNCH.label}. ` : ""}${GUARANTEE.long}\n\n${sign}`,
+      );
+      if (!ok) continue;
+      rec = { ...rec, secondAt: now };
+    } else continue;
+    await db.update(O).set({ metadata: { ...meta, recovery: rec } }).where(eq(O.id, o.id));
+    await track("nurture_sent", { ek: emailKey(meta.email), step: rec.secondAt ? "recovery2" : "recovery1" });
+    budget.left--;
+  }
+}
+
+/** One cron run: at most `max` emails, recovery first (warmest), then leads, then buyers. */
+export async function runNurture(now = Date.now(), max = 40) {
+  const budget = { left: max };
+  await runRecovery(now, budget);
+  await runLeads(now, budget);
+  await runBuyers(now, budget);
+  return { sent: max - budget.left };
+}

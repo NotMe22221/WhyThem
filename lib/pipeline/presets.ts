@@ -67,8 +67,11 @@ export const WEB_ANSWER_MAX_PROMPTS = 10;
 export const TIERS = {
   snapshot: { name: "Snapshot", priceCents: 4900, kind: "snapshot" as const },
   pro: { name: "Pro Report", priceCents: 14900, kind: "pro" as const },
-  agency10: { name: "Agency 10-pack", priceCents: 49900, credits: 10 },
+  agency3: { name: "Agency starter (3 reports)", priceCents: 12900, credits: 3 },
+  agency10: { name: "Agency 10-pack", priceCents: 39900, credits: 10 },
   agency25: { name: "Agency 25-pack", priceCents: 99900, credits: 25 },
-  rerun: { name: "Re-run in 30 days", priceCents: 3900 },
+  rerun: { name: "Re-run (day 7–60)", priceCents: 3900 },
+  /** Done-for-you: the Pro Report plus hands-on implementation, delivered within 7 days. */
+  dfy: { name: "Done-for-you", priceCents: 49000, kind: "pro" as const },
 } as const;
 export type TierId = keyof typeof TIERS;

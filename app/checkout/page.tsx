@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
 import { CheckoutFlow } from "@/components/CheckoutFlow";
-import { PRESETS } from "@/lib/pipeline/presets";
+import { PRESETS, TIERS } from "@/lib/pipeline/presets";
 import { LAUNCH, currentProCents, currentlyLaunch } from "@/lib/pricing";
 import { getReport, tokenOk } from "@/lib/reports";
 import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
@@ -27,6 +27,8 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
     <CheckoutFlow
       upgrade={up ? { id: up.id, token: s("ut"), creditCents: UPGRADE_CREDIT_CENTS } : undefined}
       initialTier={tier}
+      initialDfy={s("dfy") === "1" && !up}
+      dfyCents={TIERS.dfy.priceCents}
       initialDomain={s("domain")}
       initialEmail={initialEmail}
       teaserId={s("teaser") || undefined}

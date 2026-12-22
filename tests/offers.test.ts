@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { TIERS } from "@/lib/pipeline/presets";
+import { csvCell, profitSummary, toCsv } from "@/lib/export";
+
+describe("pricing tiers", () => {
+  it("agency packs cost less per report than a retail Snapshot", () => {
+    for (const t of [TIERS.agency3, TIERS.agency10, TIERS.agency25]) expect(t.priceCents / t.credits).toBeLessThan(TIERS.snapshot.priceCents);
+  });
+  it("prices the done-for-you tier at $490 and the 10-pack at $399", () => {
+    expect(TIERS.dfy.priceCents).toBe(49000);
+    expect(TIERS.agency10.priceCents).toBe(39900);
+    expect(TIERS.agency3.priceCents).toBe(12900);
+  });
+});
+
+describe("judges' export", () => {
+  it("computes profit with the Hackmas formula (live mode only)", () => {
+    const orders = [
+      { status: "paid", livemode: true, amountCents: 9900, refundedCents: 0, stripeFeeCents: 317 },
+      { status: "refunded", livemode: true, amountCents: 4900, refundedCents: 4900, stripeFeeCents: 172 },
+      { status: "paid", livemode: false, amountCents: 49000, refundedCents: 0, stripeFeeCents: 0 },
+      { status: "pending", livemode: true, amountCents: 9900, refundedCents: 0, stripeFeeCents: null },
+    ];
+    const costs = [
+      { category: "direct_product", costUsd: "12.5" },
+      { category: "marketing", costUsd: 2.97 },
+      { category: "fixed", costUsd: 20 },
+    ];
+    const s = profitSummary(orders, costs);
+    expect(s.gross).toBe(14800);
+    expect(s.refunds).toBe(4900);
+    expect(s.fees).toBe(489);
+    expect(s.direct).toBe(1250);
+    expect(s.marketing).toBe(297);
+    expect(s.profit).toBe(14800 - 4900 - 489 - 1250 - 297);
+    expect(s.paidOrders).toBe(1);
+  });
+  it("writes safe CSV (quotes, newlines, formula injection)", () => {
+    expect(csvCell('a,"b"')).toBe('"a,""b"""');
+    expect(csvCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");
+    expect(csvCell("-44.10")).toBe("-44.10");
+    expect(csvCell("-cmd")).toBe("'-cmd");
+    expect(toCsv(["x"], [["line\nbreak"]])).toBe('x\n"line\nbreak"\n');
+  });
+});

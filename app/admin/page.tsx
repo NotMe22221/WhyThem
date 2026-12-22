@@ -1,9 +1,10 @@
+import { nowMs } from "@/lib/time";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { io } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -22,6 +23,21 @@ async function makeSample(fd: FormData) {
   const r = await createReport({ kind: "pro", domain, source: "sample", status: "queued" });
   await kickoff(r.id);
   redirect(`/r/${r.id}?t=${r.accessToken}`);
+}
+
+async function setDfyStatus(fd: FormData) {
+  "use server";
+  if (!(await isAdmin())) redirect("/admin");
+  const status = String(fd.get("status"));
+  if (!["new", "in_progress", "delivered"].includes(status)) return;
+  const db = await getDb();
+  const id = String(fd.get("id"));
+  const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, id));
+  if (!o || o.tier !== "dfy") return;
+  const meta = (o.metadata ?? {}) as Record<string, unknown>;
+  const dfy = { ...((meta.dfy as Record<string, unknown>) ?? {}), status, ...(status === "delivered" ? { deliveredAt: new Date().toISOString() } : {}) };
+  await db.update(schema.orders).set({ metadata: { ...meta, dfy } }).where(eq(schema.orders.id, id));
+  redirect("/admin#dfy");
 }
 
 async function login(fd: FormData) {
@@ -66,7 +82,17 @@ async function AdminInner() {
 
   const funnel = await db.select({ name: schema.events.name, n: sql<number>`count(*)::int` }).from(schema.events).groupBy(schema.events.name);
   const orders = await db.select().from(O).orderBy(desc(O.createdAt)).limit(50);
+  const dfyOrders = await db
+    .select()
+    .from(O)
+    .where(sql`${O.tier} = 'dfy' and ${O.status} in ('paid','dev_unpaid')`)
+    .orderBy(desc(O.createdAt))
+    .limit(50);
   const R = schema.reports;
+  const dfyIds = dfyOrders.map((x) => x.reportId).filter((x): x is string => !!x);
+  const dfyTokens = new Map(
+    dfyIds.length ? (await db.select({ id: R.id, t: R.accessToken }).from(R).where(inArray(R.id, dfyIds))).map((x) => [x.id, x.t] as const) : [],
+  );
   const reports = await db
     .select({ id: R.id, domain: R.domain, kind: R.kind, status: R.status, score: R.score, cost: R.costUsd, demo: R.demo, token: R.accessToken, createdAt: R.createdAt })
     .from(R)
@@ -108,8 +134,39 @@ async function AdminInner() {
           <a href="/admin/prospects" className="btn-ghost">
             Prospects &amp; outreach →
           </a>
+          <a href="/admin/export" className="btn-ghost">
+            Export for judges ↓
+          </a>
         </div>
       </div>
+      {dfyOrders.length > 0 && (
+        <div id="dfy" className="mt-4">
+          <Table
+            title="Done-for-you orders (deliver within 7 days; playbook: marketing/DFY_PLAYBOOK.md)"
+            head={["Paid", "Site", "Customer", "Due", "Status", ""]}
+            rows={dfyOrders.map((x) => {
+              const m = (x.metadata ?? {}) as { email?: string; domain?: string; dfy?: { status?: string; dueAt?: string } };
+              const late = m.dfy?.status !== "delivered" && m.dfy?.dueAt && new Date(m.dfy.dueAt).getTime() < nowMs();
+              return [
+                (x.paidAt ?? x.createdAt).toLocaleDateString(),
+                x.reportId && dfyTokens.get(x.reportId) ? <a className="underline" href={`/r/${x.reportId}?t=${dfyTokens.get(x.reportId)}`}>{m.domain}</a> : m.domain,
+                m.email ?? "—",
+                <span key="d" className={late ? "font-semibold text-red-700" : ""}>{m.dfy?.dueAt ? new Date(m.dfy.dueAt).toLocaleDateString() : "—"}</span>,
+                m.dfy?.status ?? "new",
+                <form key="f" action={setDfyStatus} className="flex gap-1">
+                  <input type="hidden" name="id" value={x.id} />
+                  <select name="status" defaultValue={m.dfy?.status ?? "new"} className="rounded border border-line px-1 py-0.5" aria-label="Status">
+                    <option value="new">new</option>
+                    <option value="in_progress">in progress</option>
+                    <option value="delivered">delivered</option>
+                  </select>
+                  <button className="underline">Save</button>
+                </form>,
+              ];
+            })}
+          />
+        </div>
+      )}
       <form action={makeSample} className="card mt-4 flex flex-wrap items-end gap-3 p-4">
         <label className="text-sm">
           <span className="font-medium">Create the public sample report</span>

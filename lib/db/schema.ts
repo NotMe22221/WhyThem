@@ -102,6 +102,9 @@ export const reports = pgTable(
     recommendations: jsonb("recommendations"),
     fixkit: jsonb("fixkit"),
     planState: jsonb("plan_state").$type<Record<string, boolean>>(), // action-plan checklist: taskId -> done
+    /** Opted in to follow-up emails (tips, checkout reminder, launch-price reminder). Unticked by default. */
+    marketingConsent: boolean("marketing_consent").notNull().default(false),
+    consentAt: timestamp("consent_at", { withTimezone: true }),
     techAudit: jsonb("tech_audit"),
     summary: jsonb("summary"),
     error: text("error"),
@@ -188,6 +191,7 @@ export const prospects = pgTable("prospects", {
   source: text("source"),
   teaserReportId: uuid("teaser_report_id"),
   status: text("status").notNull().default("new"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
   personalization: jsonb("personalization"),
   notes: text("notes"),
   createdAt: createdAt(),
@@ -232,4 +236,10 @@ export const leaderboards = pgTable("leaderboards", {
   notes: text("notes"), // hand-written analysis shown on the page
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** People who unsubscribed from follow-up emails. Checked before every non-transactional send. */
+export const emailOptouts = pgTable("email_optouts", {
+  email: text("email").primaryKey(),
+  createdAt: createdAt(),
 });

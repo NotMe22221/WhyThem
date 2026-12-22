@@ -29,6 +29,13 @@
       "when": 1797901027501,
       "tag": "0003_leaderboards",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797955088541,
+      "tag": "0004_consent_optouts",
+      "breakpoints": true
     }
   ]
 }

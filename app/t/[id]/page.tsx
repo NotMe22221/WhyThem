@@ -13,6 +13,8 @@ import { appUrl } from "@/lib/env";
 import { PricingCards } from "@/components/PricingCards";
 import { Bar, ScoreDial, engineLabel } from "@/components/report/parts";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
+import { ResultEmailCapture } from "@/components/ResultEmailCapture";
+import { GUARANTEE } from "@/lib/guarantee";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -40,6 +42,10 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   const nq = m.overall.promptsTotal;
   const lockedPages = m.outreach.length || m.sources.topUrls.length;
   const proHref = `/checkout?${new URLSearchParams({ tier: "pro", domain: v.domain, teaser: v.id, tt: t! })}`;
+  const snapHref = `/checkout?${new URLSearchParams({ tier: "snapshot", domain: v.domain, teaser: v.id, tt: t! })}`;
+  // Proof: show one real cited page you're missing from; the rest stay locked.
+  const cited = m.outreach.length ? m.outreach.map((o) => ({ label: o.title || o.domain, domain: o.domain, type: o.type })) : m.sources.topUrls.map((u) => ({ label: u.title || u.domain, domain: u.domain, type: u.type }));
+  const missingFrom = m.outreach.length;
   const hook =
     mentioned === 0
       ? `We asked AI ${nq} questions your buyers ask. ${brand} wasn't mentioned once.`
@@ -79,6 +85,8 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
           </div>
         </div>
 
+        {!v.whiteLabel && !r.email && <ResultEmailCapture id={v.id} token={t!} />}
+
         {!v.whiteLabel && (
           <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-foreground bg-white p-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -99,8 +107,14 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
                 Get my Pro Report · {dollars(currentProCents())}
               </a>
               <span className="text-xs text-muted">
-                {currentlyLaunch() ? `Launch price until ${LAUNCH.label} · ` : ""}One-time · 7-day money-back guarantee
+                {currentlyLaunch() ? `Launch price until ${LAUNCH.label} · ` : ""}One-time · {GUARANTEE.short}
               </span>
+              <a href={snapHref} className="text-xs font-medium underline underline-offset-4">
+                Or start with the $49 Snapshot (it counts toward Pro later)
+              </a>
+              <a href="/pricing#done-for-you" className="text-xs text-muted underline underline-offset-4">
+                Rather we fix it for you? Done-for-you
+              </a>
             </div>
           </div>
         )}
@@ -118,17 +132,32 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
           )}
           <div className="card relative overflow-hidden p-6">
             <p className="eyebrow">Pages AI cites in your category</p>
-            <ul className="mt-4 select-none space-y-2 text-sm blur-[5px]" aria-hidden>
-              {(m.outreach.length ? m.outreach : m.sources.topUrls).slice(0, 5).map((o, i) => (
-                <li key={i} className="truncate">
-                  {"domain" in o ? o.domain : ""} — {"type" in o ? (SOURCE_LABELS[o.type as SourceType] ?? o.type) : ""}
-                </li>
-              ))}
-            </ul>
-            <div className="absolute inset-0 grid place-items-center bg-white/40">
-              <p className="rounded-full bg-foreground px-4 py-2 text-xs font-medium text-white">
-                {m.outreach.length || m.sources.topUrls.length} cited pages unlocked in the full report
+            <p className="mt-2 text-sm">
+              {missingFrom > 0
+                ? `AI leaned on ${missingFrom} page${missingFrom === 1 ? "" : "s"} that mention your competitors but not you. Here's the first:`
+                : `AI cited ${cited.length} page${cited.length === 1 ? "" : "s"} in your category. Here's the first:`}
+            </p>
+            {cited[0] && (
+              <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-sm">
+                <span className="font-medium">{cited[0].label}</span>
+                <span className="block text-xs text-muted">
+                  {cited[0].domain} · {SOURCE_LABELS[cited[0].type as SourceType] ?? cited[0].type}
+                </span>
               </p>
+            )}
+            <div className="relative mt-2">
+              <ul className="select-none space-y-2 text-sm blur-[5px]" aria-hidden>
+                {cited.slice(1, 4).map((o, i) => (
+                  <li key={i} className="truncate">
+                    {o.domain} — {SOURCE_LABELS[o.type as SourceType] ?? o.type}
+                  </li>
+                ))}
+              </ul>
+              {cited.length > 1 && (
+                <div className="absolute inset-0 grid place-items-center">
+                  <p className="rounded-full bg-foreground px-4 py-2 text-xs font-medium text-white">+{cited.length - 1} more in the full report</p>
+                </div>
+              )}
             </div>
           </div>
         </div>

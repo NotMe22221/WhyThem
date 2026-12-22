@@ -16,7 +16,7 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 | Snapshot | $49: 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan |
 | Pro Report | **$99 launch price until Jan 15**, then $149. 50 questions × 6 engines (adds a live web answer), 3 runs on the main engines. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
 | Every paid report | Action plan checklist (share on WhatsApp or LinkedIn; export to calendar, Notion, Trello or Asana), every raw AI answer with its sources, 7-day money-back guarantee |
-| Agencies | $499 for 10 white-label reports ($49.90 each); $999 for 25 Snapshot + 5 Pro. Credits never expire. 30% referral commission on purchases made through your link |
+| Agencies | One free white-label trial report; $129 for 3, $399 for 10 ($39.90 each); $999 for 25 Snapshot + 5 Pro. Credits never expire. 30% referral commission on purchases made through your link |
 | Method | Live answers with web search on, several runs per question, mention *rate* with confidence ranges (not a fake "rank"), fix plan ranked by published evidence |
 | Site | https://www.whythem.dev · leaderboards at /ai-leaderboard · method at /methodology |
 
@@ -132,7 +132,7 @@ Only link the site if the sub allows it, or when someone asks.
 >
 > Clients keep asking agencies "why doesn't ChatGPT recommend us?". WhyThem answers it under your brand: we ask ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions their buyers ask, show who gets recommended instead, which pages the AI reads, and a ranked fix plan you can sell as a project.
 >
-> 10 white-label reports are $499 ($49.90 each), credits never expire, and you earn 30% on anything your clients buy through your link.
+> 10 white-label reports are $399 ($39.90 each; 3 for $129), credits never expire, and you earn 30% on anything your clients buy through your link. Your first report is free: whythem.dev/agencies
 >
 > Want me to run one free on a client you're pitching this month?
 >
@@ -178,7 +178,7 @@ Send only to people who gave their email for the check, one follow-up, with an e
 | `whythem-hook-9x16.mp4` | TikTok, Reels, Shorts | "Type your company name. Not on the list?" |
 | `whythem-hook-4x5.mp4` | LinkedIn feed | same |
 | `whythem-promo-9x16` / `-16x9` | Reels/Shorts; X/LinkedIn | the full story |
-| `whythem-agency-9x16` / `-4x5` | LinkedIn to agencies, DMs | white-label, $49.90 a report |
+| `whythem-agency-9x16` / `-4x5` | LinkedIn to agencies, DMs | white-label, from $39.90 a report, first one free |
 | `whythem-plan-*` | LinkedIn | "your fix plan, run as a team" |
 | `whythem-rerun-*` | LinkedIn, X | "did your fixes work? prove it" |
 | `whythem-launch-*` | everywhere, until Jan 15 | "$99 until Jan 15, then $149" |

@@ -598,7 +598,7 @@ export function FullReport({
         ) : !wl ? (
           <div className="no-print card mb-16 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
             <p className="text-sm">
-              {isPro ? "Your free re-run unlocks in 30 days — reply to your report email to schedule it." : "Want the outreach list, fact-check and fix kit?"}
+              {isPro ? "Your free re-run is available from day 7 to day 60 after your report. Start it from the re-run panel at the top of this page." : "Want the outreach list, fact-check and fix kit?"}
             </p>
             {!isPro && upgradeHref && (
               <Link href={upgradeHref} className="btn-primary">

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { TeaserForm } from "@/components/TeaserForm";
 import { PricingCards } from "@/components/PricingCards";
 import { LaunchBanner } from "@/components/ProPrice";
+import { env } from "@/lib/env";
 
 const ENGINES = ["ChatGPT", "Perplexity", "Gemini", "Claude", "Google AI Overviews"];
 
@@ -46,7 +47,7 @@ export default function Home() {
             <h2 className="mt-3 text-3xl font-semibold tracking-tight">Your buyers stopped Googling first.</h2>
           </div>
           <div className="grid gap-6 sm:grid-cols-2 md:col-span-2">
-            <Stat n="50%" text="of B2B software buyers now start their search in an AI chatbot. It's their #1 source for building a shortlist." src="G2 buyer survey, 2025" />
+            <Stat n="51%" text="of B2B software buyers now start their research in an AI chatbot more often than in Google." src="G2 AI Search Insight Report, 2026" href="https://learn.g2.com/g2-2026-ai-search-insight-report" />
             <Stat n="693%" text="growth in AI-referred traffic to US retail sites last holiday season, converting 31% better than other traffic." src="Adobe, 2026" />
             <Stat n="<1%" text="chance that an AI assistant gives the same list of brands twice. One manual check tells you almost nothing." src="SparkToro / Gumshoe study" />
             <Stat n="66%" text="of agencies say AI search is the #1 new service clients are asking for." src="AgencyAnalytics 2026 benchmarks" />
@@ -87,7 +88,7 @@ export default function Home() {
               ["Enter your domain", "We read your site and work out your category, buyers and competitors."],
               ["Review the questions", "See the buyer questions we'll ask. Edit, add or remove any of them."],
               ["We ask 5 AI engines", "Each question, several times per engine, because answers change from run to run."],
-              ["Get your report", "A hosted report you can share, and a fix plan. Usually ready in about 10 minutes."],
+              ["Get your report", "A hosted report you can share, and a fix plan. The full report is usually ready in about 10 minutes."],
             ].map(([t, d], i) => (
               <li key={t}>
                 <span className="font-mono text-sm text-accent">0{i + 1}</span>
@@ -102,6 +103,26 @@ export default function Home() {
             made-up &ldquo;rank&rdquo;. <Link href="/methodology" className="underline">Read the methodology</Link>.
           </div>
         </div>
+      </section>
+
+      {/* Founder note: honest proof for a new product (no fake reviews, counters or timers). */}
+      <section className="mx-auto max-w-3xl px-5 pt-20">
+        <figure className="card p-7">
+          <p className="eyebrow">Why we built this</p>
+          <blockquote className="mt-3 space-y-3 text-[15px] leading-relaxed">
+            <p>
+              Founders kept pasting a single ChatGPT screenshot and either panicking or celebrating. One answer tells you almost nothing: ask again and you get a
+              different list.
+            </p>
+            <p>
+              So WhyThem asks the questions your buyers ask, many times, across the AI engines they use, and reports how <em>often</em> you&apos;re mentioned, not a
+              made-up rank. Every number links to the raw AI answers behind it, so you can check our maths. And the fix plan is ranked by published evidence, not by what&apos;s
+              easiest to sell you.
+            </p>
+            <p>It&apos;s a one-time report because most companies first need to know where they stand and what to fix, not another monthly dashboard.</p>
+          </blockquote>
+          <figcaption className="mt-4 text-sm text-muted">{env.FOUNDER_NAME}, WhyThem</figcaption>
+        </figure>
       </section>
 
       {/* Pricing */}
@@ -143,17 +164,17 @@ const FAQ: [string, string][] = [
   ["Which AI engines do you check?", "ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews. Each engine is labelled with how we collected it (from the consumer app or the API), because the two can differ."],
   ["Can you guarantee ChatGPT will recommend us?", "No, and nobody honestly can. We show where you stand, why, and the fixes with the best evidence behind them."],
   ["How is this different from free AI graders?", "Many free graders give you a single score, sometimes from the model's training data. We ask the engines live with web search on, several times per question, name the competitors who win your buyers' questions, show the exact pages they cite and every raw answer, and give you a ranked fix plan."],
-  ["Do you work with agencies?", "Yes: white-label packs of 10 or 25 reports under your own brand, from $49.90 a report, plus a 30% referral programme for every agency account."],
-  ["What if the report isn't useful?", "If an engine fails during your run, we re-run it free. And if your report doesn't include what's listed for your plan, reply within 7 days for a full refund (see the refund policy)."],
+  ["Do you work with agencies?", "Yes: white-label reports under your own brand, from $39.90 a report (3 for $129, 10 for $399, 25 for $999), one free trial report, and a 30% referral programme for every agency account."],
+  ["What if the report isn't useful?", "Reply within 7 days of purchase and we'll refund you in full, no questions asked. And if an engine fails during your run, we re-run it free."],
   ["Do you store my data?", "Only what's needed to deliver your report: your email, domain and the AI answers we collected. See our privacy policy."],
 ];
 
-function Stat({ n, text, src }: { n: string; text: string; src: string }) {
+function Stat({ n, text, src, href }: { n: string; text: string; src: string; href?: string }) {
   return (
     <div>
       <p className="text-4xl font-semibold tracking-tight">{n}</p>
       <p className="mt-2 text-sm leading-relaxed">{text}</p>
-      <p className="mt-1 text-xs text-muted">{src}</p>
+      <p className="mt-1 text-xs text-muted">{href ? <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{src}</a> : src}</p>
     </div>
   );
 }

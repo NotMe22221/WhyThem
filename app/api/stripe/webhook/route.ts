@@ -24,6 +24,9 @@ export async function POST(req: NextRequest) {
     case "charge.refunded":
       await onRefund(event.data.object as Stripe.Charge);
       break;
+    case "checkout.session.expired":
+      // Recovery emails are sent by the hourly nurture job (it polls Stripe), so nothing to do here.
+      break;
     case "charge.dispute.created":
       await onDispute(event.data.object as Stripe.Dispute);
       break;

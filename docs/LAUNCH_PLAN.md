@@ -7,10 +7,10 @@ The goal is profit, so start with the channels that cost nothing. Every dollar s
 | Buyer | Why they pay | Offer to lead with |
 |---|---|---|
 | SaaS founders and marketers at 5–200-person B2B companies | "ChatGPT recommends our competitor" is a board-level worry in 2026 | Free check → $149 Pro |
-| Small SEO and content agencies (1–20 people) | Clients ask for "AI search" and they have nothing to sell | $499 10-pack, which works out to $49.90 a report they resell for $300+ |
+| Small SEO and content agencies (1–20 people) | Clients ask for "AI search" and they have nothing to sell | $399 10-pack, which works out to $39.90 a report they resell for $300+ |
 | Funded startups after a launch | They need to show up in "best X tools" answers | Pro + re-run add-on |
 
-Lead with the **agency pack**. One agency sale ($499) is worth ten Snapshots.
+Lead with the **agency pack** and its free trial report. One agency sale ($399) is worth eight Snapshots.
 
 ## Week 1 (Dec 21–27): foundations and the first 50 warm touches
 

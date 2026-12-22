@@ -12,12 +12,23 @@ import { fulfillAgency } from "@/lib/fulfill";
 import { proPriceCents } from "@/lib/pricing";
 import { REF_COOKIE, REF_RE, recordReferral } from "@/lib/referrals";
 import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
+import { GUARANTEE } from "@/lib/guarantee";
+
+/** Shared Checkout settings: 2h expiry + Stripe's recovery link (emailed only to people who opted in), guarantee on the pay page. */
+const sessionExtras = () => ({
+  expires_at: Math.floor(Date.now() / 1000) + 2 * 3600,
+  after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } },
+  custom_text: { submit: { message: `${GUARANTEE.long} One-time payment, no subscription.` } },
+});
 
 const ReportBody = z.object({
   tier: z.enum(["snapshot", "pro"]),
   reportId: z.string(),
   token: z.string(),
   email: z.string().email(),
+  consent: z.boolean().optional(),
+  /** Done-for-you (Pro only): fixed $490 total, Pro Report included. */
+  dfy: z.boolean().optional(),
   rerun: z.boolean().optional(),
   upgradeFrom: z.string().optional(),
   upgradeToken: z.string().optional(),
@@ -25,9 +36,10 @@ const ReportBody = z.object({
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
 const AgencyBody = z.object({
-  tier: z.enum(["agency10", "agency25"]),
+  tier: z.enum(["agency3", "agency10", "agency25"]),
   email: z.string().email(),
   agencyDomain: z.string().min(3).max(200),
+  consent: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -37,7 +49,7 @@ export async function POST(req: NextRequest) {
   const db = await getDb();
 
   /* ---------- Agency packs ---------- */
-  if (json?.tier === "agency10" || json?.tier === "agency25") {
+  if (json?.tier === "agency3" || json?.tier === "agency10" || json?.tier === "agency25") {
     const p = AgencyBody.safeParse(json);
     if (!p.success) return Response.json({ error: "Enter your email and agency website." }, { status: 400 });
     const domain = normalizeDomain(p.data.agencyDomain);
@@ -45,7 +57,7 @@ export async function POST(req: NextRequest) {
     const tier = TIERS[p.data.tier];
     const [order] = await db
       .insert(schema.orders)
-      .values({ tier: p.data.tier, amountCents: tier.priceCents, metadata: { email: p.data.email, agencyDomain: domain, ...(ref ? { ref } : {}) } })
+      .values({ tier: p.data.tier, amountCents: tier.priceCents, metadata: { email: p.data.email, agencyDomain: domain, consent: !!p.data.consent, ...(ref ? { ref } : {}) } })
       .returning();
     const s = stripe();
     if (!s) {
@@ -60,6 +72,7 @@ export async function POST(req: NextRequest) {
       customer_creation: "always",
       allow_promotion_codes: true,
       metadata: { orderId: order.id, tier: p.data.tier },
+      ...sessionExtras(),
       success_url: `${appUrl}/agency/welcome?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/agencies`,
     });
@@ -96,11 +109,12 @@ export async function POST(req: NextRequest) {
       : null;
   const credit = up ? UPGRADE_CREDIT_CENTS : 0;
   // Launch offer: the server decides the Pro price (never the browser).
-  const baseCents = p.data.tier === "pro" ? proPriceCents(Date.now()) : tier.priceCents;
+  const dfy = !!p.data.dfy && p.data.tier === "pro" && !up;
+  const baseCents = dfy ? TIERS.dfy.priceCents : p.data.tier === "pro" ? proPriceCents(Date.now()) : tier.priceCents;
   const amount = baseCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
   const [order] = await db
     .insert(schema.orders)
-    .values({ tier: up ? "upgrade" : p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain, ...(up ? { upgradeFrom: up.id } : {}), ...(ref ? { ref } : {}) } })
+    .values({ tier: up ? "upgrade" : dfy ? "dfy" : p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain, consent: !!p.data.consent, ...(up ? { upgradeFrom: up.id } : {}), ...(ref ? { ref } : {}) } })
     .returning();
 
   const s = stripe();
@@ -115,7 +129,9 @@ export async function POST(req: NextRequest) {
   }
   const items = up
     ? [lineItem(`WhyThem Pro Report upgrade — ${r.domain}`, baseCents - credit, `Pro Report with your $${credit / 100} Snapshot payment credited. One-time, no subscription.`)]
-    : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, baseCents, "One-time AI search visibility report. No subscription.")];
+    : dfy
+      ? [lineItem(`WhyThem Done-for-you — ${r.domain}`, baseCents, "Pro Report plus implementation: comparison and FAQ pages written, pitches to the top 5 pages AI cites, walkthrough video. Delivered within 7 days.")]
+      : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, baseCents, "One-time AI search visibility report. No subscription.")];
   if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
   const session = await s.checkout.sessions.create({
     mode: "payment",
@@ -123,8 +139,9 @@ export async function POST(req: NextRequest) {
     customer_email: p.data.email,
     customer_creation: "always",
     allow_promotion_codes: true,
-    metadata: { orderId: order.id, reportId: r.id, tier: p.data.tier },
+    metadata: { orderId: order.id, reportId: r.id, tier: dfy ? "dfy" : p.data.tier },
     payment_intent_data: { metadata: { orderId: order.id, reportId: r.id } },
+    ...sessionExtras(),
     success_url: `${appUrl}/r/${r.id}?t=${r.accessToken}&paid=1`,
     cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}`,
   });

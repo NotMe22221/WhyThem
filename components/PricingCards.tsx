@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LaunchNote, ProPrice } from "@/components/ProPrice";
+import { GUARANTEE } from "@/lib/guarantee";
 
 export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { id: string; token: string } }) {
   const q = (tier: string) => {
@@ -29,7 +30,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         tagline="Everything you need to win the answer."
         items={[
           "50 buyer questions × 5 engines, 3 runs each",
-          "+ live web answers (Context.dev)",
+          "+ a 6th engine: live web-search answers (Context.dev)",
           "Outreach list: the pages to get onto",
           "Fact-check of what AI says about you",
           "Fix kit: FAQ, comparison page, pitch emails",
@@ -40,15 +41,15 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
       />
       <Card
         name="Agencies"
-        price="$499"
-        priceNote="for 10 reports"
-        tagline="White-label reports under your brand. $49.90 per report."
-        items={["10 client reports with your logo and colours", "Free prospect checks for your outreach", "Client-ready share links", "25-pack: $999 (under $40 per report)"]}
+        price="$129"
+        priceNote="for 3 reports"
+        tagline="White-label reports under your brand, from $39.90 per report."
+        items={["Client reports with your logo and colours", "Free prospect checks for your outreach", "Client-ready share links", "10 for $399 · 25 + 5 Pro for $999", "Try one free on a prospect"]}
         href="/agencies"
         cta="See agency packs"
       />
       <p className="text-sm text-muted lg:col-span-3">
-        AI monitoring tools charge $29–$699 a month. This is a one-time report: pay once, keep it. Secure payment by Stripe.{" "}
+        AI monitoring tools charge $29–$699 a month. This is a one-time report: pay once, keep it. Every number links to the raw AI answers behind it. Secure payment by Stripe.{" "}
         <Link href="/sample" className="underline underline-offset-4">
           See a sample report
         </Link>
@@ -82,7 +83,7 @@ function Card(props: { name: string; price: React.ReactNode; priceNote?: string;
       <Link href={props.href} className={`${props.featured ? "btn-primary" : "btn-ghost"} mt-7`}>
         {props.cta}
       </Link>
-      <p className="mt-3 text-center text-xs text-muted">7-day money-back guarantee</p>
+      <p className="mt-3 text-center text-xs text-muted">{GUARANTEE.short}</p>
     </div>
   );
 }

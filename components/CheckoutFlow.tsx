@@ -1,5 +1,7 @@
 "use client";
+
 import { useState } from "react";
+import { GUARANTEE } from "@/lib/guarantee";
 
 type Tier = "snapshot" | "pro";
 type Draft = {
@@ -27,6 +29,8 @@ const INCLUDED: Record<Tier, string[]> = {
 
 export function CheckoutFlow(props: {
   initialTier: Tier;
+  initialDfy?: boolean;
+  dfyCents?: number;
   initialDomain: string;
   initialEmail?: string;
   upgrade?: { id: string; token: string; creditCents: number };
@@ -43,6 +47,8 @@ export function CheckoutFlow(props: {
   const [prompts, setPrompts] = useState<Draft["prompts"]>([]);
   const [competitors, setCompetitors] = useState<Draft["competitors"]>([]);
   const [rerun, setRerun] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [dfy, setDfy] = useState(!!props.initialDfy);
   const [busy, setBusy] = useState<null | "draft" | "pay">(null);
   const [error, setError] = useState<string | null>(null);
   const [newComp, setNewComp] = useState("");
@@ -83,6 +89,8 @@ export function CheckoutFlow(props: {
           reportId: draft.id,
           token: draft.token,
           email,
+          consent,
+          dfy: dfy && tier === "pro" && !props.upgrade,
           rerun: rerun && tier === "snapshot",
           upgradeFrom: props.upgrade?.id,
           upgradeToken: props.upgrade?.token,
@@ -102,7 +110,8 @@ export function CheckoutFlow(props: {
   const max = props.maxPrompts[tier];
   const PRICE: Record<Tier, number> = { snapshot: 49, pro: props.proCents / 100 };
   const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
-  const total = PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
+  const withDfy = dfy && tier === "pro" && !props.upgrade;
+  const total = withDfy ? (props.dfyCents ?? 49000) / 100 : PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-14">
@@ -254,11 +263,41 @@ export function CheckoutFlow(props: {
                 </span>
               </label>
             ) : (
-              <p className="text-sm text-muted">Includes one free re-run with before/after comparison (any time from day 7 to day 60).</p>
+              <>
+                <p className="text-sm text-muted">Includes one free re-run with before/after comparison (any time from day 7 to day 60).</p>
+                {!props.upgrade && (
+                  <label className="flex items-start gap-3 text-sm">
+                    <input type="checkbox" checked={dfy} onChange={(e) => setDfy(e.target.checked)} className="mt-1" />
+                    <span>
+                      <span className="font-medium">Done-for-you: we do the work (${(props.dfyCents ?? 49000) / 100} total, Pro Report included)</span>
+                      <span className="block text-xs text-muted">
+                        Within 7 days: your comparison page and FAQ written and ready to publish, personalised pitches to the editors of the top 5 pages AI cites
+                        (with a follow-up), and a recorded walkthrough. Full refund if we miss the 7 days.
+                      </span>
+                    </span>
+                  </label>
+                )}
+              </>
+            )}
+            {tier === "snapshot" && !props.upgrade && (
+              <div className="rounded-xl border border-accent/40 bg-emerald-50/60 p-4 text-sm">
+                <p className="font-medium">Get the Pro Report instead for ${PRICE.pro - PRICE.snapshot} more</p>
+                <p className="mt-1 text-xs text-muted">
+                  50 questions (we&apos;ll add 20 to yours), a 6th engine and 3 runs each, the named pages to get onto with drafted pitches, a fact-check of what AI says
+                  about you, the fix kit, and a free re-run.
+                </p>
+                <button type="button" className="btn-ghost mt-3" onClick={() => setTier("pro")}>
+                  Switch to Pro
+                </button>
+              </div>
             )}
             <label className="block text-sm">
               <span className="font-medium">Email for the report</span>
               <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </label>
+            <label className="flex items-start gap-2 text-xs text-muted">
+              <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <span>Email me a link to finish if I don&apos;t complete checkout, plus a few tips. Unsubscribe in one click.</span>
             </label>
             <button className="btn-primary w-full sm:w-auto" disabled={busy !== null}>
               {busy === "pay" ? "Starting checkout…" : `Pay $${total} and run my report`}
@@ -267,11 +306,11 @@ export function CheckoutFlow(props: {
               <li>🔒 Secure payment by Stripe. We never see your card details.</li>
               <li>One-time payment, no subscription.</li>
               <li>
-                7-day money-back guarantee if the report doesn&apos;t include what&apos;s listed (
+                {GUARANTEE.long}{" "}
                 <a href="/legal/refunds" className="underline" target="_blank">
-                  refund policy
+                  Refund policy
                 </a>
-                ).
+                .
               </li>
               <li>After payment you&apos;ll see your report being built live, and we&apos;ll email you the link (usually about 10 minutes).</li>
             </ul>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { POSTAL_ADDRESS, SUPPORT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Privacy policy" };
 
@@ -6,18 +7,22 @@ export default function Privacy() {
   return (
     <article className="prose-page mx-auto max-w-3xl px-5 py-16">
       <h1>Privacy policy</h1>
-      <p>Last updated: December 2026. This is a plain-language template; have it reviewed before relying on it.</p>
+      <p>Last updated: December 22, 2026.</p>
       <h2>What we collect</h2>
       <ul>
         <li>The website address you submit and the public pages we read from it.</li>
-        <li>Your email address, to deliver your report.</li>
+        <li>Your email address, if you give it, to deliver your report and results.</li>
         <li>Payment details are handled by Stripe; we never see or store your card number.</li>
         <li>Basic usage events (e.g. &ldquo;report viewed&rdquo;) and your IP address for rate limiting and abuse prevention.</li>
       </ul>
       <h2>How we use it</h2>
       <ul>
         <li>To produce and deliver your report and answer your questions.</li>
-        <li>To send you a re-run reminder if you bought one. No marketing emails without your consent.</li>
+        <li>To send you a re-run reminder if you bought one.</li>
+        <li>
+          Follow-up emails only if you tick the box asking for them: a few tips about your results, a reminder if you leave checkout unfinished, and a reminder before a
+          launch price ends. Every one has a one-click unsubscribe.
+        </li>
       </ul>
       <h2>Who processes it</h2>
       <p>
@@ -28,6 +33,11 @@ export default function Privacy() {
       <p>Reports are kept so you can access them later. Ask us to delete your report and data at any time by replying to any of our emails.</p>
       <h2>Your rights</h2>
       <p>You can request access to, correction of, or deletion of your personal data at any time.</p>
+      <h2>Contact</h2>
+      <p>
+        {SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : "Reply to any email from us."}
+        {POSTAL_ADDRESS ? <> · {POSTAL_ADDRESS}</> : null}
+      </p>
     </article>
   );
 }

@@ -192,6 +192,14 @@ export async function prepare(report: Report) {
     const gen: GeneratedPrompt[] = await generatePrompts(profile, competitors, preset.promptCount, reportId, { neutral: kind === "leaderboard" });
     await db.insert(schema.prompts).values(gen.map((p, i) => ({ reportId, text: p.text, intent: p.intent, position: i })));
     prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
+  } else if (kind === "pro" && prompts.length <= PRESETS.snapshot.promptCount && prompts.length < preset.promptCount) {
+    // Switched from Snapshot to Pro after the questions were drafted: top up to the Pro count, keeping theirs.
+    await progress(reportId, "prompting", "Adding the extra Pro questions…");
+    const have = new Set(prompts.map((p) => p.text.trim().toLowerCase()));
+    const gen: GeneratedPrompt[] = await generatePrompts(site.profile, competitors, preset.promptCount, reportId, { neutral: false });
+    const extra = gen.filter((p) => !have.has(p.text.trim().toLowerCase())).slice(0, preset.promptCount - prompts.length);
+    if (extra.length) await db.insert(schema.prompts).values(extra.map((p, i) => ({ reportId, text: p.text, intent: p.intent, position: prompts.length + i })));
+    prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
   }
   return { site, competitors, prompts, brand };
 }

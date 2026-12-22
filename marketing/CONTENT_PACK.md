@@ -41,11 +41,11 @@ The videos are in `marketing/videos/`. They're silent, with on-screen text, so t
 >
 > WhyThem gives you the answer under your own brand: a white-label AI visibility report across 6 engines, in about 10 minutes, with a fix plan your team can sell.
 >
-> 10 reports for $499 ($49.90 each). You set your price. No subscription; credits never expire.
+> 10 reports for $399 ($39.90 each), or 3 for $129, and your first one is free. You set your price. No subscription; credits never expire.
 > whythem.dev/agencies
 
 **Reels / Shorts (9:16)**
-> Agencies: stop guessing why AI recommends your clients' competitors. White-label reports from $49.90. whythem.dev/agencies #agencylife #seoagency #AISearch
+> Agencies: stop guessing why AI recommends your clients' competitors. White-label reports from $39.90, first one free. whythem.dev/agencies #agencylife #seoagency #AISearch
 
 ---
 

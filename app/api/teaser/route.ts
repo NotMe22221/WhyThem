@@ -12,6 +12,8 @@ const Body = z.object({
   email: z.union([z.string().email().max(200), z.literal("")]).optional(),
   company: z.string().optional(), // honeypot — must be empty
   source: z.string().max(40).optional(),
+  /** Opt-in to follow-up emails. Only meaningful with an email; unticked by default. */
+  consent: z.boolean().optional(),
 });
 
 const DISPOSABLE = /@(mailinator|guerrillamail|10minutemail|tempmail|yopmail|trashmail|sharklasers|getnada|dispostable)\./i;
@@ -21,6 +23,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return Response.json({ error: "Please enter a valid website (and a valid email, if you add one)." }, { status: 400 });
   const { company, source } = parsed.data;
   const email = parsed.data.email?.trim() || null;
+  const consent = !!email && !!parsed.data.consent;
   if (company) return Response.json({ error: "Rejected" }, { status: 400 });
   if (email && DISPOSABLE.test(email)) return Response.json({ error: "Please use your work email." }, { status: 400 });
   const domain = normalizeDomain(parsed.data.domain);
@@ -35,13 +38,13 @@ export async function POST(req: NextRequest) {
 
   const cached = await recentTeaser(domain);
   if (cached) {
-    const copy = await cloneTeaser(cached, email, source ?? "organic");
+    const copy = await cloneTeaser(cached, email, source ?? "organic", consent);
     await track("teaser_reused", { domain, source, from: cached.id }, copy.id);
     if (email) await sendReportReady(copy.id).catch((e) => console.error("[email]", e));
     return Response.json({ id: copy.id, token: copy.accessToken, reused: true });
   }
   const queued = teaserCapReached(await teasersToday());
-  const r = await createReport({ kind: "teaser", domain, email, source: source ?? "organic" });
+  const r = await createReport({ kind: "teaser", domain, email, source: source ?? "organic", marketingConsent: consent });
   await track("teaser_started", { domain, source, queued }, r.id);
   if (!queued) await kickoff(r.id);
   return Response.json({ id: r.id, token: r.accessToken, queued });

@@ -1,6 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
-    "resume-reports": { "schedule": "*/15 * * * *", "path": "/api/cron/resume", "requestMethod": "GET" }
+    "resume-reports": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/resume",
+      "requestMethod": "GET"
+    },
+    "nurture-emails": {
+      "schedule": "7 * * * *",
+      "path": "/api/cron/nurture",
+      "requestMethod": "GET"
+    }
   }
 }

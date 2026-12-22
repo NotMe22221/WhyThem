@@ -7,7 +7,8 @@ WhyThem shows a business which brands ChatGPT, Gemini, Google AI Overviews, Perp
 | Free check | $0 | 5 questions × 2 engines. Used as the lead magnet and outreach hook. |
 | Snapshot | $49 | 30 questions × 5 engines, leaderboard, cited-source map, technical checks, 30/60/90 plan |
 | Pro | $149 | 50 questions × 6 engines × 3 runs, outreach list, fact-check, fix kit |
-| Agency packs | $499 / $999 | 10 or 25 white-label reports |
+| Done-for-you | $490 | Pro Report plus written pages, editor pitches and a walkthrough within 7 days (see `marketing/DFY_PLAYBOOK.md`) |
+| Agency packs | $129 / $399 / $999 | 3, 10 or 25 white-label reports (1 free trial report per agency) |
 | Re-run add-on | $39 | The same questions re-run after 30 days |
 
 ## Run it locally (no accounts needed)
@@ -44,6 +45,7 @@ npm run profit                             # contest-formula profit (add -- --cs
    - Resend, with your sending domain verified
    - Neon (`DATABASE_URL`)
    - `ADMIN_PASSWORD`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`
+   - `SUPPORT_EMAIL` and `POSTAL_ADDRESS` (shown in the footer and legal pages; follow-up emails are not sent until `POSTAL_ADDRESS` is set, as CAN-SPAM requires it)
 2. **Database.** Run `npm run db:migrate` against Neon (migrations are in `./drizzle`).
 3. **Stripe webhook.**
    - URL: `https://YOURDOMAIN/api/stripe/webhook`

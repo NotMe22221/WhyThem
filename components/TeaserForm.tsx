@@ -7,6 +7,7 @@ export function TeaserForm({ source = "organic", compact = false }: { source?: s
   const [domain, setDomain] = useState("");
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
+  const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -14,7 +15,7 @@ export function TeaserForm({ source = "organic", compact = false }: { source?: s
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/teaser", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ domain, email, company, source }) });
+    const res = await fetch("/api/teaser", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ domain, email, company, source, consent }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(data.error ?? "Something went wrong.");
@@ -34,6 +35,12 @@ export function TeaserForm({ source = "organic", compact = false }: { source?: s
           {busy ? "Starting…" : "Check my AI visibility"}
         </button>
       </div>
+      {email.trim() && (
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          <span>Also send me a few tips about my results and a reminder before the launch price ends. Unsubscribe in one click.</span>
+        </label>
+      )}
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}

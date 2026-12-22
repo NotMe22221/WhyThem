@@ -1,3 +1,4 @@
+import { nowMs } from "@/lib/time";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -58,7 +59,11 @@ async function setStatus(fd: FormData) {
   const db = await getDb();
   const status = String(fd.get("status"));
   if (!["checking", "ready", "sent", "replied", "won", "skip"].includes(status)) return;
-  await db.update(schema.prospects).set({ status }).where(eq(schema.prospects.id, String(fd.get("id"))));
+  // Record when it was sent, so follow-ups come due 4 days later.
+  await db
+    .update(schema.prospects)
+    .set({ status, ...(status === "sent" ? { sentAt: new Date() } : {}) })
+    .where(eq(schema.prospects.id, String(fd.get("id"))));
   revalidatePath("/admin/prospects");
 }
 
@@ -114,7 +119,7 @@ I ran ${brand} itself through our AI visibility check: we asked ChatGPT and Perp
 
 Your results (free, no signup): ${link}
 
-Clients keep asking agencies why AI doesn't recommend them. We make white-label versions of the full report (6 AI engines, the pages AI cites, a ranked fix plan) with your logo and booking link: $49.90 a report in a 10-pack, credits never expire, and you earn 30% on anything clients buy through your link.
+Clients keep asking agencies why AI doesn't recommend them. We make white-label versions of the full report (6 AI engines, the pages AI cites, a ranked fix plan) with your logo and booking link: $39.90 a report in a 10-pack ($129 for a 3-report starter), credits never expire, and you earn 30% on anything clients buy through your link.
 
 Want a free white-label report on a client you're pitching this month?
 
@@ -164,10 +169,17 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
   if (!(await isAdmin())) redirect("/admin");
   const sp = await props.searchParams;
   const db = await getDb();
-  const prospects = await db.select().from(schema.prospects).orderBy(desc(schema.prospects.createdAt)).limit(200);
-  const ids = prospects.map((p) => p.teaserReportId).filter((x): x is string => !!x);
+  const all = await db.select().from(schema.prospects).orderBy(desc(schema.prospects.createdAt)).limit(500);
+  const ids = all.map((p) => p.teaserReportId).filter((x): x is string => !!x);
   const reports = ids.length ? await db.select().from(schema.reports).where(inArray(schema.reports.id, ids)) : [];
   const byId = new Map(reports.map((r) => [r.id, r]));
+  // Views: "today" = the next 15 ready-to-send drafts (agencies first); "followup" = sent 4+ days ago, no reply yet.
+  const view = sp.view === "today" || sp.view === "followup" ? sp.view : "all";
+  const ready = (p: (typeof all)[number]) => (p.teaserReportId && byId.get(p.teaserReportId)?.status === "complete") || !!(p.personalization as LbInfo | null)?.leaderboard;
+  const unsent = all.filter((p) => !["sent", "replied", "won", "skip"].includes(p.status) && ready(p));
+  const today = [...unsent].sort((a, b) => Number(/agenc/i.test(b.segment ?? "")) - Number(/agenc/i.test(a.segment ?? ""))).slice(0, 15);
+  const followup = all.filter((p) => p.status === "sent" && p.sentAt && nowMs() - p.sentAt.getTime() >= 4 * 864e5);
+  const prospects = view === "today" ? today : view === "followup" ? followup : all.slice(0, 200);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
@@ -180,6 +192,21 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
         result to review and send yourself. Up to {MAX_BATCH} per batch.
       </p>
       {sp.added && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Started {sp.added} free checks. Refresh in a minute or two.</p>}
+      <nav className="mt-4 flex flex-wrap gap-2 text-sm" aria-label="Prospect views">
+        {(
+          [
+            ["all", `All (${all.length})`],
+            ["today", `Today's 15 (${today.length} ready)`],
+            ["followup", `Follow up today (${followup.length})`],
+          ] as const
+        ).map(([v, l]) => (
+          <a key={v} href={v === "all" ? "/admin/prospects" : `/admin/prospects?view=${v}`} className={`rounded-full border px-3 py-1 ${view === v ? "border-foreground bg-foreground text-white" : "border-line"}`}>
+            {l}
+          </a>
+        ))}
+      </nav>
+      {view === "today" && <p className="mt-2 text-sm text-muted">Send these from your own inbox or LinkedIn, then mark each one sent. Agencies first.</p>}
+      {view === "followup" && <p className="mt-2 text-sm text-muted">Sent 4+ days ago with no reply. One short follow-up each, then move on.</p>}
 
       <form action={addProspects} className="card mt-6 grid gap-3 p-5">
         <label className="text-sm">

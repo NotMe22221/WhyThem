@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 import { getDb, schema } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { kickoff, track } from "@/lib/reports";
-import { sendAgencyWelcome, sendGenerating } from "@/lib/email";
+import { sendAdminAlert, sendAgencyWelcome, sendGenerating } from "@/lib/email";
 import { TIERS } from "@/lib/pipeline/presets";
 import { brandByDomain, brandLogo, brandPrimaryColor } from "@/lib/contextdev";
 import { hashToken } from "@/lib/session";
@@ -65,7 +65,7 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
   const [paidOrder] = await db.select().from(schema.orders).where(eq(schema.orders.id, order.id));
   if (paidOrder) await recordReferral(paidOrder, email).catch((e) => console.error("[referral]", e));
 
-  if (order.tier === "agency10" || order.tier === "agency25") {
+  if (order.tier === "agency3" || order.tier === "agency10" || order.tier === "agency25") {
     await fulfillAgency(order.id, { email, agencyDomain: (order.metadata as { agencyDomain?: string })?.agencyDomain ?? "", customerId: customer?.id });
     return;
   }
@@ -74,13 +74,35 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
     await sendGenerating(order.reportId).catch(() => {});
     await kickoff(order.reportId);
   }
+  if (order.tier === "dfy") {
+    const meta = (order.metadata ?? {}) as Record<string, unknown>;
+    await db.update(schema.orders).set({ metadata: { ...meta, dfy: { status: "new", dueAt: new Date(Date.now() + 7 * 86400e3).toISOString() } } }).where(eq(schema.orders.id, order.id));
+    await sendAdminAlert(
+      `New done-for-you order: ${meta.domain ?? ""}`,
+      `A done-for-you order was paid.\n\nSite: ${meta.domain ?? ""}\nCustomer: ${email}\nAmount: $${((session.amount_total ?? order.amountCents) / 100).toFixed(2)}\nDeliver within 7 days (full refund otherwise).\n\nAdmin: ${appUrl}/admin\nPlaybook: marketing/DFY_PLAYBOOK.md in the repo.`,
+    ).catch((e) => console.error("[dfy alert]", e));
+  }
 }
 
 /** Create the agency with credits + white-label defaults from Context.dev Brand; returns a sign-in URL. */
 export async function fulfillAgency(orderId: string, args: { email: string; agencyDomain: string; customerId?: string; devMode?: boolean }) {
   const db = await getDb();
   const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
-  const credits = order?.tier === "agency25" ? TIERS.agency25.credits : TIERS.agency10.credits;
+  const tier = order?.tier === "agency25" ? "agency25" : order?.tier === "agency3" ? "agency3" : "agency10";
+  const credits = TIERS[tier].credits;
+  const pro = tier === "agency25" ? 5 : 0;
+  // Already have an account (e.g. from the free trial)? Top it up instead of creating a second one.
+  const [existing] = args.agencyDomain ? await db.select().from(schema.agencies).where(eq(schema.agencies.domain, args.agencyDomain)).limit(1) : [];
+  if (existing) {
+    await db
+      .update(schema.agencies)
+      .set({ creditsSnapshot: existing.creditsSnapshot + credits, creditsPro: existing.creditsPro + pro, creditsTeaser: existing.creditsTeaser + credits * 2 })
+      .where(eq(schema.agencies.id, existing.id));
+    await db.update(schema.orders).set({ agencyId: existing.id, ...(args.devMode ? { status: "dev_unpaid" } : {}) }).where(eq(schema.orders.id, orderId));
+    const url = await createMagicLink(args.email, existing.id);
+    await sendAgencyWelcome(args.email, url, credits);
+    return url;
+  }
   const customer = args.customerId ? { id: args.customerId } : await upsertCustomer(args.email, null, "agency");
   const brand = args.agencyDomain ? await brandByDomain(args.agencyDomain) : null;
   const [agency] = await db
@@ -93,7 +115,7 @@ export async function fulfillAgency(orderId: string, args: { email: string; agen
       primaryColor: brandPrimaryColor(brand) ?? "#111827",
       contactEmail: args.email,
       creditsSnapshot: credits,
-      creditsPro: order?.tier === "agency25" ? 5 : 0,
+      creditsPro: pro,
       creditsTeaser: credits * 2,
     })
     .returning();
@@ -101,6 +123,30 @@ export async function fulfillAgency(orderId: string, args: { email: string; agen
   const url = await createMagicLink(args.email, agency.id);
   await sendAgencyWelcome(args.email, url, credits);
   return url;
+}
+
+/** Free trial: an agency account with 1 white-label Snapshot credit (its AI cost counts as marketing). */
+export async function createTrialAgency(email: string, agencyDomain: string) {
+  const db = await getDb();
+  const customer = await upsertCustomer(email, null, "agency_trial");
+  const brand = await brandByDomain(agencyDomain).catch(() => null);
+  const [agency] = await db
+    .insert(schema.agencies)
+    .values({
+      customerId: customer.id,
+      agencyName: brand?.name ?? agencyDomain.split(".")[0],
+      domain: agencyDomain,
+      logoUrl: brandLogo(brand) ?? null,
+      primaryColor: brandPrimaryColor(brand) ?? "#111827",
+      contactEmail: email,
+      creditsSnapshot: 1,
+      creditsPro: 0,
+      creditsTeaser: 5,
+    })
+    .returning();
+  const url = await createMagicLink(email, agency.id);
+  await sendAgencyWelcome(email, url, 1);
+  return agency;
 }
 
 export async function createMagicLink(email: string, agencyId: string) {
