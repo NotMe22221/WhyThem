@@ -186,7 +186,10 @@ export async function prepare(report: Report) {
   let prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
   if (prompts.length === 0) {
     await progress(reportId, "prompting", "Writing the questions your buyers ask AI…");
-    const gen: GeneratedPrompt[] = await generatePrompts(site.profile, competitors, preset.promptCount, reportId);
+    // Category leaderboard: neutral questions about the category the admin named.
+    const [lb] = kind === "leaderboard" ? await db.select().from(schema.leaderboards).where(eq(schema.leaderboards.reportId, reportId)) : [];
+    const profile = lb ? { ...site.profile, category: lb.category } : site.profile;
+    const gen: GeneratedPrompt[] = await generatePrompts(profile, competitors, preset.promptCount, reportId, { neutral: kind === "leaderboard" });
     await db.insert(schema.prompts).values(gen.map((p, i) => ({ reportId, text: p.text, intent: p.intent, position: i })));
     prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
   }
@@ -315,9 +318,10 @@ async function execute(report: Report, deadline: number) {
   for (const r of valid) for (const n of new Set((r.extraction as Extraction | null)?.unknownBrands ?? [])) unk.set(n, (unk.get(n) ?? 0) + 1);
   const known = new Set(tracked.map((t) => t.key));
   const discovered = [...unk.entries()]
-    .filter(([n, c]) => c / Math.max(1, valid.length) >= 0.1 && !known.has(slugKey(n)) && n.toLowerCase() !== site.brandName.toLowerCase())
+    // Leaderboards need the whole field: lower bar, more brands.
+    .filter(([n, c]) => c / Math.max(1, valid.length) >= (kind === "leaderboard" ? 0.05 : 0.1) && !known.has(slugKey(n)) && n.toLowerCase() !== site.brandName.toLowerCase())
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
+    .slice(0, kind === "leaderboard" ? 12 : 4)
     .map(([name]) => ({ key: slugKey(name), name, domain: `${slugKey(name).replace(/-/g, "")}.com`, discovered: true }) as Competitor);
   if (discovered.length) {
     competitors = [...competitors, ...discovered];

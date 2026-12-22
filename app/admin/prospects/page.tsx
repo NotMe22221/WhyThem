@@ -62,6 +62,32 @@ async function setStatus(fd: FormData) {
   revalidatePath("/admin/prospects");
 }
 
+type LbInfo = { leaderboard: string; category: string; rank: number; of: number; share: number; leader: string; leaderShare: number };
+
+/** Draft built from a published category leaderboard (no per-prospect check needed). */
+function leaderboardDraft(p: { contactName: string | null; companyName: string | null; domain: string }, x: LbInfo) {
+  const brand = p.companyName ?? p.domain;
+  const hi = firstName(p.contactName) ? `Hi ${firstName(p.contactName)},` : "Hi,";
+  const pc = (v: number) => `${Math.round(v * 100)}%`;
+  const link = `${appUrl}/ai-leaderboard/${x.leaderboard}`;
+  const subject = `${brand} is #${x.rank} in AI recommendations for ${x.category}`;
+  const body = `${hi}
+
+We asked ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions buyers ask about ${x.category}, live, several times each.
+
+${brand} came up in ${pc(x.share)} of answers (#${x.rank} of ${x.of}). ${x.leader} came up in ${pc(x.leaderShare)}.
+
+The full ranking, the pages AI cites and every question we asked:
+${link}
+
+If it's useful, the full report shows exactly which pages AI reads before it picks ${x.leader}, and what to fix to close the gap. Happy to send a free quick check for ${brand} too.
+
+${env.FOUNDER_NAME}
+
+P.S. Not relevant? Reply "no" and I won't follow up.`;
+  return { subject, body };
+}
+
 function firstName(n: string | null) {
   return n ? n.split(/\s+/)[0] : "";
 }
@@ -157,6 +183,8 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
           const m = r?.metrics as StoredMetrics | null | undefined;
           const ready = r?.status === "complete" && m;
           const d = ready ? draftEmail(p, r!, m!) : null;
+          const lbInfo = (p.personalization as LbInfo | null)?.leaderboard ? (p.personalization as LbInfo) : null;
+          const ld = !d && lbInfo ? leaderboardDraft(p, lbInfo) : null;
           return (
             <div key={p.id} className="card p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -168,7 +196,13 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
                   </p>
                   <p className="text-xs text-muted">
                     {p.segment ? `${p.segment} · ` : ""}
-                    {r ? (ready ? `score ${r.score} · mentioned in ${d!.mine}/${d!.total}${d!.top ? ` · ${d!.top} ${d!.topN}/${d!.total}` : ""}` : `check: ${r.status}`) : "no check"}
+                    {r
+                      ? ready
+                        ? `score ${r.score} · mentioned in ${d!.mine}/${d!.total}${d!.top ? ` · ${d!.top} ${d!.topN}/${d!.total}` : ""}`
+                        : `check: ${r.status}`
+                      : lbInfo
+                        ? `leaderboard #${lbInfo.rank} of ${lbInfo.of} · ${Math.round(lbInfo.share * 100)}% vs ${lbInfo.leader} ${Math.round(lbInfo.leaderShare * 100)}%`
+                        : "no check"}
                     {r?.demo ? " · DEMO DATA" : ""}
                   </p>
                 </div>
@@ -187,18 +221,18 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
                   )}
                 </form>
               </div>
-              {d && (
+              {(d ?? ld) && (
                 <div className="mt-4 rounded-xl bg-stone-50 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm">
-                      <span className="text-muted">Subject:</span> {d.subject}
+                      <span className="text-muted">Subject:</span> {(d ?? ld)!.subject}
                     </p>
                     <div className="flex gap-2">
-                      <CopyButton text={d.subject} label="Copy subject" />
-                      <CopyButton text={d.body} label="Copy email" />
+                      <CopyButton text={(d ?? ld)!.subject} label="Copy subject" />
+                      <CopyButton text={(d ?? ld)!.body} label="Copy email" />
                     </div>
                   </div>
-                  <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-relaxed">{d.body}</pre>
+                  <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-relaxed">{(d ?? ld)!.body}</pre>
                 </div>
               )}
             </div>

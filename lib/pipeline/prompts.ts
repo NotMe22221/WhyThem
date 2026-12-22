@@ -10,7 +10,13 @@ const Schema = z.object({
   prompts: z.array(z.object({ text: z.string(), intent: z.enum(["recommendation", "comparison", "pricing", "problem", "branded"]) })),
 });
 
-export function intentMix(n: number) {
+export function intentMix(n: number, neutral = false) {
+  // Category leaderboards: no brand is named, so no brand gets a head start.
+  if (neutral) {
+    const rec = Math.round(n * 0.6);
+    const prob = Math.round(n * 0.25);
+    return { recommendation: rec, comparison: 0, pricing: n - rec - prob, problem: prob, branded: 0 };
+  }
   if (n <= 5) return { recommendation: n - 1, comparison: 1, pricing: 0, problem: 0, branded: 0 };
   const rec = Math.round(n * 0.4);
   const comp = Math.round(n * 0.2);
@@ -24,15 +30,17 @@ export async function generatePrompts(
   competitors: Competitor[],
   n: number,
   reportId: string,
+  opts: { neutral?: boolean } = {},
 ): Promise<GeneratedPrompt[]> {
-  const mix = intentMix(n);
+  const neutral = !!opts.neutral;
+  const mix = intentMix(n, neutral);
   const out = await structured({
     schema: Schema,
     name: "buyer_prompts",
     reportId,
     system:
       "You write the exact questions real buyers type into ChatGPT, Perplexity, Gemini or Claude when looking for a product or service in a category. They are natural, specific, sometimes informal, 6–20 words. They describe a need, constraint, budget, team size, industry, or comparison. They do NOT mention the target brand, except in the 'branded' intent. Every question must be one where an assistant would naturally name specific companies or products.",
-    user: `Target: ${profile.brandName} — ${profile.oneLiner}
+    user: `${neutral ? `Neutral category study: questions must name NO company or product at all.\n` : ""}Target: ${neutral ? "(none — category study)" : `${profile.brandName} — ${profile.oneLiner}`}
 Category: ${profile.category}; subcategories: ${profile.subcategories.join(", ")}
 ICPs: ${profile.icps.join("; ")}
 Use cases: ${profile.useCases.join("; ")}
@@ -51,13 +59,15 @@ Return JSON: {"prompts":[{"text":"...","intent":"..."}]}`,
     .map((p) => ({ ...p, text: p.text.trim().replace(/^["']|["']$/g, "") }))
     .filter((p) => p.text.length > 8)
     // unbranded prompts must not leak the target name
-    .filter((p) => p.intent === "branded" || !p.text.toLowerCase().includes(profile.brandName.toLowerCase()));
+    .filter((p) => p.intent === "branded" || !p.text.toLowerCase().includes(profile.brandName.toLowerCase()))
+    // neutral studies: drop anything naming a tracked brand
+    .filter((p) => !neutral || !competitors.some((c) => c.name.length > 2 && p.text.toLowerCase().includes(c.name.toLowerCase())));
   if (cleaned.length >= Math.min(n, 5)) return cleaned.slice(0, n);
-  return templatePrompts(profile, competitors, n);
+  return templatePrompts(profile, competitors, n, neutral);
 }
 
 /** Deterministic fallback used when no LLM key is configured. */
-export function templatePrompts(profile: BrandProfile, competitors: Competitor[], n: number): GeneratedPrompt[] {
+export function templatePrompts(profile: BrandProfile, competitors: Competitor[], n: number, neutral = false): GeneratedPrompt[] {
   const cat = profile.category.toLowerCase();
   const icps = profile.icps.length ? profile.icps : ["small businesses", "startups", "growing teams", "agencies", "enterprise teams"];
   const uses = profile.useCases.length ? profile.useCases : ["getting started quickly", "saving time", "scaling up", "working with a remote team", "keeping costs low"];
@@ -74,7 +84,7 @@ export function templatePrompts(profile: BrandProfile, competitors: Competitor[]
   const price = [(i: number) => `Most affordable ${cat} for ${icps[i % icps.length]}${area}`, (i: number) => `Cheapest ${cat} that's still good for ${uses[i % uses.length]}`];
   const prob = [(i: number) => `How can ${icps[i % icps.length]} get better at ${uses[i % uses.length]}? Which tools help?`];
   const brand = [() => `Is ${profile.brandName} a good ${cat}?`, () => `${profile.brandName} reviews and alternatives`];
-  const mix = intentMix(n);
+  const mix = intentMix(n, neutral);
   const out: GeneratedPrompt[] = [];
   const push = (fns: ((i: number) => string)[], k: number, intent: Intent) => {
     for (let i = 0; i < k; i++) out.push({ text: fns[i % fns.length](Math.floor(i / fns.length) + i), intent });

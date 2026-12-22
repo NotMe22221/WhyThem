@@ -70,12 +70,14 @@ export default function Methodology() {
       </p>
 
       <h2>5. Recommendations</h2>
-      <p>Fixes are ranked by strength of evidence, not by how easy they are to sell:</p>
+      <p>Fixes are ranked by strength of evidence (reviewed December 2026), not by how easy they are to sell:</p>
       <ol>
-        <li>Getting onto the third-party pages AI already cites (review sites, listicles, Reddit, Wikipedia, YouTube).</li>
-        <li>Technical blockers — AI crawlers blocked in robots.txt, content that only appears with JavaScript.</li>
-        <li>Content AI can quote: comparison pages, clear facts, statistics, FAQs.</li>
-        <li>Optional hygiene like llms.txt and schema markup, clearly labelled as having no proven effect on citations.</li>
+        <li>Earned coverage on the third-party pages AI already cites: &ldquo;best of&rdquo; lists, review sites for your type of business, and the threads it quotes.</li>
+        <li>YouTube: third-party reviews and comparisons, the signal most strongly linked to AI visibility in large studies.</li>
+        <li>Technical blockers: AI search crawlers blocked in robots.txt, content that only appears with JavaScript, pages missing from Bing or Google.</li>
+        <li>Your own pages that answer the exact buyer questions: comparison, alternatives and pricing pages, and correcting facts AI gets wrong.</li>
+        <li>Reddit and Wikipedia where they&apos;re cited for you (their weight varies a lot by engine).</li>
+        <li>Optional hygiene, clearly labelled: statistics and quotes, schema markup and llms.txt, none of which has a proven effect on today&apos;s engines.</li>
       </ol>
 
       <h2>Caveats</h2>

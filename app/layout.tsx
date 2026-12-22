@@ -53,6 +53,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <div className="flex flex-wrap gap-5">
               <Link href="/agencies">Agencies</Link>
               <Link href="/sample">Sample report</Link>
+              <Link href="/ai-leaderboard">AI leaderboards</Link>
               <Link href="/methodology">Methodology</Link>
               <Link href="/legal/terms">Terms</Link>
               <Link href="/legal/privacy">Privacy</Link>

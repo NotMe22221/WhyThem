@@ -219,3 +219,17 @@ export const rateLimits = pgTable("rate_limits", {
   count: integer("count").notNull().default(0),
   windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Public "Who AI recommends for <category>" pages, each backed by a leaderboard-kind report. */
+export const leaderboards = pgTable("leaderboards", {
+  id: id(),
+  slug: text("slug").notNull().unique(),
+  category: text("category").notNull(), // shown on the page and used for neutral buyer questions
+  seedDomain: text("seed_domain").notNull(),
+  reportId: uuid("report_id"),
+  prevReportId: uuid("prev_report_id"), // previous snapshot, for month-over-month change
+  published: boolean("published").notNull().default(false),
+  notes: text("notes"), // hand-written analysis shown on the page
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

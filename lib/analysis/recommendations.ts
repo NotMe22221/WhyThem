@@ -33,7 +33,12 @@ export const EVIDENCE: Record<string, { claim: string; source: string; url: stri
   "ahrefs-listicles": { claim: "“Best X” listicles are 43.8% of page types ChatGPT cites for recommendation prompts; higher placement → more recommendations.", source: "Ahrefs, Dec 2025", url: "https://ahrefs.com/blog/best-lists-research/" },
   "ahrefs-self-listicle": { claim: "Self-promotional listicles can backfire: AI may cite your list but recommend a competitor from it.", source: "Ahrefs experiment", url: "https://ahrefs.com/blog/self-promotional-content-ai-seo-experiment/" },
   "profound-citations": { claim: "Wikipedia leads ChatGPT's top-cited domains; Reddit leads Perplexity's; AI Overviews are more distributed (Reddit, YouTube, Quora).", source: "Profound, 680M citations", url: "https://www.tryprofound.com/blog/ai-platform-citation-patterns" },
-  "geo-paper": { claim: "Adding statistics, quotations and cited sources improved visibility by up to ~40% in generative engines, mostly for lower-ranked sources.", source: "GEO paper, KDD 2024", url: "https://arxiv.org/abs/2311.09735" },
+  "geo-paper": { claim: "In a 2024 benchmark, adding statistics, quotations and cited sources improved visibility by up to ~40%. Not yet replicated on today's engines.", source: "GEO paper, KDD 2024", url: "https://arxiv.org/abs/2311.09735" },
+  "ahrefs-brand-corr": { claim: "Across ~75K brands, YouTube mentions (~0.74) and branded web mentions (~0.66–0.71) correlated most with AI visibility; backlinks only weakly.", source: "Ahrefs, Dec 2025", url: "https://ahrefs.com/blog/ai-brand-visibility-correlations" },
+  "ahrefs-schema-test": { claim: "In a controlled test, adding schema gave no measurable lift in ChatGPT or AI Mode citations, and AI Overview citations fell slightly vs controls.", source: "Ahrefs, May 2026", url: "https://ahrefs.com/blog/schema-ai-citations/" },
+  "peec-domains": { claim: "Across 30M cited sources, Reddit ranked #1 or #2 on every engine; Google's AI features lean more on YouTube than on Wikipedia.", source: "Peec AI, Mar 2026", url: "https://peec.ai/blog/top-domains-cited-by-ai-search-analysis-based-on-30m-sources" },
+  "seer-bing": { claim: "In a sample, 87% of ChatGPT search citations matched Bing's top results.", source: "Seer Interactive", url: "https://www.seerinteractive.com/insights/87-percent-of-searchgpt-citations-match-bings-top-results" },
+  "brightlocal-local": { claim: "Google Business Profile was 28.5% of AI citations for local queries.", source: "BrightLocal, Nov 2026", url: "https://www.brightlocal.com/research/local-ai-visibility-study/" },
   "openai-bots": { claim: "OAI-SearchBot must be allowed for pages to appear in ChatGPT search; GPTBot (training) is separate.", source: "OpenAI docs", url: "https://developers.openai.com/api/docs/bots" },
   "vercel-crawlers": { claim: "Major AI crawlers did not execute JavaScript in Vercel's measurement.", source: "Vercel, Dec 2024", url: "https://vercel.com/blog/the-rise-of-the-ai-crawler" },
   "google-ai-features": { claim: "AI Overviews and AI Mode need normal indexing and snippet eligibility — no special optimization.", source: "Google Search Central", url: "https://developers.google.com/search/docs/appearance/ai-features" },
@@ -118,11 +123,11 @@ export function buildFixes(args: {
       tier: "A",
       title: "Strengthen your review-site profiles",
       why: `Review sites made up ${pct(share.review ?? 0)} of the pages AI cited${reviews.length ? `, including ${reviews.slice(0, 3).map((r) => r.domain).join(", ")}` : ""}.`,
-      how: "Claim and complete your profiles on the cited review sites. Run a review request to recent happy customers (one short email, direct link). Respond to existing reviews.",
+      how: `${site.profile.isLocalBusiness ? "For a local business, Google Business Profile and Yelp matter most: complete them (hours, services, photos) and keep reviews coming." : "Start with the review sites AI actually cited for you (section 5). For B2B software that is usually G2 and Capterra; for consumer brands, Trustpilot."} Run a review request to recent happy customers (one short email, direct link) and respond to existing reviews.`,
       impact: "High",
       effort: "Medium",
       phase: 60,
-      evidence: ["profound-citations"],
+      evidence: site.profile.isLocalBusiness ? ["brightlocal-local"] : ["profound-citations"],
     });
   }
   if ((share.reddit ?? 0) > 0.05 || outreach.some((o) => o.type === "reddit")) {
@@ -130,12 +135,12 @@ export function buildFixes(args: {
       id: "reddit",
       tier: "A",
       title: "Show up in the Reddit threads AI quotes",
-      why: `Reddit was ${pct(share.reddit ?? 0)} of citations — Perplexity and Google AI Overviews lean on it heavily.`,
+      why: `Reddit was ${pct(share.reddit ?? 0)} of citations. It's a top source for Perplexity and Google's AI features; ChatGPT's use of it swings a lot, so treat it as a supporting channel.`,
       how: "Find the cited threads in section 5. Reply genuinely to the actual question, disclose you work at the company, and don't paste links in every reply. Add value first; AI picks up helpful, upvoted answers.",
       impact: "Medium",
       effort: "Medium",
       phase: 90,
-      evidence: ["profound-citations"],
+      evidence: ["peec-domains"],
     });
   }
   if (leader && target && target.sov < leader.sov * 0.25) {
@@ -143,12 +148,12 @@ export function buildFixes(args: {
       id: "brand-mentions",
       tier: "A",
       title: `Close the brand-mention gap with ${leader.name}`,
-      why: `${leader.name} gets ${(leader.sov / Math.max(target.sov, 0.001)).toFixed(target.sov > 0 ? 1 : 0)}× your share of AI mentions. Across ~75K brands, being mentioned around the web correlated far more with AI mentions than backlinks did.`,
+      why: `${leader.name} gets ${(leader.sov / Math.max(target.sov, 0.001)).toFixed(target.sov > 0 ? 1 : 0)}× your share of AI mentions. Across ~75K brands, being mentioned around the web (and on YouTube) correlated far more with AI visibility than backlinks did.`,
       how: "Earn mentions on the sites your buyers read: partner content, podcast appearances, original data studies, customer stories on partner blogs, and digital PR around something genuinely new.",
       impact: "High",
       effort: "Large",
       phase: 90,
-      evidence: ["ahrefs-mentions"],
+      evidence: ["ahrefs-brand-corr"],
     });
   }
   if ((share.wikipedia ?? 0) > 0.03) {
@@ -156,7 +161,7 @@ export function buildFixes(args: {
       id: "wikipedia",
       tier: "A",
       title: "Make sure Wikidata knows who you are",
-      why: "Wikipedia/Wikidata appear among the cited sources — ChatGPT in particular leans on them.",
+      why: "Wikipedia/Wikidata appear among the cited sources. They matter for ChatGPT and Perplexity much more than for Google's AI features.",
       how: "Create or complete a Wikidata item for the company (official website, founding date, industry). Only pursue a Wikipedia article if you're genuinely notable, and follow conflict-of-interest rules.",
       impact: "Medium",
       effort: "Medium",
@@ -164,21 +169,36 @@ export function buildFixes(args: {
       evidence: ["profound-citations"],
     });
   }
-  if ((share.youtube ?? 0) > 0.04) {
+  // YouTube: the strongest single correlate of AI visibility in Ahrefs' 75K-brand study, and a top source for Google's AI.
+  if ((share.youtube ?? 0) > 0.02 || (target && target.mentionRate < 0.5)) {
     fixes.push({
       id: "youtube",
       tier: "A",
-      title: "Publish comparison and explainer videos",
-      why: `YouTube was ${pct(share.youtube ?? 0)} of citations.`,
-      how: `Publish a short “${brandName} vs ${topCompetitor ?? "alternatives"}” and a “how to choose a ${site.profile.category}” video with clear titles and descriptions.`,
-      impact: "Medium",
+      title: "Get reviewed and compared on YouTube",
+      why: `${(share.youtube ?? 0) > 0 ? `YouTube was ${pct(share.youtube ?? 0)} of citations. ` : ""}Across ~75K brands, YouTube mentions had the strongest link to AI visibility of any signal measured, and YouTube is a top source for Google's AI answers.`,
+      how: `First, third-party creators: send ${brandName} to YouTubers who already review ${site.profile.category} (look for “best ${site.profile.category}” and “${topCompetitor ?? "competitor"} review” videos) and offer access or a demo. Then your own channel: a fair “${brandName} vs ${topCompetitor ?? "alternatives"}” and a “how to choose a ${site.profile.category}” video, with the buyer question in the title and a full description.`,
+      impact: "High",
       effort: "Large",
-      phase: 90,
-      evidence: ["profound-citations"],
+      phase: 60,
+      evidence: ["ahrefs-brand-corr", "peec-domains"],
     });
   }
 
   // Tier B — technical gates
+  const chatgpt = metrics.engines["chatgpt_app"] ?? metrics.engines["chatgpt_api"];
+  if (chatgpt && chatgpt.answers > 0 && chatgpt.mentionRate < 0.3) {
+    fixes.push({
+      id: "bing",
+      tier: "B",
+      title: "Make sure Bing indexes your key pages",
+      why: "ChatGPT's search results track Bing closely, and ChatGPT rarely mentioned you. Pages Bing hasn't indexed can't be cited.",
+      how: "Verify your site in Bing Webmaster Tools, submit your sitemap, turn on IndexNow, and check that your homepage, pricing, product and comparison pages are indexed. Bing Webmaster Tools also reports how often your pages appear in AI answers.",
+      impact: "Medium",
+      effort: "Small",
+      phase: 30,
+      evidence: ["seer-bing"],
+    });
+  }
   if (tech["oai-searchbot"]?.status === "fail")
     fixes.push({ id: "robots-oai", tier: "B", title: "Unblock ChatGPT's search crawler (OAI-SearchBot)", why: "Your robots.txt blocks OAI-SearchBot, so ChatGPT search can't show your pages.", how: "Add to robots.txt:\n```\nUser-agent: OAI-SearchBot\nAllow: /\n```\nBlocking GPTBot (model training) is a separate choice.", impact: "High", effort: "Small", phase: 30, evidence: ["openai-bots"] });
   if (tech["perplexitybot"]?.status === "fail")
@@ -196,16 +216,16 @@ export function buildFixes(args: {
   if (!site.urlInventory.hasCompare && !site.urlInventory.hasAlternatives && topCompetitor)
     fixes.push({ id: "comparison-pages", tier: "C", title: `Create an honest “${brandName} vs ${topCompetitor}” page`, why: "Buyers ask AI to compare options, and you have no comparison or alternatives pages for AI to read.", how: "Publish a fair comparison page (outline in the Fix kit): who each product is best for, a feature table with facts only, pricing, and an FAQ.", impact: "Medium", effort: "Medium", phase: 60, evidence: ["ahrefs-listicles"] });
   if (!site.urlInventory.hasFaq)
-    fixes.push({ id: "faq", tier: "C", title: "Answer your buyers' questions on your site", why: "You don't have an FAQ that answers the questions buyers ask AI assistants.", how: "Add an FAQ that answers the exact buyer questions in section 4 — concrete, factual, 40–80 words each (drafts in the Fix kit).", impact: "Medium", effort: "Small", phase: 30, evidence: ["geo-paper"] });
+    fixes.push({ id: "faq", tier: "C", title: "Answer your buyers' questions on your site", why: "Your site doesn't directly answer the questions buyers ask AI assistants. Pages whose headings match the question are easier for AI to find and quote; the FAQ format itself isn't what matters.", how: "Use the exact buyer questions in section 4 as headings on your product, pricing and comparison pages, each with a short, factual answer (drafts in the Fix kit). Skip generic FAQ filler.", impact: "Medium", effort: "Small", phase: 30, evidence: [] });
   const thin = site.pages.filter((p) => p.words > 150 && p.stats < 2);
   if (thin.length)
-    fixes.push({ id: "stats-quotes", tier: "C", title: "Add numbers, quotes and sources to key pages", why: `${thin.length} key page${thin.length > 1 ? "s have" : " has"} almost no statistics. In the GEO study, adding statistics, quotations and cited sources lifted visibility by up to ~40%, mostly for pages that weren't already top-ranked.`, how: "Add concrete numbers (customers, time saved, results), a customer quote with name and role, and links to credible sources on your homepage and product pages.", impact: "Medium", effort: "Small", phase: 30, evidence: ["geo-paper"] });
+    fixes.push({ id: "stats-quotes", tier: "D", title: "Optional: add concrete numbers and quotes to key pages", why: `${thin.length} key page${thin.length > 1 ? "s have" : " has"} almost no statistics. A 2024 benchmark found statistics and quotes helped; it hasn't been replicated on today's engines, so treat this as good writing rather than a proven AI lever.`, how: "Add concrete numbers (customers, time saved, results), a customer quote with name and role, and links to credible sources on your homepage and product pages.", impact: "Low", effort: "Small", phase: 90, evidence: ["geo-paper"] });
   if (args.branded.sentiment != null && args.branded.sentiment < -0.15)
     fixes.push({ id: "branded-negative", tier: "C", title: "Address the criticisms AI repeats about you", why: "When buyers ask about you by name, AI answers lean negative.", how: "Read the quotes in section 2. Publish clear answers to each criticism (pricing pages, changelog, support policy) and ask happy customers for fresh reviews.", impact: "Medium", effort: "Medium", phase: 60, evidence: [] });
 
   // Tier D — hygiene
   if (tech["schema"]?.status === "fail")
-    fixes.push({ id: "schema", tier: "D", title: "Optional: add Organization and FAQ structured data", why: "Nice-to-have hygiene. Studies found no significant citation lift from schema alone.", how: "Add Organization JSON-LD to your homepage and FAQPage JSON-LD to your FAQ (snippet in the Fix kit).", impact: "Low", effort: "Small", phase: 90, evidence: ["schema-mixed"] });
+    fixes.push({ id: "schema", tier: "D", title: "Optional: Organization structured data", why: "Hygiene only. A controlled test found no citation lift from adding schema (and a slight dip in AI Overviews), so don't expect AI gains from it.", how: "If you add it, keep it to accurate Organization JSON-LD on your homepage (snippet in the Fix kit).", impact: "Low", effort: "Small", phase: 90, evidence: ["ahrefs-schema-test", "schema-mixed"] });
   if (tech["llms-txt"]?.status === "fail")
     fixes.push({ id: "llms-txt", tier: "D", title: "Optional: llms.txt", why: "Hygiene only — large studies found no measurable citation effect. Don't prioritise it.", how: "If you add one, list your key pages with one-line descriptions.", impact: "Low", effort: "Small", phase: 90, evidence: ["llms-txt-no-effect"] });
 

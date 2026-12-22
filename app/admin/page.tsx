@@ -101,9 +101,14 @@ async function AdminInner() {
     <div className="mx-auto max-w-6xl px-5 py-12">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Admin</h1>
-        <a href="/admin/prospects" className="btn-ghost">
-          Prospects &amp; outreach →
-        </a>
+        <div className="flex gap-2">
+          <a href="/admin/leaderboards" className="btn-ghost">
+            AI leaderboards →
+          </a>
+          <a href="/admin/prospects" className="btn-ghost">
+            Prospects &amp; outreach →
+          </a>
+        </div>
       </div>
       <form action={makeSample} className="card mt-4 flex flex-wrap items-end gap-3 p-4">
         <label className="text-sm">
