@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "Refund policy — WhyThem" };
+export const metadata: Metadata = { title: "Refund policy" };
 
 export default function Refunds() {
   return (

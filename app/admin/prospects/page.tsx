@@ -13,7 +13,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { CopyButton } from "@/components/report/CopyButton";
 import type { StoredMetrics } from "@/lib/view";
 
-export const metadata: Metadata = { title: "Prospects — WhyThem admin", robots: { index: false } };
+export const metadata: Metadata = { title: "Prospects (admin)", robots: { index: false } };
 
 const MAX_BATCH = 15;
 

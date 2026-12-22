@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { env } from "@/lib/env";
 
-export const metadata: Metadata = { title: "Terms of service — WhyThem" };
+export const metadata: Metadata = { title: "Terms of service" };
 
 export default function Terms() {
   return (

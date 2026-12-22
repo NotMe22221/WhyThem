@@ -8,7 +8,7 @@ import { io } from "next/cache";
 import { toView } from "@/lib/view-load";
 import { FullReport } from "@/components/report/FullReport";
 
-export const metadata: Metadata = { title: "Sample report — WhyThem", description: "See a full AI search visibility report before you buy." };
+export const metadata: Metadata = { title: "Sample AI visibility report", description: "See a full AI search visibility report before you buy." };
 
 /** Shows the latest completed report created with source "sample" (create one with: SOURCE=sample node --conditions=react-server --import tsx scripts/smoke.ts <domain> pro). */
 async function SampleInner() {

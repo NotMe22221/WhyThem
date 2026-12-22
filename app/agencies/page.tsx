@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AgencyBuyForm } from "@/components/AgencyBuyForm";
 
 export const metadata: Metadata = {
-  title: "White-label AI visibility reports for agencies — WhyThem",
+  title: "White-label AI visibility reports for agencies",
   description: "Sell AI search (GEO) audits under your own brand. 10 reports for $499, no subscription.",
 };
 

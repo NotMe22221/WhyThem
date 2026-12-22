@@ -12,7 +12,7 @@ import { createReport, kickoff } from "@/lib/reports";
 import { referralTotals } from "@/lib/referrals";
 import { normalizeDomain } from "@/lib/domains";
 
-export const metadata: Metadata = { title: "Admin — WhyThem", robots: { index: false } };
+export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
 async function makeSample(fd: FormData) {
   "use server";

@@ -5,6 +5,9 @@ import { getDb, schema } from "@/lib/db";
 import { createMagicLink } from "@/lib/fulfill";
 import { sendMagicLink } from "@/lib/email";
 import { rateLimit } from "@/lib/reports";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Agency sign-in", robots: { index: false } };
 
 async function requestLink(formData: FormData) {
   "use server";

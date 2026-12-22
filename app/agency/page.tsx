@@ -13,7 +13,7 @@ import { appUrl } from "@/lib/env";
 import { REFERRAL_RATE, ensureRefCode, referralTotals } from "@/lib/referrals";
 import { CopyButton } from "@/components/report/CopyButton";
 
-export const metadata: Metadata = { title: "Agency dashboard — WhyThem", robots: { index: false } };
+export const metadata: Metadata = { title: "Agency dashboard", robots: { index: false } };
 
 type Kind = "snapshot" | "pro" | "teaser";
 const CREDIT_COL = { snapshot: "creditsSnapshot", pro: "creditsPro", teaser: "creditsTeaser" } as const;

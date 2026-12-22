@@ -8,7 +8,7 @@ import { LAUNCH, currentProCents, currentlyLaunch } from "@/lib/pricing";
 import { getReport, tokenOk } from "@/lib/reports";
 import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
 
-export const metadata: Metadata = { title: "Checkout — WhyThem", robots: { index: false } };
+export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
 async function CheckoutPageInner(props: PageProps<"/checkout">) {
   await io();

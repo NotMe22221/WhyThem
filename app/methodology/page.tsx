@@ -3,7 +3,7 @@ import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { EVIDENCE } from "@/lib/analysis/recommendations";
 
 export const metadata: Metadata = {
-  title: "Methodology — how WhyThem measures AI search visibility",
+  title: "Methodology: how we measure AI search visibility",
   description: "Which AI engines we query, how answers are collected and scored, and the caveats you should know.",
 };
 

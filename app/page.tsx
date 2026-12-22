@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TeaserForm } from "@/components/TeaserForm";
 import { PricingCards } from "@/components/PricingCards";
+import { LaunchBanner } from "@/components/ProPrice";
 
 const ENGINES = ["ChatGPT", "Perplexity", "Gemini", "Claude", "Google AI Overviews"];
 
@@ -22,7 +23,8 @@ export default function Home() {
         <div className="card mt-10 max-w-3xl p-5 shadow-sm">
           <TeaserForm />
         </div>
-        <p className="mt-4 text-sm text-muted">
+        <LaunchBanner className="mt-4 text-sm" />
+        <p className="mt-3 text-sm text-muted">
           Want to see what you get first?{" "}
           <Link href="/sample" className="font-medium text-foreground underline underline-offset-4">
             See a sample report
@@ -32,8 +34,8 @@ export default function Home() {
           {ENGINES.map((e) => (
             <span key={e} className="rounded-full border border-line bg-white px-3 py-1">{e}</span>
           ))}
-          <span className="rounded-full px-3 py-1">· live answers with web search, not training data</span>
         </div>
+        <p className="mt-2 text-xs text-muted">Live answers with web search on, not training data. Every answer is saved so you can check it.</p>
       </section>
 
       {/* Problem */}
@@ -63,7 +65,10 @@ export default function Home() {
             ["The pages AI reads", "Every listicle, Reddit thread and review site the engines cited, and which ones leave you out."],
             ["Technical blockers", "Are AI crawlers blocked? Is your content invisible without JavaScript? Plain-English checks."],
             ["A 30/60/90-day plan", "Fixes ranked by the strength of evidence behind them, not by what's easiest to sell."],
-            ["Ready-to-paste fixes (Pro)", "FAQ copy, a comparison page outline, a facts page and pitch emails to listicle authors."],
+            ["Ready-to-paste fixes (Pro)", "Comparison page outline, a facts page, pitch emails to listicle authors and a 4-week content plan."],
+            ["An action plan your team can run", "Every fix as a dated checklist. Share it on WhatsApp or LinkedIn, or add it to your calendar, Notion, Trello or Asana."],
+            ["Proof it worked (Pro)", "A free re-run from day 7 to day 60: same questions, same engines, with a before/after comparison."],
+            ["Every raw AI answer", "Read the exact answers and cited sources behind every number. Nothing is a black box."],
           ].map(([t, d]) => (
             <div key={t} className="card p-6">
               <h3 className="font-semibold">{t}</h3>
@@ -133,11 +138,13 @@ export default function Home() {
 }
 
 const FAQ: [string, string][] = [
-  ["Is this a subscription?", "No. You pay once and get your report. You can add a re-run 30 days later to measure progress."],
+  ["Is this a subscription?", "No. You pay once and keep your report. The Pro Report includes one free re-run (any time from day 7 to day 60) with a before/after comparison; you can add one to a Snapshot for $39."],
+  ["What happens after I pay?", "You'll see your report being built live, and we email you the link (usually about 10 minutes). You also get an action plan you can tick off, share with your team, or add to your calendar or task tool."],
   ["Which AI engines do you check?", "ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews. Each engine is labelled with how we collected it (from the consumer app or the API), because the two can differ."],
   ["Can you guarantee ChatGPT will recommend us?", "No, and nobody honestly can. We show where you stand, why, and the fixes with the best evidence behind them."],
-  ["How is this different from free AI graders?", "Free tools give you a single score. We name the competitors who win your buyers' questions, show the exact pages the AIs cite, catch wrong facts, and give you the fixes."],
-  ["What if the report isn't useful?", "If it doesn't show you at least one competitor or source you didn't know about, reply within 7 days and we'll re-run it with your edits or refund you."],
+  ["How is this different from free AI graders?", "Many free graders give you a single score, sometimes from the model's training data. We ask the engines live with web search on, several times per question, name the competitors who win your buyers' questions, show the exact pages they cite and every raw answer, and give you a ranked fix plan."],
+  ["Do you work with agencies?", "Yes: white-label packs of 10 or 25 reports under your own brand, from $49.90 a report, plus a 30% referral programme for every agency account."],
+  ["What if the report isn't useful?", "If an engine fails during your run, we re-run it free. And if your report doesn't include what's listed for your plan, reply within 7 days for a full refund (see the refund policy)."],
   ["Do you store my data?", "Only what's needed to deliver your report: your email, domain and the AI answers we collected. See our privacy policy."],
 ];
 

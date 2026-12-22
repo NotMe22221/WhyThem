@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PricingCards } from "@/components/PricingCards";
 
 export const metadata: Metadata = {
-  title: "Pricing — WhyThem AI visibility reports",
+  title: "Pricing: one-time AI visibility reports",
   description: "One-time AI search visibility reports. Snapshot $49, Pro $149 ($99 launch price until Jan 15), agency packs from $499. No subscription.",
 };
 

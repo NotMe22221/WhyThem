@@ -10,7 +10,7 @@ import { normalizeDomain } from "@/lib/domains";
 import { listLeaderboards, rankRows, slugify } from "@/lib/leaderboards";
 import { PageLoading } from "@/components/PageLoading";
 
-export const metadata: Metadata = { title: "Leaderboards — WhyThem admin", robots: { index: false } };
+export const metadata: Metadata = { title: "Leaderboards (admin)", robots: { index: false } };
 
 async function guard() {
   if (!(await isAdmin())) redirect("/admin");
