@@ -44,3 +44,5 @@ next-env.d.ts
 
 # Sales prospect lists: never commit (repo is public)
 marketing/private/
+# Website screenshots (large; regenerate any time)
+marketing/assets/website/
