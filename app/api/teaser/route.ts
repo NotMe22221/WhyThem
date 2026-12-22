@@ -8,7 +8,8 @@ export const maxDuration = 300;
 
 const Body = z.object({
   domain: z.string().min(3).max(200),
-  email: z.string().email().max(200),
+  // Optional: the check works without it (Show HN etc.); with it, we email a copy.
+  email: z.union([z.string().email().max(200), z.literal("")]).optional(),
   company: z.string().optional(), // honeypot — must be empty
   source: z.string().max(40).optional(),
 });
@@ -17,17 +18,18 @@ const DISPOSABLE = /@(mailinator|guerrillamail|10minutemail|tempmail|yopmail|tra
 
 export async function POST(req: NextRequest) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Please enter a valid website and work email." }, { status: 400 });
-  const { email, company, source } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Please enter a valid website (and a valid email, if you add one)." }, { status: 400 });
+  const { company, source } = parsed.data;
+  const email = parsed.data.email?.trim() || null;
   if (company) return Response.json({ error: "Rejected" }, { status: 400 });
-  if (DISPOSABLE.test(email)) return Response.json({ error: "Please use your work email." }, { status: 400 });
+  if (email && DISPOSABLE.test(email)) return Response.json({ error: "Please use your work email." }, { status: 400 });
   const domain = normalizeDomain(parsed.data.domain);
   if (!domain) return Response.json({ error: "That doesn't look like a valid website." }, { status: 400 });
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   const [okIp, okEmail] = await Promise.all([
     rateLimit(`teaser:ip:${ip}`, 3, 864e5),
-    rateLimit(`teaser:email:${email.toLowerCase()}`, 5, 864e5),
+    email ? rateLimit(`teaser:email:${email.toLowerCase()}`, 5, 864e5) : Promise.resolve(true),
   ]);
   if (!okIp || !okEmail) return Response.json({ error: "You've hit today's free check limit. Try again tomorrow, or get the full report." }, { status: 429 });
 
@@ -35,7 +37,7 @@ export async function POST(req: NextRequest) {
   if (cached) {
     const copy = await cloneTeaser(cached, email, source ?? "organic");
     await track("teaser_reused", { domain, source, from: cached.id }, copy.id);
-    await sendReportReady(copy.id).catch((e) => console.error("[email]", e));
+    if (email) await sendReportReady(copy.id).catch((e) => console.error("[email]", e));
     return Response.json({ id: copy.id, token: copy.accessToken, reused: true });
   }
   const queued = teaserCapReached(await teasersToday());

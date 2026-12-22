@@ -41,3 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .data/
+
+# Sales prospect lists: never commit (repo is public)
+marketing/private/

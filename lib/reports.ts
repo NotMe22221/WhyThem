@@ -84,7 +84,7 @@ export async function recentTeaser(domain: string) {
  * Give a new requester their own copy of a recent result: own access token and own email,
  * so one visitor never sees another visitor's report link or email address.
  */
-export async function cloneTeaser(src: typeof schema.reports.$inferSelect, email: string, source: string | null) {
+export async function cloneTeaser(src: typeof schema.reports.$inferSelect, email: string | null, source: string | null) {
   const db = await getDb();
   const [r] = await db
     .insert(schema.reports)

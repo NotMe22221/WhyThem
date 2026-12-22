@@ -57,6 +57,10 @@ Attach `whythem-promo-16x9.mp4` or `whythem-hook-4x5.mp4`. Post it natively, not
 ## 3. Product Hunt
 
 - **Name:** WhyThem
+- **Launch date:** **Monday Jan 11** at 12:01 AM PT. Schedule it 1–30 days ahead. Don't launch during the holidays (Dec 22 – Jan 5): fewer people browse and top launches get a fraction of the usual upvotes.
+- **Account:** create a *personal* PH account **today**. New accounts must wait a week before posting, unless they subscribe to the PH newsletter. Company accounts can't post.
+- **Positioning:** present it as a tool ("see who AI recommends instead of you" + public leaderboards). PH editors don't feature "reports" or products "mainly built for immediate monetization".
+- **Never ask for upvotes**, in any form. Launches get removed for it. Ask for feedback instead.
 - **Tagline (≤60 chars):** See who ChatGPT recommends instead of you
 - **Description (≤260):** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews the questions your buyers ask, live and several times each. It shows who they recommend instead of you, the pages they cite, and a ranked fix plan. Free check in 60s; one-time reports.
 - **Topics:** Marketing, SEO, Artificial Intelligence, Analytics
@@ -76,6 +80,8 @@ Attach `whythem-promo-16x9.mp4` or `whythem-hook-4x5.mp4`. Post it natively, not
   > It's one-time, not another monthly tool. The free check takes 60 seconds. Ask me anything about the method. I'd love feedback on the questions it generates for your category.
 
 ## 4. Show HN (only if you're comfortable with technical scrutiny)
+
+> ⚠️ **Hacker News bans AI-written or AI-edited posts and comments.** Treat the text below as notes only: write the post and every reply yourself, in your own words. Post on a Sunday around 7pm ET. The free check now works without an email, which HN expects.
 
 - **Title:** Show HN: WhyThem – measure how often AI assistants recommend your company
 - **Text:**
@@ -197,3 +203,55 @@ Each line's character count is checked to fit its limit.
   - `logo-512.png`, `logo-240.png`, `logo-128.png`, `wordmark-1200x400.png`
   - Screenshots `01-home.png` … `07-leaderboard.png` (1270×760 @2x, marked "Example data")
   - Videos in `marketing/videos/`
+
+
+---
+
+## 10. Launch calendar (Dec 22 → Jan 20)
+
+| When | Do |
+|---|---|
+| **Dec 22–23** | Create the Product Hunt account (personal). Get an email on your domain (e.g. hello@whythem.dev), which some directories require. Submit: **G2** (category "AI Search Visibility Optimization Tools"), **Capterra** (now through G2's form), **SaaSHub**, **AlternativeTo** (slow queue, so start now), **Crunchbase**, **Future Tools**, **Supertools** (email support@therundown.ai). |
+| **Dec 24–27** | Build and publish 3–5 leaderboards (`/admin/leaderboards`). Schedule the PH launch for Jan 11. Post the first LinkedIn video. |
+| **Dec 28–30** | Indie Hackers story post (Self Promotion flair), r/SideProject post. Run `/admin/prospects` on the agency list. |
+| **Sun Jan 3, ~7pm ET** | Show HN, written by you, not AI. |
+| **Mon Jan 4** | Peerlist launch. Data pitches with leaderboard links to Search Engine Land (news tip), SEOFOMO (Aleyda Solis's contact page), Source of Sources / Qwoted. |
+| **Jan 5–8** | Slack promo channels (Superpath #promotion, CRO Growth Hacks #shameless_plug). Agency outreach batch 2. Ask your first buyers for a G2 review. |
+| **Mon Jan 11** | **Product Hunt launch.** Reply to every comment all day. |
+| **Fri Jan 15** | "Launch price ends tonight" email to people who ran a free check and gave their email. One email, true deadline. |
+| **Jan 16–20** | Indie Hackers milestone post with real revenue. Final agency push. |
+
+### Skip or deprioritise (from the research)
+
+| Channel | Why |
+|---|---|
+| BetaList | Now paid only |
+| Uneed | Free queue is 50+ days |
+| Fazier | Free plan takes up to 30 days and needs a site badge |
+| Futurepedia | Submit page 404 |
+| Microlaunch, TinyLaunch | Closed |
+| Ben's Bites, TLDR Marketing, The Neuron, Marketing Brew | Paid ads only |
+| r/SEO, r/marketing, r/SaaS, r/GrowthHacking | Ban self-promotion. Comment helpfully there; don't post the product. |
+| There's An AI For That ($49), Toolify ($99) | Paid. Only worth it if one sale covers the fee, and remember fees count against profit. |
+
+### Allowed self-promotion spots
+
+- r/SideProject
+- r/EntrepreneurRideAlong
+- r/indiehackers (Self Promotion flair)
+- r/startups (quarterly thread only)
+- r/Entrepreneur (Feedback Friday only)
+
+Re-check each sidebar before posting.
+
+---
+
+## 11. Prospect lists (private, not in git)
+
+In `marketing/private/` (git-ignored because the repo is public):
+- **`agencies.csv`**: 71 small SEO/GEO/B2B agencies (UK, US, AU, CA, NZ, IE), with why each fits and their public contact page.
+  - Several already sell AI-search audits, so pitch them the white-label pack and the referral programme, not a report.
+- **`saas.csv`**: 76 SMB challenger SaaS companies across 10 categories, each with the leader they probably lose to in AI answers. That's a guess; the free check confirms it.
+- **`*-paste-batches.txt`**: domains in batches of 15, ready for `/admin/prospects`. Set the segment to **agency** for agencies: their drafts lead with the agency's own result and the white-label offer.
+
+Find each company's contact person yourself (LinkedIn or the contact page), and keep to the cold-email rules in `LAUNCH_PLAN.md`.

@@ -13,7 +13,7 @@ const STEPS: [string, string][] = [
   ["recommending", "Building your fix plan"],
 ];
 
-export function ProgressView({ id, token, initial, title, estimate }: { id: string; token: string; initial: P | null; title: string; estimate?: string }) {
+export function ProgressView({ id, token, initial, title, estimate, emailed = true }: { id: string; token: string; initial: P | null; title: string; estimate?: string; emailed?: boolean }) {
   const router = useRouter();
   const [p, setP] = useState<P | null>(initial);
   const [status, setStatus] = useState<string>(initial?.step ?? "queued");
@@ -95,7 +95,11 @@ export function ProgressView({ id, token, initial, title, estimate }: { id: stri
           </p>
         )}
       </div>
-      <p className="mt-6 text-sm text-muted">It&apos;s safe to close this page. We&apos;ll email you the link when it&apos;s ready, and this page updates by itself.</p>
+      <p className="mt-6 text-sm text-muted">
+        {emailed
+          ? "It's safe to close this page. We'll email you the link when it's ready, and this page updates by itself."
+          : "This page updates by itself. Bookmark it to come back to your results later."}
+      </p>
     </div>
   );
 }

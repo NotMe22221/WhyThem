@@ -25,7 +25,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   if (!r || !tokenOk(r.accessToken, t)) notFound();
 
   if (r.status !== "complete" || !r.metrics) {
-    return <ProgressView estimate="Usually takes about a minute." id={r.id} token={t!} initial={r.progress ?? null} title={`Asking AI about ${r.domain}…`} />;
+    return <ProgressView estimate="Usually takes about a minute." emailed={!!r.email} id={r.id} token={t!} initial={r.progress ?? null} title={`Asking AI about ${r.domain}…`} />;
   }
 
   const v = toView(r);

@@ -93,7 +93,7 @@ function firstName(n: string | null) {
 }
 
 /** Personalised cold email built only from the prospect's real free-check result. */
-function draftEmail(p: { contactName: string | null; domain: string }, r: { id: string; accessToken: string }, m: StoredMetrics) {
+function draftEmail(p: { contactName: string | null; domain: string; segment?: string | null }, r: { id: string; accessToken: string }, m: StoredMetrics) {
   const brand = m.site.brandName;
   const total = m.overall.answersTotal;
   const mine = Math.round(m.overall.mentionRate * total);
@@ -104,6 +104,30 @@ function draftEmail(p: { contactName: string | null; domain: string }, r: { id: 
   const link = `${appUrl}/t/${r.id}?t=${r.accessToken}`;
   const hi = firstName(p.contactName) ? `Hi ${firstName(p.contactName)},` : "Hi,";
   const behind = top && topN > mine;
+  // Agencies: their own result is the hook; the offer is white-label reports for their clients.
+  if ((p.segment ?? "").toLowerCase().startsWith("agenc")) {
+    return {
+      subject: `${brand} in AI answers (and a white-label offer)`,
+      body: `${hi}
+
+I ran ${brand} itself through our AI visibility check: we asked ChatGPT and Perplexity ${m.overall.promptsTotal} questions your buyers ask${lostPrompt ? `, like "${lostPrompt}"` : ""}. ${brand} came up in ${mine} of ${total} answers${top ? `; ${top.name} came up in ${topN}` : ""}.
+
+Your results (free, no signup): ${link}
+
+Clients keep asking agencies why AI doesn't recommend them. We make white-label versions of the full report (6 AI engines, the pages AI cites, a ranked fix plan) with your logo and booking link: $49.90 a report in a 10-pack, credits never expire, and you earn 30% on anything clients buy through your link.
+
+Want a free white-label report on a client you're pitching this month?
+
+${env.FOUNDER_NAME}
+
+P.S. Not relevant? Reply "no" and I won't follow up.`,
+      behind: !!behind,
+      mine,
+      topN,
+      total,
+      top: top?.name ?? null,
+    };
+  }
   const subject = behind ? `${top.name} vs ${brand} in ChatGPT` : `How ChatGPT describes ${brand}`;
   const body = behind
     ? `${hi}
