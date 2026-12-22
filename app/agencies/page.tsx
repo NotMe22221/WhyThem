@@ -33,6 +33,13 @@ export default function AgenciesPage() {
         <AgencyBuyForm tier="agency10" name="10-report pack" price="$499" note="10 Snapshot reports + 20 quick checks · $49.90 per report" />
         <AgencyBuyForm tier="agency25" name="25-report pack" price="$999" note="25 Snapshot + 5 Pro reports + 50 quick checks · under $40 per report" featured />
       </div>
+      <div className="card mt-10 p-6">
+        <p className="font-medium">Referral programme: earn 30%</p>
+        <p className="mt-2 text-sm text-muted">
+          Every agency account gets a referral link. Earn 30% of every purchase made through it within 30 days of the click: reports, upgrades or agency packs. Paid out monthly after the
+          refund window; self-referrals and refunded orders don&apos;t count.
+        </p>
+      </div>
       <p className="mt-6 text-sm text-muted">
         Already have a pack? <a className="underline" href="/agency/signin">Sign in</a>.
       </p>

@@ -9,6 +9,7 @@ import { sendAgencyWelcome, sendGenerating } from "@/lib/email";
 import { TIERS } from "@/lib/pipeline/presets";
 import { brandByDomain, brandLogo, brandPrimaryColor } from "@/lib/contextdev";
 import { hashToken } from "@/lib/session";
+import { recordReferral, reverseReferral } from "@/lib/referrals";
 
 async function upsertCustomer(email: string, stripeCustomerId?: string | null, source?: string | null) {
   const db = await getDb();
@@ -61,6 +62,8 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
     })
     .where(eq(schema.orders.id, order.id));
   await track("order_paid", { tier: order.tier, amount: session.amount_total, livemode: session.livemode }, order.reportId ?? undefined);
+  const [paidOrder] = await db.select().from(schema.orders).where(eq(schema.orders.id, order.id));
+  if (paidOrder) await recordReferral(paidOrder, email).catch((e) => console.error("[referral]", e));
 
   if (order.tier === "agency10" || order.tier === "agency25") {
     await fulfillAgency(order.id, { email, agencyDomain: (order.metadata as { agencyDomain?: string })?.agencyDomain ?? "", customerId: customer?.id });
@@ -112,7 +115,12 @@ export async function onRefund(charge: Stripe.Charge) {
   const piId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
   if (!piId) return;
   const status = charge.amount_refunded >= charge.amount ? "refunded" : "partially_refunded";
-  await db.update(schema.orders).set({ status, refundedCents: charge.amount_refunded }).where(eq(schema.orders.stripePaymentIntentId, piId));
+  const updated = await db
+    .update(schema.orders)
+    .set({ status, refundedCents: charge.amount_refunded })
+    .where(eq(schema.orders.stripePaymentIntentId, piId))
+    .returning({ id: schema.orders.id });
+  if (status === "refunded") for (const o of updated) await reverseReferral(o.id).catch((e) => console.error("[referral]", e));
 }
 
 export async function onDispute(dispute: Stripe.Dispute) {

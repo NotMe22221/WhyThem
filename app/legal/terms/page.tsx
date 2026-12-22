@@ -23,6 +23,12 @@ export default function Terms() {
       <p>Only request reports for websites you own, represent, or are evaluating for legitimate business purposes. Don&apos;t use the service to harass or misrepresent anyone.</p>
       <h2>Agency use</h2>
       <p>Agencies may resell reports under their own brand. Agencies are responsible for their own client relationships and claims they make to clients.</p>
+      <h2>Referral programme</h2>
+      <p>
+        Agency accounts can share a referral link. Purchases made within 30 days of a click on that link earn the referrer 30% of the amount paid, excluding refunded or
+        disputed orders and purchases by the referrer itself. Commissions are paid monthly after the refund window, by bank transfer or PayPal. We may change or end the programme
+        with notice; commissions already earned will be paid.
+      </p>
       <h2>Payment and refunds</h2>
       <p>
         Prices are shown in USD before checkout. Payments are processed by Stripe. See our <a href="/legal/refunds">refund policy</a>.

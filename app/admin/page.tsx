@@ -9,6 +9,7 @@ import { getDb, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { isAdmin, sign } from "@/lib/session";
 import { createReport, kickoff } from "@/lib/reports";
+import { referralTotals } from "@/lib/referrals";
 import { normalizeDomain } from "@/lib/domains";
 
 export const metadata: Metadata = { title: "Admin — WhyThem", robots: { index: false } };
@@ -86,6 +87,10 @@ async function AdminInner() {
     .where(sql`${schema.events.name} in ('email_sent','email_failed','email_skipped')`)
     .orderBy(desc(schema.events.createdAt))
     .limit(15);
+  const refTotals = await referralTotals();
+  const refAgencies = refTotals.length
+    ? await db.select({ id: schema.agencies.id, name: schema.agencies.agencyName, email: schema.agencies.contactEmail }).from(schema.agencies)
+    : [];
   const engineHealth = await db
     .select({ engine: E.engine, total: sql<number>`count(*)::int`, failed: sql<number>`(count(*) filter (where not ${E.ok}))::int` })
     .from(E)
@@ -151,6 +156,18 @@ async function AdminInner() {
           rows={engineErrors.map((x) => [x.at.toLocaleString(), x.engine, x.domain ?? "—", (x.error ?? "unknown").slice(0, 160)])}
         />
       </div>
+      {refTotals.length > 0 && (
+        <div className="mt-6">
+          <Table
+            title="Referral commissions owed (pay manually via PayPal/Wise after the refund window; already counted as marketing cost)"
+            head={["Agency", "Contact", "Sales", "Owed"]}
+            rows={refTotals.map((x) => {
+              const ag = refAgencies.find((g) => g.id === x.agencyId);
+              return [ag?.name ?? x.agencyId, ag?.email ?? "", String(x.sales), `$${x.usd.toFixed(2)}`];
+            })}
+          />
+        </div>
+      )}
       <div className="mt-6">
         <Table
           title="Recent emails"

@@ -9,6 +9,8 @@ import { lineItem, stripe } from "@/lib/stripe";
 import { normalizeDomain } from "@/lib/domains";
 import { slugKey } from "@/lib/analysis/matcher";
 import { fulfillAgency } from "@/lib/fulfill";
+import { proPriceCents } from "@/lib/pricing";
+import { REF_COOKIE, REF_RE, recordReferral } from "@/lib/referrals";
 import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
 
 const ReportBody = z.object({
@@ -30,6 +32,8 @@ const AgencyBody = z.object({
 
 export async function POST(req: NextRequest) {
   const json = await req.json().catch(() => null);
+  const refRaw = req.cookies.get(REF_COOKIE)?.value?.toLowerCase();
+  const ref = refRaw && REF_RE.test(refRaw) ? refRaw : undefined;
   const db = await getDb();
 
   /* ---------- Agency packs ---------- */
@@ -41,7 +45,7 @@ export async function POST(req: NextRequest) {
     const tier = TIERS[p.data.tier];
     const [order] = await db
       .insert(schema.orders)
-      .values({ tier: p.data.tier, amountCents: tier.priceCents, metadata: { email: p.data.email, agencyDomain: domain } })
+      .values({ tier: p.data.tier, amountCents: tier.priceCents, metadata: { email: p.data.email, agencyDomain: domain, ...(ref ? { ref } : {}) } })
       .returning();
     const s = stripe();
     if (!s) {
@@ -91,10 +95,12 @@ export async function POST(req: NextRequest) {
       ? await upgradableSnapshot(p.data.upgradeFrom, p.data.upgradeToken)
       : null;
   const credit = up ? UPGRADE_CREDIT_CENTS : 0;
-  const amount = tier.priceCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
+  // Launch offer: the server decides the Pro price (never the browser).
+  const baseCents = p.data.tier === "pro" ? proPriceCents(Date.now()) : tier.priceCents;
+  const amount = baseCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
   const [order] = await db
     .insert(schema.orders)
-    .values({ tier: up ? "upgrade" : p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain, ...(up ? { upgradeFrom: up.id } : {}) } })
+    .values({ tier: up ? "upgrade" : p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain, ...(up ? { upgradeFrom: up.id } : {}), ...(ref ? { ref } : {}) } })
     .returning();
 
   const s = stripe();
@@ -102,13 +108,14 @@ export async function POST(req: NextRequest) {
     if (isProd || has.stripe) return Response.json({ error: "Payments are not configured." }, { status: 503 });
     // Local development without Stripe: run immediately (order stays unpaid/test — never counted).
     await db.update(schema.orders).set({ status: "dev_unpaid" }).where(eq(schema.orders.id, order.id));
+    await recordReferral({ ...order, status: "dev_unpaid" }, p.data.email); // local testing only (this path never runs in production)
     await db.update(schema.reports).set({ status: "queued", orderId: order.id }).where(eq(schema.reports.id, r.id));
     await kickoff(r.id);
     return Response.json({ url: `${appUrl}/r/${r.id}?t=${r.accessToken}` });
   }
   const items = up
-    ? [lineItem(`WhyThem Pro Report upgrade — ${r.domain}`, tier.priceCents - credit, `Pro Report with your $${credit / 100} Snapshot payment credited. One-time, no subscription.`)]
-    : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, tier.priceCents, "One-time AI search visibility report. No subscription.")];
+    ? [lineItem(`WhyThem Pro Report upgrade — ${r.domain}`, baseCents - credit, `Pro Report with your $${credit / 100} Snapshot payment credited. One-time, no subscription.`)]
+    : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, baseCents, "One-time AI search visibility report. No subscription.")];
   if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
   const session = await s.checkout.sessions.create({
     mode: "payment",

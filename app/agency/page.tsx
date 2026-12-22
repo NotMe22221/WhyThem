@@ -9,6 +9,9 @@ import { getDb, schema } from "@/lib/db";
 import { getAgencySession } from "@/lib/session";
 import { createReport, kickoff, track } from "@/lib/reports";
 import { normalizeDomain } from "@/lib/domains";
+import { appUrl } from "@/lib/env";
+import { REFERRAL_RATE, ensureRefCode, referralTotals } from "@/lib/referrals";
+import { CopyButton } from "@/components/report/CopyButton";
 
 export const metadata: Metadata = { title: "Agency dashboard — WhyThem", robots: { index: false } };
 
@@ -84,6 +87,9 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
   const a = await requireAgency();
   const sp = await props.searchParams;
   const db = await getDb();
+  const refCode = await ensureRefCode(a.id);
+  const [ref] = await referralTotals(a.id);
+  const refLink = `${appUrl}/?ref=${refCode}`;
   const reports = await db
     .select({ id: schema.reports.id, domain: schema.reports.domain, kind: schema.reports.kind, status: schema.reports.status, score: schema.reports.score, token: schema.reports.accessToken, createdAt: schema.reports.createdAt })
     .from(schema.reports)
@@ -165,6 +171,26 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="card mt-6 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="font-medium">Earn {Math.round(REFERRAL_RATE * 100)}% on every referral</p>
+            <p className="mt-1 max-w-xl text-sm text-muted">
+              Share your link. When someone buys any WhyThem report or pack within 30 days of clicking it, you earn {Math.round(REFERRAL_RATE * 100)}% of what they paid. Paid out monthly
+              after the refund window. Refunded orders don&apos;t count.
+            </p>
+          </div>
+          <div className="text-right text-sm">
+            <p className="text-2xl font-semibold">${(ref?.usd ?? 0).toFixed(2)}</p>
+            <p className="text-muted">earned from {ref?.sales ?? 0} sale{ref?.sales === 1 ? "" : "s"}</p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <code className="rounded-lg border border-line bg-stone-50 px-3 py-2 text-sm">{refLink}</code>
+          <CopyButton text={refLink} label="Copy link" />
+        </div>
       </div>
 
       <details className="card mt-6 p-6">

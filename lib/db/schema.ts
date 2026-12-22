@@ -35,6 +35,7 @@ export const agencies = pgTable("agencies", {
   contactEmail: text("contact_email"),
   bookingUrl: text("booking_url"),
   showPoweredBy: boolean("show_powered_by").notNull().default(false),
+  refCode: text("ref_code").unique(), // referral link code: whythem.dev/?ref=<code>
   creditsSnapshot: integer("credits_snapshot").notNull().default(0),
   creditsPro: integer("credits_pro").notNull().default(0),
   creditsTeaser: integer("credits_teaser").notNull().default(0),

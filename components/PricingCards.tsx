@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LaunchNote, ProPrice } from "@/components/ProPrice";
 
 export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { id: string; token: string } }) {
   const q = (tier: string) => {
@@ -23,7 +24,8 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
       <Card
         featured
         name="Pro Report"
-        price="$149"
+        price={<ProPrice />}
+        note={<LaunchNote className="mt-1 text-xs font-medium text-accent" />}
         tagline="Everything you need to win the answer."
         items={[
           "50 buyer questions × 5 engines, 3 runs each",
@@ -56,7 +58,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
   );
 }
 
-function Card(props: { name: string; price: string; priceNote?: string; tagline: string; items: string[]; href: string; cta: string; featured?: boolean }) {
+function Card(props: { name: string; price: React.ReactNode; priceNote?: string; note?: React.ReactNode; tagline: string; items: string[]; href: string; cta: string; featured?: boolean }) {
   return (
     <div className={`card flex flex-col p-7 ${props.featured ? "border-foreground ring-1 ring-foreground" : ""}`}>
       <div className="flex items-center justify-between">
@@ -67,6 +69,7 @@ function Card(props: { name: string; price: string; priceNote?: string; tagline:
         {props.price}
         <span className="ml-1.5 text-sm font-normal text-muted">{props.priceNote ?? "one-time"}</span>
       </p>
+      {props.note}
       <p className="mt-2 text-sm text-muted">{props.tagline}</p>
       <ul className="mt-6 flex-1 space-y-2.5 text-sm">
         {props.items.map((i) => (

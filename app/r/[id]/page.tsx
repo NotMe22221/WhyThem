@@ -10,7 +10,8 @@ import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
 import { RerunPanel } from "@/components/report/RerunPanel";
 import { rerunStatus } from "@/lib/rerun";
-import { upgradableSnapshot } from "@/lib/upgrade";
+import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
+import { dollars, proPriceCents } from "@/lib/pricing";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -73,7 +74,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       previous={previous}
       rerun={rerun}
       answersHref={`/r/${r.id}/answers${q}`}
-      upgradeLabel={canUpgrade ? "Upgrade to Pro for $100 (your $49 counts)" : undefined}
+      upgradeLabel={canUpgrade ? `Upgrade to Pro for ${dollars(proPriceCents(Date.now()) - UPGRADE_CREDIT_CENTS)} (your $49 counts)` : undefined}
     />
   );
 }

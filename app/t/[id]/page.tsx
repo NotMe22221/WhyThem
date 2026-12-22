@@ -8,6 +8,7 @@ import { toView } from "@/lib/view-load";
 import { pct } from "@/lib/view";
 import { ProgressView } from "@/components/ProgressView";
 import { ShareBar } from "@/components/ShareBar";
+import { dollars, launchActive, LAUNCH, proPriceCents } from "@/lib/pricing";
 import { appUrl } from "@/lib/env";
 import { PricingCards } from "@/components/PricingCards";
 import { Bar, ScoreDial, engineLabel } from "@/components/report/parts";
@@ -95,9 +96,11 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
             </div>
             <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
               <a href={proHref} className="btn-primary">
-                Get my Pro Report · $149
+                Get my Pro Report · {dollars(proPriceCents(Date.now()))}
               </a>
-              <span className="text-xs text-muted">One-time · 7-day money-back guarantee</span>
+              <span className="text-xs text-muted">
+                {launchActive(Date.now()) ? `Launch price until ${LAUNCH.label} · ` : ""}One-time · 7-day money-back guarantee
+              </span>
             </div>
           </div>
         )}

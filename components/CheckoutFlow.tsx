@@ -12,7 +12,7 @@ type Draft = {
   prompts: { text: string; intent: string }[];
 };
 
-const PRICE: Record<Tier, number> = { snapshot: 49, pro: 149 };
+const LIST: Record<Tier, number> = { snapshot: 49, pro: 149 };
 const INCLUDED: Record<Tier, string[]> = {
   snapshot: ["30 buyer questions × 5 AI engines", "Competitor share of voice and leaderboard", "Map of the pages AI cites", "Technical checks", "30/60/90-day fix plan"],
   pro: [
@@ -33,6 +33,8 @@ export function CheckoutFlow(props: {
   teaserId?: string;
   teaserToken?: string;
   maxPrompts: Record<Tier, number>;
+  proCents: number;
+  launchLabel?: string;
 }) {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
@@ -98,6 +100,7 @@ export function CheckoutFlow(props: {
   }
 
   const max = props.maxPrompts[tier];
+  const PRICE: Record<Tier, number> = { snapshot: 49, pro: props.proCents / 100 };
   const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
   const total = PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
 
@@ -127,10 +130,14 @@ export function CheckoutFlow(props: {
                   ${PRICE[t] - props.upgrade.creditCents / 100} <span className="text-sm font-normal text-muted line-through">${PRICE[t]}</span>
                 </>
               ) : (
-                `$${PRICE[t]}`
+                <>
+                  ${PRICE[t]}
+                  {PRICE[t] < LIST[t] && <span className="ml-2 text-sm font-normal text-muted line-through">${LIST[t]}</span>}
+                </>
               )}
             </p>
             <p className="text-xs text-muted">{props.maxPrompts[t]} questions</p>
+            {t === "pro" && props.launchLabel && <p className="mt-1 text-xs font-medium text-accent">Launch price until {props.launchLabel}</p>}
           </button>
         ))}
       </div>
