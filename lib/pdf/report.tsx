@@ -42,7 +42,9 @@ const fmtDate = (d: Date | string) => new Date(d).toLocaleDateString("en-US", { 
 const scoreColor = (s: number) => (s >= 60 ? "#0F766E" : s >= 35 ? C.amber : C.red);
 
 const s = StyleSheet.create({
-  page: { fontFamily: "Geist", fontSize: 9, color: C.ink, paddingTop: 46, paddingBottom: 54, paddingHorizontal: 42, lineHeight: 1.4 },
+  page: { fontFamily: "Geist", fontSize: 9, color: C.ink, paddingTop: 46, paddingBottom: 54, paddingHorizontal: 42 },
+  // react-pdf resolves lineHeight against the fontSize on the same style (default 18pt), so the two always go together here.
+  body: { fontSize: 9, lineHeight: 1.4 },
   header: { position: "absolute", top: 20, left: 42, right: 42, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: C.faint },
   footer: { position: "absolute", bottom: 24, left: 42, right: 42, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: C.faint, borderTopWidth: 0.5, borderTopColor: C.line, paddingTop: 6 },
   eyebrow: { fontSize: 7.5, fontWeight: 600, letterSpacing: 1.2, color: C.muted, textTransform: "uppercase" },
@@ -50,12 +52,12 @@ const s = StyleSheet.create({
   h2: { fontSize: 15, fontWeight: 600, letterSpacing: -0.3, marginTop: 2 },
   h3: { fontSize: 10.5, fontWeight: 600, marginTop: 10 },
   num: { fontFamily: "GeistMono", fontSize: 7.5, color: C.faint },
-  muted: { color: C.muted },
-  small: { fontSize: 7.5, color: C.muted },
+  muted: { fontSize: 9, color: C.muted, lineHeight: 1.4 },
+  small: { fontSize: 7.5, color: C.muted, lineHeight: 1.35 },
   card: { borderWidth: 0.75, borderColor: C.line, borderRadius: 6, padding: 10 },
   row: { flexDirection: "row" },
   th: { fontSize: 7, color: C.muted, fontWeight: 600, paddingVertical: 4, paddingHorizontal: 4 },
-  td: { fontSize: 7.8, paddingVertical: 4, paddingHorizontal: 4 },
+  td: { fontSize: 7.8, paddingVertical: 4, paddingHorizontal: 4, lineHeight: 1.3 },
   trow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: C.line, alignItems: "center" },
   chip: { fontSize: 7, backgroundColor: C.soft, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1.5, marginLeft: 5, color: C.muted },
   pre: { backgroundColor: C.soft, borderRadius: 5, padding: 8, fontSize: 8, lineHeight: 1.45, marginTop: 5 },
@@ -260,7 +262,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
               <Text style={s.small}>
                 {label(q.engine)} · asked &ldquo;{clean(q.prompt)}&rdquo;
               </Text>
-              <Text style={{ marginTop: 3 }}>&ldquo;{clean(q.quote)}&rdquo;</Text>
+              <Text style={[s.body, { marginTop: 3 }]}>&ldquo;{clean(q.quote)}&rdquo;</Text>
               <Text style={[s.small, { marginTop: 3, color: q.sentiment >= 0.35 ? C.green : q.sentiment < -0.15 ? C.red : C.muted }]}>
                 Tone: {q.sentiment >= 0.35 ? "positive" : q.sentiment < -0.15 ? "negative" : "neutral"}
               </Text>
@@ -271,7 +273,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
               <Text style={s.small}>
                 {label(q.engine)} never mentioned {brand}. Asked &ldquo;{clean(q.prompt)}&rdquo;, it said:
               </Text>
-              <Text style={{ marginTop: 3 }}>&ldquo;{clean(q.quote)}&rdquo;</Text>
+              <Text style={[s.body, { marginTop: 3 }]}>&ldquo;{clean(q.quote)}&rdquo;</Text>
             </View>
           ))}
           <Text style={s.h3}>Facts AI gets wrong</Text>
@@ -491,7 +493,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
                       <Text style={s.chip}>{f.effort} effort</Text>
                     </View>
                     <Text style={[s.muted, { marginTop: 4 }]}>{clean(f.why)}</Text>
-                    <Text style={{ marginTop: 4 }}>{clean(f.how)}</Text>
+                    <Text style={[s.body, { marginTop: 4 }]}>{clean(f.how)}</Text>
                     {f.evidence.length ? (
                       <Text style={[s.small, { marginTop: 4 }]}>
                         Evidence:{" "}
