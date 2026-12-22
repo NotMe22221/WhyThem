@@ -1,15 +1,15 @@
 // Render a time-based HTML film to MP4 or stills.
-// node render.cjs film.html out.mp4 [--ar 9x16|16x9] [--fps 30]   |   node render.cjs film.html stills/ --stills 0,3,6
+// node render.cjs film.html out.mp4 [--ar 9x16|16x9|4x5] [--ep name] [--fps 30]   |   node render.cjs film.html stills/ --stills 0,3,6
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const [html, out] = args;
-const ar = opt('--ar', '9x16'), stills = opt('--stills');
+const ar = opt('--ar', '9x16'), stills = opt('--stills'), ep = opt('--ep');
 (async () => {
   const b = await chromium.launch();
-  const url = 'file://' + path.resolve(html) + `?render=1&ar=${ar}`;
+  const url = 'file://' + path.resolve(html) + `?render=1&ar=${ar}${ep ? `&ep=${ep}` : ''}`;
   const probe = await b.newPage(); await probe.goto(url);
   await probe.waitForFunction('window.__film && window.__film.ready', null, { timeout: 30000 });
   const film = await probe.evaluate('({W: window.__film.W, H: window.__film.H, d: window.__film.duration, f: window.__film.fps})');
@@ -18,7 +18,7 @@ const ar = opt('--ar', '9x16'), stills = opt('--stills');
   await page.goto(url); await page.waitForFunction('window.__film && window.__film.ready', null, { timeout: 30000 });
   if (stills) {
     fs.mkdirSync(out, { recursive: true });
-    for (const s of stills.split(',')) { await page.evaluate(`window.__film.seek(${s})`); await page.screenshot({ path: path.join(out, `${ar}-t${Number(s).toFixed(2).padStart(5, '0')}.png`) }); }
+    for (const s of stills.split(',')) { await page.evaluate(`window.__film.seek(${s})`); await page.screenshot({ path: path.join(out, `${ep ? ep + '-' : ''}${ar}-t${Number(s).toFixed(2).padStart(5, '0')}.png`) }); }
     console.log('stills ->', out); await b.close(); return;
   }
   const fps = Number(opt('--fps', film.f)), n = Math.round(film.d * fps);
