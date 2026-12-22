@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 /** Share a link via WhatsApp, LinkedIn, X, email, the phone's share sheet, or copy. */
 export function ShareBar({ url, text, title = "Share", className = "" }: { url: string; text: string; title?: string; className?: string }) {
   const [copied, setCopied] = useState(false);
-  const [canNative, setCanNative] = useState(false);
-  useEffect(() => setCanNative(typeof navigator !== "undefined" && "share" in navigator), []);
+  const canNative = useSyncExternalStore(
+    () => () => {},
+    () => "share" in navigator,
+    () => false,
+  );
   const e = encodeURIComponent;
   const links = [
     { name: "WhatsApp", href: `https://wa.me/?text=${e(`${text} ${url}`)}` },

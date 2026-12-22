@@ -74,7 +74,11 @@ export function outreachTargets(metrics: Metrics, pageMentions: Record<string, s
     .filter((t) => !t.includesTarget)
     .sort((a, b) => b.citations - a.citations || b.competitorsMentioned.length - a.competitorsMentioned.length)
     .slice(0, 20)
-    .map(({ includesTarget: _i, ...rest }) => rest);
+    .map((x) => {
+      const rest: Omit<typeof x, "includesTarget"> & { includesTarget?: boolean } = { ...x };
+      delete rest.includesTarget;
+      return rest;
+    });
 }
 
 export function buildFixes(args: {

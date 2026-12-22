@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { io } from "next/cache";
@@ -50,9 +51,9 @@ async function SampleInner() {
             </li>
           ))}
         </ol>
-        <a href="/#check" className="btn-accent mt-8 inline-flex">
+        <Link href="/#check" className="btn-accent mt-8 inline-flex">
           Check my AI visibility, free
-        </a>
+        </Link>
       </div>
     );
   }

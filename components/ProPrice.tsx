@@ -1,12 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { LAUNCH, PRO_LIST_CENTS, dollars, launchActive } from "@/lib/pricing";
 
-/** Pro price for static pages: decided in the browser so it switches back to $149 exactly at the deadline. */
+const noop = () => () => {};
+/** Launch flag read in the browser (server render assumes the launch is on; it flips exactly at the deadline). */
+function useLaunch() {
+  return useSyncExternalStore(noop, () => launchActive(Date.now()), () => true);
+}
+
+/** Pro price for static pages. */
 export function ProPrice({ mode = "card" }: { mode?: "card" | "inline" }) {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setNow(Date.now()), []);
-  const launch = now === null ? true : launchActive(now);
+  const launch = useLaunch();
   if (mode === "inline") return <>{launch ? dollars(LAUNCH.proCents) : dollars(PRO_LIST_CENTS)}</>;
   return launch ? (
     <>
@@ -19,9 +23,7 @@ export function ProPrice({ mode = "card" }: { mode?: "card" | "inline" }) {
 }
 
 export function LaunchNote({ className = "" }: { className?: string }) {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setNow(Date.now()), []);
-  if (now !== null && !launchActive(now)) return null;
+  if (!useLaunch()) return null;
   return (
     <p className={className}>
       Launch price until {LAUNCH.label}, then {dollars(PRO_LIST_CENTS)}.

@@ -4,7 +4,7 @@ import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
 import { CheckoutFlow } from "@/components/CheckoutFlow";
 import { PRESETS } from "@/lib/pipeline/presets";
-import { LAUNCH, launchActive, proPriceCents } from "@/lib/pricing";
+import { LAUNCH, currentProCents, currentlyLaunch } from "@/lib/pricing";
 import { getReport, tokenOk } from "@/lib/reports";
 import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
 
@@ -32,8 +32,8 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
       teaserId={s("teaser") || undefined}
       teaserToken={s("tt") || undefined}
       maxPrompts={{ snapshot: PRESETS.snapshot.promptCount, pro: PRESETS.pro.promptCount }}
-      proCents={proPriceCents(Date.now())}
-      launchLabel={launchActive(Date.now()) ? LAUNCH.label : undefined}
+      proCents={currentProCents()}
+      launchLabel={currentlyLaunch() ? LAUNCH.label : undefined}
     />
   );
 }
