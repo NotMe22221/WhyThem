@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhyThem — agency promo film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#fbfaf8; --ink:#14161a; --muted:#5b616b; --line:#e6e3de; --accent:#0f766e; --miss:#b91c1c; --bar:#a8a29e;
+    --font:"Geist","Helvetica Neue",Arial,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#000;color:var(--ink);font-family:var(--font);overflow:hidden}
+  #wrap{position:absolute;inset:0;display:grid;place-items:center}
+  #stage{position:relative;background:var(--bg);overflow:hidden;transform-origin:center center}
+  .abs{position:absolute;will-change:transform,opacity}
+  .center{transform:translate(-50%,-50%)}
+  .card{background:#fff;border:2px solid var(--line);border-radius:36px;box-shadow:0 30px 80px rgba(20,22,26,.08)}
+  .eyebrow{font:500 26px var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+  .row{display:flex;align-items:center;gap:22px}
+  .bar{height:20px;border-radius:10px;background:#efece7;overflow:hidden;flex:1}
+  .bar > i{display:block;height:100%;border-radius:10px;background:var(--bar)}
+  .chk{width:56px;height:56px;border-radius:10px;border:3px solid var(--line);display:grid;place-items:center;color:#fff;font-weight:700;font-size:28px;flex:none}
+  #ui{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;align-items:center;padding:10px 16px;background:linear-gradient(transparent,rgba(0,0,0,.7));font:12px var(--mono);color:#ddd}
+  #ui button{background:#ffffff1a;color:#fff;border:0;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+  #scrub{flex:1}
+  .render #ui{display:none}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage"><div id="world" class="abs" style="inset:0"></div></div></div>
+<div id="ui"><button id="pp">Pause</button><input id="scrub" type="range" min="0" max="1000" value="0"><span id="tc">0.00s</span></div>
+<script>
+/* Every frame is a pure function of t. ?ar=9x16 (default) or ?ar=16x9 */
+const qs = new URLSearchParams(location.search);
+const AR = qs.get('ar') || '9x16';
+const VERT = AR !== '16x9';
+const W = AR === '16x9' ? 1920 : 1080, H = AR === '16x9' ? 1080 : AR === '4x5' ? 1350 : 1920;
+const TALL = AR === '9x16';
+const FILM = { duration: 18, fps: 30, bpm: 120, loop: false };
+const stage = document.getElementById('stage'); stage.style.width = W + 'px'; stage.style.height = H + 'px';
+const world = document.getElementById('world');
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const range = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  outCubic: p => 1 - Math.pow(1 - p, 3), outQuint: p => 1 - Math.pow(1 - p, 5),
+  outExpo: p => p === 1 ? 1 : 1 - Math.pow(2, -10 * p), inCubic: p => p * p * p,
+  inOutCubic: p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2,
+};
+const spring = (p, z = 0.68, f = 10) => { if (p <= 0) return 0; if (p >= 1) return 1; const wd = f * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * f * p) * (Math.cos(wd * p) + (z * f / wd) * Math.sin(wd * p)); };
+/** enter [a, a+d], exit [b, b+d*0.6] → visibility 0..1 */
+const vis = (t, a, b, d = 0.5) => E.outQuint(range(t, a, a + d)) * (1 - E.inCubic(range(t, b, b + d * 0.6)));
+function el(html, cls = 'abs', parent = world) { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; parent.appendChild(d); return d; }
+function put(e, { x, y, s = 1, o = 1, blur = 0, center = true }) {
+  e.style.transform = `translate(${x}px,${y}px)${center ? ' translate(-50%,-50%)' : ''} scale(${s})`;
+  e.style.opacity = o; e.style.filter = blur > 0.05 ? `blur(${blur}px)` : '';
+}
+/** standard text reveal: rise + blur in, blur out */
+function reveal(e, t, a, b, x, y, rise = 50) {
+  const i = range(t, a, a + 0.55), o = range(t, b, b + 0.35);
+  put(e, { x, y: y + (1 - E.outQuint(i)) * rise - E.inCubic(o) * 30, o: E.outCubic(i) * (1 - o), blur: (1 - i) * 14 + o * 10 });
+}
+const type = (txt, t, a, cps = 28) => txt.slice(0, Math.max(0, Math.floor((t - a) * cps)));
+
+
+// ---------- layout ----------
+const CX = W / 2, CW = 940;
+const Y = f => H * f;                                    // vertical position as a fraction of height
+const big = (txt, size, w = 980) => { const e = el(txt, 'abs'); e.style.cssText += `font:700 ${size}px var(--font);letter-spacing:-.045em;text-align:center;width:${w}px;line-height:1.03`; return e; };
+
+// 1 — hook + client quote
+const hook = big('Every client is<br>asking you this:', TALL ? 100 : 84);
+const quote = el('', 'abs card'); quote.style.cssText += `width:${CW}px;padding:56px 60px;text-align:center`;
+quote.innerHTML = `<div style="font:500 26px var(--mono);letter-spacing:.2em;color:var(--muted)">CLIENT, MONDAY 9:02</div><div style="font:600 ${TALL ? 64 : 58}px var(--font);letter-spacing:-.03em;margin-top:20px;line-height:1.1">“Why doesn’t AI<br>recommend us?”</div>`;
+
+// 2 — white-label report
+const ans = big('Answer it.<br><span style="color:var(--accent)">Under your brand.</span>', TALL ? 92 : 78);
+const rep = el('', 'abs card'); rep.style.cssText += `width:${CW}px;padding:44px 52px`;
+rep.innerHTML = `<div class="row" style="justify-content:space-between"><div class="row" style="gap:16px"><div style="width:64px;height:64px;border-radius:16px;background:#4f46e5;color:#fff;display:grid;place-items:center;font:700 30px var(--font)">A</div><div><div style="font:500 20px var(--mono);letter-spacing:.18em;color:var(--muted)">PREPARED BY</div><div style="font:700 36px var(--font)">Your Agency</div></div></div><div style="font:500 22px var(--mono);color:var(--muted)">client.com</div></div>
+<div class="row" style="margin-top:40px;gap:40px"><div style="position:relative;width:200px;height:200px;flex:none"><svg width="200" height="200" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#eee9e2" stroke-width="8"/><circle id="arc2" cx="50" cy="50" r="42" fill="none" stroke="#c2410c" stroke-width="8" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="0 264"/></svg><div id="num2" style="position:absolute;inset:0;display:grid;place-items:center;font:700 64px var(--font)">0</div></div>
+<div style="flex:1" id="bars2"></div></div>`;
+const arc2 = rep.querySelector('#arc2'), num2 = rep.querySelector('#num2'), bars2 = rep.querySelector('#bars2');
+const b2 = [['Competitor A', 78], ['Competitor B', 61], ['Client', 34]].map(([n, v]) => {
+  const r = el(`<span style="width:210px;font:${n === 'Client' ? 700 : 500} 30px var(--font)">${n}</span><div class="bar"><i style="width:0;${n === 'Client' ? 'background:#4f46e5' : ''}"></i></div>`, 'row', bars2);
+  r.style.marginTop = '20px'; return { v, bar: r.querySelector('i') };
+});
+
+// 3 — run it
+const run = big('Run one in<br>about 10 minutes.', TALL ? 92 : 78);
+const dash = el('', 'abs card'); dash.style.cssText += `width:${CW}px;padding:44px 52px`;
+dash.innerHTML = `<div style="font:500 22px var(--mono);letter-spacing:.18em;color:var(--muted)">CLIENT WEBSITE</div>
+<div class="row" style="margin-top:16px;gap:18px"><div id="inp" style="flex:1;border:2px solid var(--line);border-radius:18px;padding:24px 28px;font:500 40px var(--font);min-height:96px"></div><div id="btn" style="background:var(--ink);color:#fff;border-radius:18px;padding:26px 34px;font:600 34px var(--font)">Run report</div></div>
+<div id="st" class="row" style="margin-top:30px;gap:16px;font:500 32px var(--font);color:var(--muted)"><span id="dot" style="width:22px;height:22px;border-radius:11px;background:var(--line)"></span><span id="stt">Ready</span></div>`;
+const inp = dash.querySelector('#inp'), btn = dash.querySelector('#btn'), dot = dash.querySelector('#dot'), stt = dash.querySelector('#stt');
+
+// 4 — price
+const price = big('<span style="color:var(--accent)">$49.90</span> a report.', TALL ? 120 : 104, 1000);
+const priceSub = el('', 'abs'); priceSub.style.cssText += `text-align:center;width:980px;font:600 ${TALL ? 50 : 44}px var(--font);letter-spacing:-.02em;line-height:1.25`;
+priceSub.innerHTML = '10 reports for $499. You set your price.<br><span style="color:var(--muted);font-weight:500">No subscription. Credits never expire.</span>';
+const chips = el(['Your logo', 'Your colours', 'Your booking link'].map(c => `<span style="padding:18px 30px;border:2px solid var(--line);border-radius:18px;font:500 ${TALL ? 34 : 30}px var(--font);background:#fff">${c}</span>`).join(''), 'abs row');
+chips.style.gap = '16px';
+
+// 5 — CTA
+const cta = big('White-label<br>AI visibility reports.', TALL ? 96 : 82, 1000);
+const btn2 = el('See agency packs', 'abs'); btn2.style.cssText += `background:var(--accent);color:#fff;border-radius:28px;padding:32px 56px;font:600 ${TALL ? 46 : 42}px var(--font)`;
+const url = el('whythem.dev/agencies', 'abs'); url.style.cssText += `font:700 ${TALL ? 56 : 50}px var(--mono)`;
+const fine = el('Independent tool. Not affiliated with any AI provider. Example data.', 'abs'); fine.style.cssText += `font:500 20px var(--mono);color:var(--muted);text-align:center;width:${W - 80}px`;
+
+function render(t) {
+  t = clamp(t, 0, FILM.duration);
+  // 1 (0–3.6): hook visible from frame 0, then quote card
+  const hk = E.inOutCubic(range(t, 0.9, 1.4)), out1 = range(t, 3.4, 3.8);
+  put(hook, { x: CX, y: lerp(Y(0.44), Y(TALL ? 0.32 : 0.2), hk), s: lerp(1.05, 0.8, hk), o: 1 - out1, blur: out1 * 10 });
+  const qIn = spring(range(t, 1.1, 1.9));
+  put(quote, { x: CX, y: Y(TALL ? 0.52 : 0.58) + (1 - qIn) * 70, o: clamp(qIn * 1.4) * (1 - out1), blur: out1 * 10, s: lerp(0.96, 1, qIn) * (TALL ? 1.06 : 1) });
+  // 2 (3.6–8.0): white-label report fills in
+  reveal(ans, t, 3.7, 7.7, CX, Y(TALL ? 0.29 : 0.16));
+  const rIn = spring(range(t, 4.1, 4.9)), rOut = range(t, 7.7, 8.0);
+  put(rep, { x: CX, y: Y(TALL ? 0.52 : 0.6) + (1 - rIn) * 80, o: clamp(rIn * 1.4) * (1 - rOut), blur: rOut * 10, s: TALL ? 1.08 : 1 });
+  const sc = Math.round(34 * E.outCubic(range(t, 4.8, 5.8))); num2.textContent = sc; arc2.setAttribute('stroke-dasharray', `${sc / 100 * 263.9} 264`);
+  b2.forEach((b, i) => { b.bar.style.width = b.v * E.outExpo(range(t, 5.0 + i * .2, 6.0 + i * .2)) + '%'; });
+  // 3 (8.0–11.6): type a client domain, run, complete
+  reveal(run, t, 8.0, 11.3, CX, Y(TALL ? 0.32 : 0.18));
+  const dIn = spring(range(t, 8.3, 9.0)), dOut = range(t, 11.3, 11.6);
+  put(dash, { x: CX, y: Y(TALL ? 0.5 : 0.58) + (1 - dIn) * 70, o: clamp(dIn * 1.4) * (1 - dOut), blur: dOut * 10, s: TALL ? 1.08 : 1 });
+  inp.textContent = type('client.com', t, 8.9, 14);
+  const pressed = t > 9.9 && t < 10.1; btn.style.transform = `scale(${pressed ? 0.95 : 1})`;
+  const done = t > 10.7, running = t > 10.0 && !done;
+  dot.style.background = done ? 'var(--accent)' : running ? '#f59e0b' : 'var(--line)';
+  stt.textContent = done ? 'Report ready · sent to your client' : running ? 'Asking 6 AI engines…' : 'Ready';
+  stt.style.color = done ? 'var(--accent)' : 'var(--muted)';
+  // 4 (11.6–15.0): price
+  reveal(price, t, 11.6, 14.8, CX, Y(TALL ? 0.38 : 0.3));
+  reveal(priceSub, t, 12.0, 14.8, CX, Y(TALL ? 0.49 : 0.5));
+  const cIn = range(t, 12.6, 13.1), cOut = range(t, 14.8, 15.1);
+  put(chips, { x: CX, y: Y(TALL ? 0.59 : 0.72), o: E.outCubic(cIn) * (1 - cOut), blur: cOut * 8 });
+  // 5 (15.0–18): CTA
+  reveal(cta, t, 15.0, 99, CX, Y(TALL ? 0.38 : 0.3));
+  const bp = range(t, 15.4, 15.9);
+  put(btn2, { x: CX, y: Y(TALL ? 0.53 : 0.58), o: E.outCubic(bp), s: lerp(0.9, 1, spring(bp)) });
+  put(url, { x: CX, y: Y(TALL ? 0.63 : 0.73), o: E.outCubic(range(t, 15.7, 16.1)) });
+  put(fine, { x: CX, y: H - 50, o: 0.9 * Math.max(range(t, 4.2, 4.6) * (1 - range(t, 7.7, 8.0)), range(t, 15.8, 16.2)) });
+}
+
+// ---------- playback + render hooks ----------
+function fit() { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `scale(${s})`; }
+const RENDER = qs.has('render'); if (RENDER) document.body.classList.add('render');
+if (!RENDER) { addEventListener('resize', fit); fit(); }
+let playing = !RENDER, t0 = performance.now(), cur = 0;
+const pp = document.getElementById('pp'), scrub = document.getElementById('scrub'), tc = document.getElementById('tc');
+pp.onclick = () => { playing = !playing; pp.textContent = playing ? 'Pause' : 'Play'; t0 = performance.now() - cur * 1000; };
+scrub.oninput = () => { cur = scrub.value / 1000 * FILM.duration; t0 = performance.now() - cur * 1000; render(cur); tc.textContent = cur.toFixed(2) + 's'; };
+function loop(now) { if (playing) { cur = (now - t0) / 1000; if (cur > FILM.duration) { t0 = now; cur = 0; } render(cur); scrub.value = cur / FILM.duration * 1000; tc.textContent = cur.toFixed(2) + 's'; } requestAnimationFrame(loop); }
+window.__film = { ...FILM, W, H, seek: t => { cur = t; render(t); } };
+document.fonts.ready.then(() => { window.__film.ready = true; render(0); requestAnimationFrame(loop); });
+</script>
+</body>
+</html>

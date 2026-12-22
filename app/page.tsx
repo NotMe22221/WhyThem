@@ -32,7 +32,7 @@ export default function Home() {
           {ENGINES.map((e) => (
             <span key={e} className="rounded-full border border-line bg-white px-3 py-1">{e}</span>
           ))}
-          <span className="rounded-full px-3 py-1">· up to 750 AI answers analysed per report</span>
+          <span className="rounded-full px-3 py-1">· live answers with web search, not training data</span>
         </div>
       </section>
 

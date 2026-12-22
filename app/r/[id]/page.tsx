@@ -65,6 +65,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       shareUrl={`${appUrl}/r/${r.id}${q}`}
       previous={previous}
       rerun={rerun}
+      answersHref={`/r/${r.id}/answers${q}`}
     />
   );
 }

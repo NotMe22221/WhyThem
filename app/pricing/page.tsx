@@ -12,7 +12,8 @@ export default function Pricing() {
       <p className="eyebrow">Pricing</p>
       <h1 className="mt-3 text-4xl font-semibold tracking-tight">One report. One price. No subscription.</h1>
       <p className="mt-3 max-w-2xl text-muted">
-        Monitoring tools charge $99–$500 a month to watch a number. Most companies first need to know where they stand and what to fix. That&apos;s what this is.
+        AI-search audits from agencies often cost hundreds to thousands of dollars, and monitoring tools charge every month to watch a number. Most companies first need to
+        know where they stand and what to fix. That&apos;s what this is: live answers from 6 AI engines, a ranked fix plan, and a free re-run to prove it worked.
       </p>
       <div className="mt-10">
         <h2 className="sr-only">Plans</h2>

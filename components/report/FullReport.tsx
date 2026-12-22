@@ -31,11 +31,13 @@ export function FullReport({
   shareUrl,
   previous,
   rerun,
+  answersHref,
 }: {
   r: ViewReport;
   upgradeHref?: string;
   planHref?: string;
   shareUrl?: string;
+  answersHref?: string;
   previous?: ViewReport;
   rerun?: React.ReactNode;
 }) {
@@ -305,6 +307,13 @@ export function FullReport({
 
         {/* 4. Prompts */}
         <Section n={4} id="prompts" title="Question-by-question evidence" intro="Each cell shows how many of that engine's answers mentioned you (mentioned / answers). The winner is the brand mentioned most across all engines.">
+          {answersHref && (
+            <p className="no-print -mt-2 mb-4 text-sm">
+              <a href={answersHref} className="font-medium underline underline-offset-4">
+                Read every raw AI answer and its sources →
+              </a>
+            </p>
+          )}
           <div className="card overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line text-xs text-muted">

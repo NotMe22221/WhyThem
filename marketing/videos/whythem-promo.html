@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhyThem — promo film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#fbfaf8; --ink:#14161a; --muted:#5b616b; --line:#e6e3de; --accent:#0f766e; --miss:#b91c1c; --bar:#a8a29e;
+    --font:"Geist","Helvetica Neue",Arial,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#000;color:var(--ink);font-family:var(--font);overflow:hidden}
+  #wrap{position:absolute;inset:0;display:grid;place-items:center}
+  #stage{position:relative;background:var(--bg);overflow:hidden;transform-origin:center center}
+  .abs{position:absolute;will-change:transform,opacity}
+  .center{transform:translate(-50%,-50%)}
+  .card{background:#fff;border:2px solid var(--line);border-radius:36px;box-shadow:0 30px 80px rgba(20,22,26,.08)}
+  .eyebrow{font:500 26px var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+  .row{display:flex;align-items:center;gap:22px}
+  .bar{height:20px;border-radius:10px;background:#efece7;overflow:hidden;flex:1}
+  .bar > i{display:block;height:100%;border-radius:10px;background:var(--bar)}
+  .chk{width:56px;height:56px;border-radius:10px;border:3px solid var(--line);display:grid;place-items:center;color:#fff;font-weight:700;font-size:28px;flex:none}
+  #ui{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;align-items:center;padding:10px 16px;background:linear-gradient(transparent,rgba(0,0,0,.7));font:12px var(--mono);color:#ddd}
+  #ui button{background:#ffffff1a;color:#fff;border:0;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+  #scrub{flex:1}
+  .render #ui{display:none}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage"><div id="world" class="abs" style="inset:0"></div></div></div>
+<div id="ui"><button id="pp">Pause</button><input id="scrub" type="range" min="0" max="1000" value="0"><span id="tc">0.00s</span></div>
+<script>
+/* Every frame is a pure function of t. ?ar=9x16 (default) or ?ar=16x9 */
+const qs = new URLSearchParams(location.search);
+const VERT = (qs.get('ar') || '9x16') === '9x16';
+const W = VERT ? 1080 : 1920, H = VERT ? 1920 : 1080;
+const FILM = { duration: 22, fps: 30, bpm: 120, loop: false };
+const stage = document.getElementById('stage'); stage.style.width = W + 'px'; stage.style.height = H + 'px';
+const world = document.getElementById('world');
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const range = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  outCubic: p => 1 - Math.pow(1 - p, 3), outQuint: p => 1 - Math.pow(1 - p, 5),
+  outExpo: p => p === 1 ? 1 : 1 - Math.pow(2, -10 * p), inCubic: p => p * p * p,
+  inOutCubic: p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2,
+};
+const spring = (p, z = 0.68, f = 10) => { if (p <= 0) return 0; if (p >= 1) return 1; const wd = f * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * f * p) * (Math.cos(wd * p) + (z * f / wd) * Math.sin(wd * p)); };
+/** enter [a, a+d], exit [b, b+d*0.6] → visibility 0..1 */
+const vis = (t, a, b, d = 0.5) => E.outQuint(range(t, a, a + d)) * (1 - E.inCubic(range(t, b, b + d * 0.6)));
+function el(html, cls = 'abs', parent = world) { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; parent.appendChild(d); return d; }
+function put(e, { x, y, s = 1, o = 1, blur = 0, center = true }) {
+  e.style.transform = `translate(${x}px,${y}px)${center ? ' translate(-50%,-50%)' : ''} scale(${s})`;
+  e.style.opacity = o; e.style.filter = blur > 0.05 ? `blur(${blur}px)` : '';
+}
+/** standard text reveal: rise + blur in, blur out */
+function reveal(e, t, a, b, x, y, rise = 50) {
+  const i = range(t, a, a + 0.55), o = range(t, b, b + 0.35);
+  put(e, { x, y: y + (1 - E.outQuint(i)) * rise - E.inCubic(o) * 30, o: E.outCubic(i) * (1 - o), blur: (1 - i) * 14 + o * 10 });
+}
+const type = (txt, t, a, cps = 28) => txt.slice(0, Math.max(0, Math.floor((t - a) * cps)));
+
+// ---------- layout ----------
+const CX = W / 2, CW = VERT ? 940 : 1100;                // card width
+const S = VERT ? 1 : 0.92;                                 // type scale
+const fs = n => Math.round(n * S) + 'px';
+
+// Scene 1 — hook
+const hook1 = el('', 'abs'); hook1.style.cssText += `font:700 ${fs(VERT ? 96 : 92)} var(--font);letter-spacing:-.04em;text-align:center;width:${VERT ? 960 : 1600}px;line-height:1.02`;
+hook1.innerHTML = 'Your buyer asked AI<br>who to choose.';
+// Chat card (persists, morphs)
+const card = el('', 'abs card'); card.style.width = CW + 'px';
+const q = el('', 'abs', card); q.style.cssText += `left:56px;right:56px;top:56px;font:600 ${fs(VERT ? 54 : 46)} var(--font);letter-spacing:-.02em;line-height:1.2;white-space:normal`;
+const qLabel = el('YOU ASKED', 'abs eyebrow', card); qLabel.style.cssText += 'left:56px;top:-56px';
+const ans = el('', 'abs', card); ans.style.cssText += `left:56px;right:56px;top:${VERT ? 250 : 190}px`;
+const ansLabel = el('AI ANSWERED', 'eyebrow', ans);
+const items = ['Northwind', 'Globex', 'Initech'].map((n, i) => {
+  const r = el(`<span style="font:600 ${fs(30)} var(--mono);color:var(--muted);width:46px">${i + 1}.</span><span style="font:600 ${fs(VERT ? 60 : 48)} var(--font);letter-spacing:-.02em">${n}</span>`, 'row', ans);
+  r.style.marginTop = VERT ? '34px' : '24px'; return r;
+});
+const you = el(`<span style="font:600 ${fs(30)} var(--mono);color:var(--miss);width:46px">✕</span><span style="font:600 ${fs(VERT ? 56 : 46)} var(--font);letter-spacing:-.02em;color:var(--miss)">Your company</span><span style="font:500 ${fs(28)} var(--mono);color:var(--miss);margin-left:auto">not mentioned</span>`, 'row', ans);
+you.style.cssText += 'margin-top:34px;padding:20px 24px;border:3px dashed var(--miss);border-radius:22px;margin-left:-26px;margin-right:-26px';
+
+// Scene 3 — stat
+const stat = el('', 'abs'); stat.style.cssText += `text-align:center;width:${VERT ? 940 : 1500}px`;
+stat.innerHTML = `<div style="font:700 ${fs(VERT ? 220 : 200)} var(--font);letter-spacing:-.06em;line-height:1;color:var(--accent)">50%</div>
+<div style="font:600 ${fs(VERT ? 58 : 56)} var(--font);letter-spacing:-.03em;line-height:1.12;margin-top:18px">of B2B software buyers now start<br>their search in an AI chatbot.</div>
+<div style="font:500 ${fs(24)} var(--mono);color:var(--muted);margin-top:30px;letter-spacing:.08em">SOURCE: G2 BUYER SURVEY, 2025</div>`;
+
+// Scene 4 — product: brand line + score + bars
+const brand = el(`<div class="row" style="gap:18px"><div style="width:72px;height:72px;border-radius:18px;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 32px var(--font)">W?</div><div style="font:700 ${fs(64)} var(--font);letter-spacing:-.03em">WhyThem</div></div>`);
+const tag = el('', 'abs'); tag.style.cssText += `font:600 ${fs(VERT ? 58 : 54)} var(--font);letter-spacing:-.03em;text-align:center;width:${VERT ? 940 : 1500}px;line-height:1.1`;
+tag.innerHTML = 'shows who AI recommends<br>instead of you. And why.';
+const panel = el('', 'abs card'); panel.style.width = CW + 'px'; panel.style.height = (VERT ? 1000 : 640) + 'px';
+const dialWrap = el('', 'abs', panel); dialWrap.style.cssText += `left:${VERT ? '50%' : '210px'};top:${VERT ? '250px' : '50%'};transform:translate(-50%,-50%)`;
+dialWrap.innerHTML = `<svg width="300" height="300" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#eee9e2" stroke-width="8"/><circle id="arc" cx="50" cy="50" r="42" fill="none" stroke="#b91c1c" stroke-width="8" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="0 264"/></svg>
+<div id="num" style="position:absolute;inset:0;display:grid;place-items:center;font:700 92px var(--font);letter-spacing:-.04em">0</div>
+<div style="text-align:center;font:600 28px var(--font);color:var(--miss);margin-top:6px">Rarely mentioned</div>`;
+const arc = dialWrap.querySelector('#arc'), num = dialWrap.querySelector('#num');
+const bars = el('', 'abs', panel); bars.style.cssText += `left:${VERT ? 60 : 440}px;right:60px;top:${VERT ? 520 : 150}px`;
+el(`SHARE OF AI ANSWERS`, 'eyebrow', bars).style.marginBottom = '26px';
+const barRows = [['Northwind', 82], ['Globex', 64], ['Initech', 51], ['You', 18]].map(([n, v]) => {
+  const r = el(`<span style="width:${VERT ? 220 : 200}px;font:${n === 'You' ? 700 : 500} ${fs(36)} var(--font)">${n}</span><div class="bar"><i style="width:0;${n === 'You' ? 'background:var(--accent)' : ''}"></i></div><span style="width:100px;text-align:right;font:500 ${fs(32)} var(--mono);color:var(--muted)">0%</span>`, 'row', bars);
+  r.style.marginTop = '28px'; return { r, v, bar: r.querySelector('i'), lab: r.querySelectorAll('span')[1] };
+});
+
+// Scene 5 — pages AI reads
+const pagesTitle = el('', 'abs'); pagesTitle.style.cssText += `font:700 ${fs(VERT ? 72 : 68)} var(--font);letter-spacing:-.04em;text-align:center;width:${VERT ? 960 : 1600}px;line-height:1.05`;
+pagesTitle.innerHTML = 'See the exact pages<br>AI reads before it picks them.';
+const pages = ['“Best CRMs for small teams (2026)”', 'r/sales: “What CRM do you use?”', 'Review site: top-rated CRMs', '“Northwind vs Globex” video'].map((p, i) => {
+  const r = el(`<span style="font:500 ${fs(VERT ? 42 : 34)} var(--font);flex:1;white-space:normal">${p}</span><span style="font:600 ${fs(24)} var(--mono);color:var(--miss);letter-spacing:.06em">YOU'RE MISSING</span>`, 'abs card row');
+  r.style.cssText += `width:${CW}px;padding:${VERT ? 40 : 30}px 44px;border-radius:26px`; return r;
+});
+
+// Scene 6 — plan
+const planTitle = el('', 'abs'); planTitle.style.cssText += `font:700 ${fs(VERT ? 72 : 68)} var(--font);letter-spacing:-.04em;text-align:center;width:${VERT ? 960 : 1600}px;line-height:1.05`;
+planTitle.innerHTML = 'Then get a plan<br>to take the spot.';
+const plan = el('', 'abs card'); plan.style.width = CW + 'px'; plan.style.padding = '48px 56px';
+const tasks = ['Get onto the 4 “best of” lists AI reads', 'Answer buyer questions on your site', 'Show up in the Reddit threads AI quotes'].map((tx, i) => {
+  const r = el(`<div class="chk"></div><span style="font:600 ${fs(VERT ? 44 : 36)} var(--font);letter-spacing:-.01em;white-space:normal">${tx}</span>`, 'row', plan);
+  r.style.marginTop = i ? (VERT ? '46px' : '34px') : '0'; return { r, box: r.querySelector('.chk'), txt: r.querySelector('span') };
+});
+const shareRow = el(['WhatsApp', 'LinkedIn', 'Calendar', 'Notion'].map(s => `<span style="padding:14px 24px;border:2px solid var(--line);border-radius:16px;font:500 ${fs(VERT ? 34 : 28)} var(--font);background:#fff">${s}</span>`).join(''), 'abs row');
+shareRow.style.gap = '16px';
+
+// Scene 7 — CTA
+const cta1 = el('', 'abs'); cta1.style.cssText += `font:700 ${fs(VERT ? 104 : 100)} var(--font);letter-spacing:-.045em;text-align:center;width:${VERT ? 980 : 1700}px;line-height:1.02`;
+cta1.innerHTML = 'Find out <span style="color:var(--accent)">why them.</span>';
+const ctaBtn = el(`<span>Free check · 60 seconds</span>`, 'abs'); ctaBtn.style.cssText += `background:var(--accent);color:#fff;border-radius:28px;padding:34px 56px;font:600 ${fs(48)} var(--font);letter-spacing:-.01em`;
+const url = el('whythem.dev', 'abs'); url.style.cssText += `font:700 ${fs(64)} var(--mono);letter-spacing:-.01em`;
+const engines = el('Checks ChatGPT · Gemini · Perplexity · Claude · Google AI Overviews', 'abs'); engines.style.cssText += `font:500 ${fs(VERT ? 32 : 26)} var(--mono);color:var(--muted);text-align:center;width:${VERT ? 980 : 1600}px;letter-spacing:.02em;line-height:1.5`;
+const fine = el('Independent tool. Not affiliated with any AI provider. Example data.', 'abs'); fine.style.cssText += `font:500 ${fs(20)} var(--mono);color:var(--muted);text-align:center;width:${W - 80}px`;
+
+// ---------- choreography ----------
+const QUESTION = 'What’s the best CRM for a small sales team?';
+function render(t) {
+  t = clamp(t, 0, FILM.duration);
+  // 1. Hook (0–2.2)
+  const hk = E.inOutCubic(range(t, 1.0, 1.6)), hkOut = range(t, 7.6, 8.0);
+  put(hook1, { x: CX, y: lerp(VERT ? H * 0.42 : H * 0.45, VERT ? H * 0.1 : H * 0.11, hk), s: lerp(VERT ? 1.06 : 1.15, VERT ? 0.62 : 0.6, hk), o: 1 - hkOut, blur: hkOut * 10 });
+  // 2. Chat card (1.4–8.0): question types, answer lists competitors, "you" missing
+  const cIn = spring(range(t, 1.3, 2.3)), cOut = E.inCubic(range(t, 7.6, 8.1));
+  const cardY = VERT ? H * 0.52 : H * 0.6;
+  const cardH = VERT ? 840 : 700;
+  card.style.height = cardH + 'px';
+  put(card, { x: CX, y: cardY + (1 - cIn) * 80 - cOut * 40, o: clamp(cIn * 1.4) * (1 - cOut), blur: cOut * 10, s: 1 });
+  q.textContent = '“' + type(QUESTION, t, 1.8, 30) + (t > 1.8 && t < 3.5 && Math.floor(t * 4) % 2 ? '|' : '') + (t >= 3.4 ? '”' : '');
+  put(qLabel, { x: 0, y: 0, o: range(t, 1.5, 1.9), center: false });
+  ansLabel.style.opacity = range(t, 3.6, 3.9);
+  items.forEach((r, i) => { const p = range(t, 3.9 + i * 0.35, 4.3 + i * 0.35); r.style.opacity = E.outCubic(p); r.style.transform = `translateY(${(1 - E.outQuint(p)) * 24}px)`; });
+  const yp = range(t, 5.3, 5.8);
+  you.style.opacity = E.outCubic(yp); you.style.transform = `scale(${lerp(1.08, 1, spring(yp))})`;
+  // shake when "not mentioned" lands
+  const sh = range(t, 5.6, 6.0); if (sh > 0 && sh < 1) you.style.transform += ` translateX(${Math.sin(sh * 30) * (1 - sh) * 10}px)`;
+  // 3. Stat (8.0–11.0)
+  reveal(stat, t, 8.0, 10.6, CX, H / 2);
+  // 4. Brand + score panel (11.0–15.4)
+  const bIn = range(t, 10.9, 11.4), bOut = range(t, 15.0, 15.4);
+  put(brand, { x: CX, y: VERT ? H * 0.12 : H * 0.11, o: E.outCubic(bIn) * (1 - bOut), blur: (1 - bIn) * 10 });
+  reveal(tag, t, 11.2, 15.0, CX, VERT ? H * 0.22 : H * 0.24, 40);
+  const pIn = spring(range(t, 11.6, 12.5));
+  put(panel, { x: CX, y: (VERT ? H * 0.6 : H * 0.66) + (1 - pIn) * 90, o: clamp(pIn * 1.4) * (1 - E.inCubic(bOut)), blur: bOut * 10 });
+  const sc = Math.round(18 * E.outCubic(range(t, 12.2, 13.4)));
+  num.textContent = sc; arc.setAttribute('stroke-dasharray', `${(sc / 100) * 263.9} 264`);
+  barRows.forEach((b, i) => {
+    const p = E.outExpo(range(t, 12.6 + i * 0.25, 13.6 + i * 0.25));
+    b.bar.style.width = b.v * p + '%'; b.lab.textContent = Math.round(b.v * p) + '%';
+  });
+  // 5. Pages AI reads (15.4–18.4)
+  reveal(pagesTitle, t, 15.3, 18.2, CX, VERT ? H * 0.2 : H * 0.17);
+  pages.forEach((r, i) => {
+    const a = 15.8 + i * 0.3, p = range(t, a, a + 0.5), o = range(t, 18.1, 18.4);
+    const y = VERT ? H * 0.38 + i * 230 : H * 0.38 + i * 150;
+    put(r, { x: CX + (1 - E.outQuint(p)) * 120, y, o: E.outCubic(p) * (1 - o), blur: o * 8 });
+  });
+  // 6. Plan (18.4–20.2 overlaps into CTA)
+  reveal(planTitle, t, 18.3, 19.9, CX, VERT ? H * 0.2 : H * 0.15);
+  const plIn = spring(range(t, 18.5, 19.2)), plOut = range(t, 19.9, 20.2);
+  put(plan, { x: CX, y: (VERT ? H * 0.48 : H * 0.48) + (1 - plIn) * 60, o: clamp(plIn * 1.4) * (1 - plOut), blur: plOut * 8 });
+  tasks.forEach((k, i) => {
+    const d = t > 18.9 + i * 0.3;
+    k.box.style.background = d ? 'var(--accent)' : '#fff'; k.box.style.borderColor = d ? 'var(--accent)' : 'var(--line)'; k.box.textContent = d ? '✓' : '';
+    k.txt.style.color = d ? 'var(--muted)' : 'var(--ink)';
+  });
+  const shIn = range(t, 19.2, 19.6);
+  put(shareRow, { x: CX, y: VERT ? H * 0.7 : H * 0.78, o: E.outCubic(shIn) * (1 - plOut), blur: plOut * 8 });
+  // 7. CTA (20.2–22)
+  reveal(cta1, t, 20.1, 99, CX, VERT ? H * 0.34 : H * 0.3);
+  const bp = range(t, 20.5, 21.0);
+  put(ctaBtn, { x: CX, y: VERT ? H * 0.52 : H * 0.55, o: E.outCubic(bp), s: lerp(0.9, 1, spring(bp)) });
+  put(url, { x: CX, y: VERT ? H * 0.62 : H * 0.72, o: E.outCubic(range(t, 20.8, 21.2)) });
+  put(engines, { x: CX, y: VERT ? H * 0.72 : H * 0.83, o: E.outCubic(range(t, 21.0, 21.4)) });
+  put(fine, { x: CX, y: H - 60, o: 0.9 * Math.max(range(t, 3.6, 4.0) * (1 - range(t, 7.6, 8.0)), range(t, 21.1, 21.5)) });
+}
+
+// ---------- playback + render hooks ----------
+function fit() { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `scale(${s})`; }
+const RENDER = qs.has('render'); if (RENDER) document.body.classList.add('render');
+if (!RENDER) { addEventListener('resize', fit); fit(); }
+let playing = !RENDER, t0 = performance.now(), cur = 0;
+const pp = document.getElementById('pp'), scrub = document.getElementById('scrub'), tc = document.getElementById('tc');
+pp.onclick = () => { playing = !playing; pp.textContent = playing ? 'Pause' : 'Play'; t0 = performance.now() - cur * 1000; };
+scrub.oninput = () => { cur = scrub.value / 1000 * FILM.duration; t0 = performance.now() - cur * 1000; render(cur); tc.textContent = cur.toFixed(2) + 's'; };
+function loop(now) { if (playing) { cur = (now - t0) / 1000; if (cur > FILM.duration) { t0 = now; cur = 0; } render(cur); scrub.value = cur / FILM.duration * 1000; tc.textContent = cur.toFixed(2) + 's'; } requestAnimationFrame(loop); }
+window.__film = { ...FILM, W, H, seek: t => { cur = t; render(t); } };
+document.fonts.ready.then(() => { window.__film.ready = true; render(0); requestAnimationFrame(loop); });
+</script>
+</body>
+</html>
