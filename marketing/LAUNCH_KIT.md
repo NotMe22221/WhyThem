@@ -173,6 +173,8 @@ Send only to people who gave their email for the check, one follow-up, with an e
 
 | Video | Best for | Caption angle |
 |---|---|---|
+| `whythem-demo-16x9.mp4` | Product Hunt (via YouTube), website, X, LinkedIn | the product in 32s: type a domain → who wins → sources → plan → price |
+| `whythem-demo-9x16.mp4` | Reels, TikTok, Shorts | same walkthrough on the real mobile site |
 | `whythem-hook-9x16.mp4` | TikTok, Reels, Shorts | "Type your company name. Not on the list?" |
 | `whythem-hook-4x5.mp4` | LinkedIn feed | same |
 | `whythem-promo-9x16` / `-16x9` | Reels/Shorts; X/LinkedIn | the full story |

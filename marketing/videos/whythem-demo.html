@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhyThem — product demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  /* Idea: one browser window, never cut — a cursor walks through the real whythem.dev
+     and the camera follows whatever it touches. Real page captures, real before/after states. */
+  :root{
+    --stage:#EFECE4; --page:#FBFAF8; --ink:#14161A; --muted:#6B6862; --accent:#0F766E; --miss:#C62828; --line:#E4E0D7;
+    --font:"Geist","Helvetica Neue",Arial,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#000;overflow:hidden;font-family:var(--font);color:var(--ink)}
+  #wrap{position:absolute;inset:0;display:grid;place-items:center}
+  #stage{position:relative;overflow:hidden;transform-origin:center;background:radial-gradient(120% 90% at 50% 40%,#F5F3EC 0%,var(--stage) 70%)}
+  .abs{position:absolute;left:0;top:0}
+  .t{position:absolute;left:0;top:0;will-change:transform,opacity}
+  #win{position:absolute;border-radius:var(--r);background:#fff;box-shadow:0 2px 0 rgba(20,22,26,.04),0 40px 90px -20px rgba(20,22,26,.28);overflow:hidden;border:1px solid #E2DED4;transform-origin:50% 0}
+  #bar{position:absolute;left:0;right:0;top:0;background:#fff;border-bottom:1px solid #ECE9E2;display:flex;align-items:center}
+  .dot{width:13px;height:13px;border-radius:50%;background:#DDD8CE;margin-left:9px}
+  #url{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#F3F1EC;border-radius:10px;display:flex;align-items:center;gap:10px;color:#55534D;font-weight:500;white-space:nowrap}
+  #chip{position:absolute;top:50%;transform:translateY(-50%);background:var(--ink);color:#fff;border-radius:999px;font-weight:600;white-space:nowrap}
+  #view{position:absolute;left:0;right:0;bottom:0;background:var(--page);overflow:hidden}
+  .page{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform,opacity,filter}
+  .page img{position:absolute;left:0;display:block}
+  .ov{position:absolute;pointer-events:none}
+  svg.ol{position:absolute;overflow:visible}
+  .cap{position:absolute;left:0;top:0;text-align:center;font-weight:600;letter-spacing:-.025em;line-height:1.08}
+  .cap em{font-style:normal;color:var(--accent)}
+  .cap b{color:var(--miss);font-weight:600}
+  #cursor{position:absolute;left:0;top:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.22));will-change:transform}
+  #ui{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;align-items:center;padding:10px 16px;background:linear-gradient(transparent,rgba(0,0,0,.7));font:12px var(--mono);color:#ddd;opacity:0;transition:opacity .25s}
+  body:hover #ui{opacity:1}
+  #ui button{background:#ffffff1a;color:#fff;border:0;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+  #scrub{flex:1}
+  .render #ui{display:none}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage"><div id="dom" class="abs"></div></div></div>
+<div id="ui"><button id="pp">Pause</button><input id="scrub" type="range" min="0" max="1000" value="0"><span id="tc">0.00s</span></div>
+<script src="demo/meta.js"></script>
+<script src="demo/meta-m.js"></script>
+<script>
+/* ===================== engine (pure function of t) ===================== */
+const qs = new URLSearchParams(location.search);
+const AR = qs.get('ar') || '16x9';
+const TALL = AR === '9x16';
+const W = TALL ? 1080 : 1920, H = TALL ? 1920 : 1080;
+const FILM = { duration: 32, fps: 30, loop: false, W, H };
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const range = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  outCubic: p => 1 - Math.pow(1 - p, 3), outQuint: p => 1 - Math.pow(1 - p, 5),
+  inCubic: p => p * p * p, inOutCubic: p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2,
+  outExpo: p => p === 1 ? 1 : 1 - Math.pow(2, -10 * p), inExpo: p => p === 0 ? 0 : Math.pow(2, 10 * p - 10),
+};
+const spring = (p, zeta = 0.62, freq = 10) => { if (p <= 0) return 0; if (p >= 1) return 1; const wd = freq * Math.sqrt(1 - zeta * zeta); return 1 - Math.exp(-zeta * freq * p) * (Math.cos(wd * p) + (zeta * freq / wd) * Math.sin(wd * p)); };
+const stagger = (t, a, b, i, n, spread = .5) => { const s = b - a, off = s * spread * (n > 1 ? i / (n - 1) : 0); return range(t, a + off, a + off + s * (1 - spread)); };
+const bump = (t, a, d) => { const p = range(t, a, a + d); return Math.sin(p * Math.PI); };
+
+const stage = document.getElementById('stage'), dom = document.getElementById('dom');
+stage.style.width = W + 'px'; stage.style.height = H + 'px'; dom.style.width = W + 'px'; dom.style.height = H + 'px';
+function el(tag, cls, html, parent = dom, css = '') { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (css) e.style.cssText += css; parent.appendChild(e); return e; }
+function put(e, { x = 0, y = 0, s = 1, o = 1, blur = 0 }) { e.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) scale(${s})`; e.style.opacity = o; e.style.filter = blur > .05 ? `blur(${blur}px)` : ''; e.style.visibility = o < .002 ? 'hidden' : ''; }
+
+const M = TALL ? window.META_M : window.META, PWC = M.pw; // page width in CSS px (390 mobile / 1440 desktop)
+const U = (...rs) => { const x = Math.min(...rs.map(r => r.x)), y = Math.min(...rs.map(r => r.y)); return { x, y, w: Math.max(...rs.map(r => r.x + r.w)) - x, h: Math.max(...rs.map(r => r.y + r.h)) - y }; };
+const C = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/* ===================== layout ===================== */
+const K = TALL ? 1.3 : 1;  // UI scale for chrome/captions
+const WIN = TALL ? { x: 110, y: 400, w: 860, h: 1440, bar: 86, r: 56 } : { x: 150, y: 168, w: 1620, h: 1000, bar: 56, r: 18 };
+const VW = WIN.w, VH = Math.min(WIN.h - WIN.bar, H - WIN.y - WIN.bar);
+const ZMIN = TALL ? VW / PWC : 1.0, ZMAX = TALL ? VW / PWC : 2.0, DRIFT = 1.025;
+
+// --- hook
+const hook = el('div', 'cap', TALL ? 'Does AI<br>recommend <b>you?</b>' : 'Does AI recommend <b>you?</b>', dom, `font-size:${TALL ? 132 : 120}px;white-space:nowrap`);
+const hookWords = []; hook.innerHTML = hook.innerHTML.split(/(<br>| )/).map(w => w === '<br>' ? w : w === ' ' ? ' ' : `<span style="display:inline-block">${w}</span>`).join('');
+hook.querySelectorAll('span').forEach(s => hookWords.push(s));
+
+// --- caption
+const cap = el('div', 'cap', '', dom, `font-size:${TALL ? 66 : 52}px;width:${TALL ? 960 : 1600}px;white-space:normal`);
+const CAPS = [
+  [2.6, 5.7, 'Type your website.'],
+  [5.85, 7.5, 'We ask the AI engines your buyers use.'],
+  [7.7, 12.1, 'See who AI recommends <em>instead of you.</em>'],
+  [12.3, 15.15, 'Every engine. Every competitor.'],
+  [15.35, 20.2, 'The pages AI reads before it decides.'],
+  [20.5, 23.2, 'A fix plan your team can run.'],
+  [23.35, 24.6, 'Share it. Schedule it.'],
+  [24.9, 26.4, 'One-time. No subscription.'],
+  [26.55, 28.5, 'Pro Report: <em>$99</em> until Jan 15.'],
+];
+
+// --- window
+const win = el('div', '', '', dom, `left:${WIN.x}px;top:${WIN.y}px;width:${WIN.w}px;height:${WIN.h}px;--r:${WIN.r}px`); win.id = 'win';
+const bar = el('div', '', '', win, `height:${WIN.bar}px`); bar.id = 'bar';
+if (!TALL) for (let i = 0; i < 3; i++) el('div', 'dot', '', bar, i === 0 ? `margin-left:${22 * K}px;width:${13 * K}px;height:${13 * K}px` : `width:${13 * K}px;height:${13 * K}px`);
+const url = el('div', '', `<svg width="${14 * K}" height="${16 * K}" viewBox="0 0 14 16"><rect x="1.5" y="7" width="11" height="8" rx="2" fill="#8A877F"/><path d="M4 7V5a3 3 0 0 1 6 0v2" stroke="#8A877F" stroke-width="1.6" fill="none"/></svg><span></span>`, bar, `font-size:${18 * K}px;padding:${8 * K}px ${22 * K}px;min-width:${TALL ? 470 : 560}px;justify-content:center;${TALL ? 'font-size:22px;left:44%' : ''}`); url.id = 'url';
+const urlText = url.querySelector('span');
+const chip = el('div', '', 'Example data', bar, TALL ? 'right:26px;font-size:15px;padding:7px 12px' : `right:${18 * K}px;font-size:${13 * K}px;padding:${6 * K}px ${12 * K}px`); chip.id = 'chip';
+const view = el('div', '', '', win, `top:${WIN.bar}px`); view.id = 'view';
+
+/* ===================== pages ===================== */
+const PAGES = {
+  home: { a: 2.0, b: 6.1, url: 'whythem.dev', y0: M.home.shot.y0, h: M.home.shot.h },
+  progress: { a: 6.1, b: 7.6, url: 'whythem.dev/t/3f9c2a' },
+  check: { a: 7.6, b: 12.2, url: 'whythem.dev/t/3f9c2a', y0: 0, h: M.check.shot.h },
+  report: { a: 12.2, b: 20.4, url: 'whythem.dev/r/a539a0', y0: M.report.shot.y0, h: M.report.shot.h },
+  plan: { a: 20.4, b: 24.8, url: 'whythem.dev/p/a539a0', y0: 0, h: M.plan.shot.h },
+  pricing: { a: 24.8, b: 99, url: 'whythem.dev/pricing', y0: 0, h: M.pricing.shot.h },
+};
+const imgs = [];
+function page(key) { const p = el('div', 'page', '', view, `width:${PWC}px`); PAGES[key].el = p; return p; }
+function img(p, shot) { return shot.parts.map(pt => { const i = el('img', '', null, p, `top:${pt.y}px;height:${pt.h}px;width:${PWC}px`); i.src = 'demo/' + pt.src; i.part = pt; imgs.push(i); return i; }); }
+const fitW = r => ({ x: r.x, y: r.y, w: Math.min(r.w, PWC - r.x - 6), h: r.h });
+function box(p, r, css) { return el('div', 'ov', '', p, `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;${css}`); }
+function outline(p, r, color, rx = 10, sw = 3) {
+  r = fitW(r);
+  const s = el('div', '', '', p, `position:absolute;left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`);
+  const per = 2 * (r.w + r.h) - (8 - 2 * Math.PI) * rx;
+  s.innerHTML = `<svg class="ol" width="${r.w}" height="${r.h}" style="left:0;top:0"><rect x="0" y="0" width="${r.w}" height="${r.h}" rx="${rx}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-dasharray="${per} ${per}" stroke-dashoffset="${per}"/></svg>`;
+  const rect = s.querySelector('rect'); rect.per = per; return rect;
+}
+function ripple(p, pt) { return box(p, { x: pt.x - 30, y: pt.y - 30, w: 60, h: 60 }, 'border:3px solid var(--accent);border-radius:50%;opacity:0'); }
+
+// home
+const pHome = page('home'); img(pHome, M.home.shot);
+const dm = M.home.domain, btn = M.home.button;
+const cover = box(pHome, { x: dm.x + 2, y: dm.y + 2, w: dm.w - 4, h: dm.h - 4 }, 'background:#fff;border-radius:10px;opacity:0');
+const typedBox = box(pHome, { x: dm.x + 16, y: dm.y, w: dm.w - 20, h: dm.h }, `font:400 14px var(--font);line-height:${dm.h}px;color:var(--ink);white-space:nowrap`);
+const typed = el('span', '', '', typedBox);
+const caret = box(pHome, { x: 0, y: dm.y + 14, w: 1.5, h: 18 }, 'background:var(--ink)');
+const press = box(pHome, btn, 'background:rgba(0,0,0,.22);border-radius:10px;opacity:0');
+const ripDom = ripple(pHome, { x: dm.x + 70, y: dm.y + 23 }), ripBtn = ripple(pHome, C(btn));
+const DOMAIN = 'zenlead.com';
+
+// progress (recreated UI, view coordinates)
+const pProg = el('div', '', '', view, `position:absolute;left:0;top:0;width:${VW}px;height:${VH}px`); PAGES.progress.el = pProg;
+const PK = TALL ? 1.18 : 1.45, PW = 620 * PK;
+const pg = el('div', '', '', pProg, `position:absolute;left:${(VW - PW) / 2}px;top:${VH * (TALL ? .2 : .24)}px;width:${PW}px`);
+el('div', '', 'FREE AI VISIBILITY CHECK · ZENLEAD.COM', pg, `font:500 ${13 * PK}px var(--mono);letter-spacing:.14em;color:var(--muted)`);
+el('div', '', 'Asking AI about zenlead.com…', pg, `font:600 ${40 * PK}px var(--font);letter-spacing:-.025em;margin-top:${14 * PK}px`);
+const ptrack = el('div', '', '', pg, `margin-top:${26 * PK}px;height:${8 * PK}px;border-radius:99px;background:#ECEAE4;overflow:hidden`);
+const pfill = el('div', '', '', ptrack, 'height:100%;width:0;background:var(--accent);border-radius:99px');
+const steps = ['Writing 5 buyer questions', 'Asking ChatGPT', 'Asking Perplexity'].map((s, i) => {
+  const row = el('div', '', '', pg, `display:flex;align-items:center;gap:${14 * PK}px;margin-top:${(i ? 14 : 30) * PK}px;font:500 ${20 * PK}px var(--font)`);
+  const ic = el('div', '', `<svg width="${26 * PK}" height="${26 * PK}" viewBox="0 0 26 26"><circle cx="13" cy="13" r="13" fill="#0F766E"/><path d="M7.5 13.5l3.6 3.6 7.4-8" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`, row, `width:${26 * PK}px;height:${26 * PK}px;border-radius:50%;background:#ECEAE4;display:grid;place-items:center`);
+  const tx = el('span', '', s, row); return { ic: ic.firstChild, tx };
+});
+
+// free-check result: bars wipe in (real empty -> real filled captures)
+const pCheck = page('check'); img(pCheck, M.check.empty);
+const barWipes = M.check.rows.map(r => ({ r, im: img(pCheck, M.check.shot)[0] }));
+const youRow = M.check.rows.find(r => r.you).row;
+const olCheck = outline(pCheck, { x: youRow.x - 12, y: youRow.y - 8, w: youRow.w + 24, h: youRow.h + 16 }, '#C62828', 8);
+const ripCta = ripple(pCheck, C(M.check.ctaBtn));
+
+// report: who wins + sources
+const pRep = page('report'); img(pRep, M.report.shot);
+const rYou = M.report.rows.find(r => r.you).b, rLast = M.report.rows[M.report.rows.length - 1].b;
+const olRep = outline(pRep, { x: rYou.x + 2, y: rYou.y + 1, w: rYou.w - 4, h: rYou.h - 2 }, '#C62828', 8);
+const engineHeads = M.report.heads.slice(4).map(h => h.b);
+const band = box(pRep, { x: 0, y: engineHeads[0].y, w: 10, h: rLast.y + rLast.h - engineHeads[0].y }, 'background:rgba(15,118,110,.09);border-radius:8px;opacity:0');
+const srcMarks = M.report.srcRows.slice(0, 3).map(fitW).map(r => ({ tint: box(pRep, r, 'background:rgba(15,118,110,.07);opacity:0'), bar: box(pRep, { x: r.x, y: r.y + 8, w: 4, h: r.h - 16 }, 'background:var(--accent);border-radius:4px;transform-origin:50% 0') }));
+
+// plan: 0..3 tasks ticked (real captures)
+const pPlan = page('plan'); const planImgs = M.plan.states.map(st => img(pPlan, st));
+const TICKS = [21.5, 22.2, 22.9];
+const ripChecks = M.plan.checks.slice(0, 3).map(c => ripple(pPlan, C(c)));
+
+// pricing
+const pPrice = page('pricing'); img(pPrice, M.pricing.shot);
+const proCard = M.pricing.cards.find(c => c.t.includes('Pro'));
+const olPro = outline(pPrice, { x: proCard.x - 6, y: proCard.y - 6, w: proCard.w + 12, h: proCard.h + 12 }, '#0F766E', 20, 3.5);
+const ripPro = ripple(pPrice, C(M.pricing.proBtn));
+
+/* ===================== camera (per page, page CSS px) ===================== */
+const R = (x, y, w, h) => ({ x, y, w, h });
+const MC = M.check, MP = M.plan, MR = M.report;
+const yr = (r, pad = 40) => R(0, r.y - pad, PWC, r.h + 2 * pad);
+const CAM = TALL ? {
+  home: [{ t: 2.0, r: R(0, 0, PWC, 600) }, { t: 3.1, d: 1.0, r: yr(U(M.home.domain, M.home.button), 60) }],
+  check: [{ t: 7.6, r: R(0, 100, PWC, 500) }, { t: 8.0, d: .8, r: yr(U(MC.dial, MC.card), 50) }, { t: 10.4, d: .8, r: yr(MC.cta) }],
+  report: [{ t: 12.2, r: yr(MR.insteadTable) }, { t: 15.2, d: 1.3, r: yr(U(...MR.srcRows.slice(0, 3))) }],
+  plan: [{ t: 20.4, r: R(0, 100, PWC, 420) }, { t: 20.75, d: .6, r: yr(U(MP.checks[0], MP.checks[2])) }, { t: 23.3, d: .8, r: R(0, 100, PWC, 420) }],
+  pricing: [{ t: 24.8, r: R(0, 100, PWC, 500) }, { t: 26.0, d: .9, r: yr(M.pricing.cards.find(c => c.t.includes('Pro')), 20) }],
+} : {
+  home: [{ t: 2.0, r: R(0, 0, 1440, 820) }, { t: 3.1, d: 1.0, r: R(150, 470, 800, 240) }],
+  check: [{ t: 7.6, r: R(200, 150, 1040, 620) }, { t: 8.0, d: .8, r: R(200, 170, 1040, 460) }, { t: 10.4, d: .8, r: R(200, 600, 1040, 190) }],
+  report: [{ t: 12.2, r: R(150, 2380, 1140, 440) }, { t: 15.2, d: 1.3, r: R(150, 4990, 1140, 520) }],
+  plan: [{ t: 20.4, r: R(330, 100, 780, 560) }, { t: 21.9, d: .8, r: R(330, 380, 780, 560) }, { t: 23.3, d: .8, r: R(330, 110, 780, 250) }],
+  pricing: [{ t: 24.8, r: R(150, 120, 1140, 740) }, { t: 26.3, d: .9, r: R(520, 320, 400, 540) }],
+};
+function fit(r, pg) {
+  const z = clamp(Math.min(VW / r.w, VH / r.h), ZMIN, ZMAX), hw = VW / 2 / z, hh = VH / 2 / z;
+  const cx = PWC <= 2 * hw ? PWC / 2 : clamp(r.x + r.w / 2, hw, PWC - hw);
+  const cy = clamp(r.y + r.h / 2, pg.y0 + hh, Math.max(pg.y0 + hh, pg.y0 + pg.h - hh));
+  return { cx, cy, z };
+}
+for (const k in CAM) CAM[k].forEach(f => f.S = fit(f.r, PAGES[k]));
+function cam(key, t) {
+  const ks = CAM[key]; let i = 0; while (i + 1 < ks.length && ks[i + 1].t <= t) i++;
+  const k = ks[i]; let st;
+  if (i > 0 && t < k.t + k.d) { const f = ks[i - 1].S, p = E.inOutCubic(range(t, k.t, k.t + k.d)); st = { cx: lerp(f.cx, k.S.cx, p), cy: lerp(f.cy, k.S.cy, p), z: lerp(f.z * DRIFT, k.S.z, p) }; }
+  else st = { ...k.S };
+  const ha = i > 0 ? k.t + k.d : k.t, hb = ks[i + 1] ? ks[i + 1].t : PAGES[key].b;
+  if (t >= ha) st.z *= 1 + (DRIFT - 1) * range(t, ha, hb);
+  return st;
+}
+const toStage = (key, pt, t) => { const c = cam(key, t); return { x: WIN.x + VW / 2 + (pt.x - c.cx) * c.z, y: WIN.y + WIN.bar + VH / 2 + (pt.y - c.cy) * c.z }; };
+
+/* ===================== cursor ===================== */
+const CS = TALL ? 58 : 42;
+const cursor = el('div', '', TALL ? `<div style="width:76px;height:76px;border-radius:50%;background:rgba(20,22,26,.16);border:3px solid rgba(20,22,26,.45)"></div>` : `<svg width="${CS}" height="${CS}" viewBox="0 0 24 24"><path d="M4.5 2.5v17l4.6-4.2 3 6.6 2.7-1.2-3-6.5h6.3z" fill="#14161A" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>`); cursor.id = 'cursor';
+const OFF = { off: true };
+const P = (key, pt) => ({ key, pt });
+const MOVES = [
+  [3.0, 3.6, OFF, P('home', { x: dm.x + 70, y: dm.y + 23 })],
+  [5.1, 5.6, P('home', { x: dm.x + 70, y: dm.y + 23 }), P('home', { x: btn.x + btn.w * .55, y: btn.y + btn.h * .6 })],
+  [10.7, 11.4, OFF, P('check', { x: C(M.check.ctaBtn).x + 12, y: C(M.check.ctaBtn).y + 6 })],
+  [21.0, 21.4, OFF, P('plan', C(M.plan.checks[0]))],
+  [21.75, 22.1, P('plan', C(M.plan.checks[0])), P('plan', C(M.plan.checks[1]))],
+  [22.45, 22.8, P('plan', C(M.plan.checks[1])), P('plan', C(M.plan.checks[2]))],
+  [26.9, 27.6, OFF, P('pricing', { x: C(M.pricing.proBtn).x + 20, y: C(M.pricing.proBtn).y + 6 })],
+];
+const VIS = [[3.0, 6.1], [10.7, 12.25], [21.0, 23.5], [26.9, 28.7]];
+const PRESSES = [3.65, 5.7, 11.6, 21.5, 22.2, 22.9, 27.9];
+const where = (w, t) => w.off ? { x: W + 80, y: H * (TALL ? .85 : .9) } : toStage(w.key, w.pt, t);
+function cursorAt(t) {
+  let m = null; for (const mv of MOVES) if (mv[0] <= t) m = mv;
+  if (!m) return where(OFF, t);
+  if (TALL && m[2].off) return { ...where(m[3], t), pop: spring(range(t, m[1] - .35, m[1])) }; // a finger appears; it doesn't fly in
+  const p = E.inOutCubic(range(t, m[0], m[1])), a = where(m[2], t), b = where(m[3], t);
+  const arc = Math.sin(p * Math.PI) * (m[2].off ? 0 : 26);
+  return { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p) - arc };
+}
+
+/* ===================== end card ===================== */
+const endLogo = el('div', 't', `<div style="display:flex;align-items:center;gap:${22 * K}px"><div style="width:${96 * K}px;height:${96 * K}px;border-radius:${22 * K}px;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 ${44 * K}px var(--font);letter-spacing:-.04em">W?</div><div style="font:700 ${70 * K}px var(--font);letter-spacing:-.04em">WhyThem</div></div>`);
+const endLine = el('div', 'cap', TALL ? 'See who AI recommends<br><em>instead of you.</em>' : 'See who AI recommends <em>instead of you.</em>', dom, `font-size:${TALL ? 74 : 64}px;white-space:nowrap`);
+const endUrl = el('div', 't', 'whythem.dev', dom, `font:500 ${TALL ? 52 : 44}px var(--mono);background:#fff;border:2px solid var(--ink);border-radius:${16 * K}px;padding:${14 * K}px ${30 * K}px`);
+const endSub = el('div', 't', 'Free check · 60 seconds · no sign-up', dom, `font:500 ${TALL ? 34 : 28}px var(--font);color:var(--muted);white-space:nowrap`);
+const fine = el('div', 't', 'Example data. Independent tool, not affiliated with any AI provider.', dom, `font:500 ${TALL ? 22 : 19}px var(--mono);color:#8A877F;white-space:nowrap`);
+
+/* ===================== frame ===================== */
+let lastCap = -1, lastUrl = '';
+function pageAlpha(key, t) {
+  const pg = PAGES[key];
+  const a = key === 'home' ? 1 : E.outCubic(range(t, pg.a - .05, pg.a + .25));
+  const b = E.inCubic(range(t, pg.b - .15, pg.b + .1));
+  return { o: a * (1 - b), blur: (1 - a) * 10 + b * 10, s: lerp(.985, 1, a) };
+}
+function render(t) {
+  t = clamp(t, 0, FILM.duration);
+  // hook
+  hookWords.forEach((w, i) => { const p = stagger(t, .15, 1.0, i, hookWords.length, .55); w.style.opacity = E.outCubic(p); w.style.transform = `translateY(${(1 - E.outQuint(p)) * 50}px)`; w.style.filter = p < 1 ? `blur(${(1 - p) * 12}px)` : ''; });
+  const hx = range(t, 2.0, 2.45);
+  put(hook, { x: W / 2, y: H / 2 - hx * 120, o: 1 - E.inCubic(hx), blur: hx * 10, s: 1 + Math.min(t, 2) * .015 });
+
+  // caption
+  let ci = CAPS.findIndex(([a, b]) => t >= a - .02 && t <= b + .02);
+  if (ci !== lastCap) { cap.innerHTML = ci >= 0 ? CAPS[ci][2] : ''; lastCap = ci; }
+  if (ci >= 0) { const [a, b] = CAPS[ci], pin = range(t, a, a + .42), pout = range(t, b - .2, b);
+    put(cap, { x: W / 2, y: (TALL ? 230 : 86) + (1 - E.outQuint(pin)) * 30 - pout * 18, o: E.outCubic(pin) * (1 - pout), blur: (1 - pin) * 10 + pout * 8 }); }
+  else put(cap, { o: 0 });
+
+  // window enter / exit
+  const wi = E.outQuint(range(t, 2.0, 2.9)), wo = range(t, 28.6, 29.2);
+  win.style.transform = `translateY(${(1 - wi) * (H - WIN.y + 60) - E.inCubic(wo) * 50}px) scale(${lerp(.96, 1, wi) * (1 - E.inCubic(wo) * .06)})`;
+  win.style.opacity = t < 1.95 ? 0 : 1 - E.inCubic(wo); win.style.filter = wo > 0 ? `blur(${wo * 8}px)` : '';
+
+  // pages
+  let top = null, topO = 0;
+  for (const key in PAGES) {
+    const pg = PAGES[key], al = pageAlpha(key, t);
+    pg.el.style.display = al.o < .003 ? 'none' : ''; if (al.o < .003) continue;
+    if (al.o > topO) { topO = al.o; top = key; }
+    let blur = al.blur;
+    if (CAM[key]) {
+      const c = cam(key, t), c2 = cam(key, t + 1 / 30);
+      blur += clamp((Math.abs(c2.cy - c.cy) * c.z - 24) / 14, 0, 5); // motion blur on fast scrolls
+      pg.el.style.transform = `translate(${VW / 2 - c.cx * c.z * al.s}px,${VH / 2 - c.cy * c.z * al.s}px) scale(${c.z * al.s})`;
+    }
+    pg.el.style.opacity = al.o; pg.el.style.filter = blur > .05 ? `blur(${blur}px)` : '';
+  }
+  if (top && PAGES[top].url !== lastUrl) { urlText.textContent = lastUrl = PAGES[top].url; }
+
+  // home: type the domain, press the button
+  const n = Math.round(DOMAIN.length * range(t, 3.85, 5.0));
+  typed.textContent = DOMAIN.slice(0, n); cover.style.opacity = n > 0 ? 1 : 0;
+  caret.style.left = (dm.x + 16 + typed.offsetWidth + 1) + 'px';
+  caret.style.opacity = t > 3.7 && t < 5.75 && (t < 5.0 || Math.floor(t * 2.6) % 2 === 0) ? 1 : 0;
+  press.style.opacity = bump(t, 5.68, .22);
+  [[ripDom, 3.65], [ripBtn, 5.7], [ripCta, 11.6], [ripPro, 27.9]].forEach(([r, a]) => { const p = range(t, a, a + .5); r.style.opacity = p > 0 && p < 1 ? (1 - p) * .9 : 0; r.style.transform = `scale(${.3 + E.outCubic(p) * 1.3})`; });
+
+  // progress screen
+  pfill.style.width = (E.inOutCubic(range(t, 6.2, 7.45)) * 100) + '%';
+  steps.forEach((s, i) => { const p = range(t, 6.45 + i * .4, 6.8 + i * .4); s.ic.style.transform = `scale(${spring(p)})`; s.tx.style.opacity = .4 + .6 * E.outCubic(p); });
+
+  // check: bars wipe in, you row outlined
+  barWipes.forEach(({ r, im }, i) => {
+    const p = E.outCubic(stagger(t, 8.35, 9.7, i, barWipes.length, .45)), L = r.track.x - 4, R2 = r.row.x + r.row.w + 4;
+    im.style.clipPath = `inset(${r.row.y - 6}px ${PWC - (L + p * (R2 - L))}px ${M.check.shot.h - (r.row.y + r.row.h + 6)}px ${L}px)`;
+  });
+  olCheck.style.strokeDashoffset = olCheck.per * (1 - E.inOutCubic(range(t, 9.85, 10.35)));
+
+  // report: you row, engine column sweep (wide only), sources rows
+  olRep.style.strokeDashoffset = olRep.per * (1 - E.inOutCubic(range(t, 12.9, 13.4)));
+  if (!TALL) {
+    const sp = range(t, 13.7, 15.0) * (engineHeads.length - 1), i0 = Math.floor(sp), f = E.inOutCubic(sp - i0), a = engineHeads[i0], b = engineHeads[Math.min(i0 + 1, engineHeads.length - 1)];
+    band.style.left = lerp(a.x, b.x, f) + 'px'; band.style.width = lerp(a.w, b.w, f) + 'px';
+    band.style.opacity = E.outCubic(range(t, 13.55, 13.8)) * (1 - range(t, 15.0, 15.3));
+  }
+  srcMarks.forEach((m, i) => { const p = stagger(t, 16.8, 17.9, i, 3, .5); m.tint.style.opacity = E.outCubic(p); m.bar.style.transform = `scaleY(${spring(p)})`; });
+
+  // plan: tick 3 tasks
+  planImgs.forEach((ims, k) => { const o = k === 0 ? 1 : E.outCubic(range(t, TICKS[k - 1] + .02, TICKS[k - 1] + .16)); ims.forEach(im => im.style.opacity = o); });
+  ripChecks.forEach((r, i) => { const p = range(t, TICKS[i], TICKS[i] + .45); r.style.opacity = p > 0 && p < 1 ? (1 - p) * .9 : 0; r.style.transform = `scale(${.2 + E.outCubic(p) * .9})`; });
+
+  // pricing: outline the Pro card
+  olPro.style.strokeDashoffset = olPro.per * (1 - E.inOutCubic(range(t, 26.6, 27.2)));
+
+  // cursor
+  const vis = Math.max(...VIS.map(([a, b]) => range(t, a, a + .01) * (1 - range(t, b - .15, b))));
+  const cp = cursorAt(t), pr = Math.max(...PRESSES.map(a => bump(t, a - .04, .18)));
+  const ox = TALL ? 38 : CS * 4.5 / 24, oy = TALL ? 38 : CS * 2.5 / 24, pop = cp.pop ?? 1;
+  cursor.style.transform = `translate(${cp.x - ox}px,${cp.y - oy}px) scale(${(1 - pr * (TALL ? .25 : .16)) * (TALL ? lerp(.6, 1, pop) : 1)})`;
+  cursor.style.transformOrigin = `${ox}px ${oy}px`;
+  const vo = vis * (TALL ? clamp(pop * 1.4) : 1);
+  cursor.style.opacity = vo; cursor.style.visibility = vo < .01 ? 'hidden' : '';
+
+  // end card
+  const e0 = 29.0, cy = H / 2;
+  const ep = i => range(t, e0 + i * .18, e0 + .6 + i * .18);
+  put(endLogo, { x: W / 2, y: cy - (TALL ? 330 : 230) + (1 - E.outQuint(ep(0))) * 40, o: E.outCubic(ep(0)), blur: (1 - ep(0)) * 10 });
+  put(endLine, { x: W / 2, y: cy - (TALL ? 80 : 70) + (1 - E.outQuint(ep(1))) * 40, o: E.outCubic(ep(1)), blur: (1 - ep(1)) * 10 });
+  put(endUrl, { x: W / 2, y: cy + (TALL ? 170 : 90), o: E.outCubic(ep(2)), s: lerp(.9, 1, spring(ep(2))) });
+  put(endSub, { x: W / 2, y: cy + (TALL ? 290 : 185), o: E.outCubic(ep(3)) });
+  put(fine, { x: W / 2, y: H - (TALL ? 110 : 54), o: E.outCubic(ep(4)) * .9 });
+}
+
+/* ===================== playback + render hooks ===================== */
+function fitStage() { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `scale(${s})`; }
+addEventListener('resize', fitStage); fitStage();
+const RENDER = qs.has('render'); if (RENDER) document.body.classList.add('render');
+let playing = !RENDER, t0 = performance.now(), cur = 0;
+const pp = document.getElementById('pp'), scrub = document.getElementById('scrub'), tc = document.getElementById('tc');
+pp.onclick = () => { playing = !playing; pp.textContent = playing ? 'Pause' : 'Play'; t0 = performance.now() - cur * 1000; };
+scrub.oninput = () => { cur = scrub.value / 1000 * FILM.duration; t0 = performance.now() - cur * 1000; render(cur); tc.textContent = cur.toFixed(2) + 's'; };
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); pp.click(); } });
+function loop(now) {
+  if (playing) { cur = (now - t0) / 1000; if (cur > FILM.duration) { cur = FILM.duration; playing = false; }
+    render(cur); scrub.value = cur / FILM.duration * 1000; tc.textContent = cur.toFixed(2) + 's'; }
+  requestAnimationFrame(loop);
+}
+window.__film = { ...FILM, seek: t => { cur = t; render(t); } };
+Promise.all([document.fonts.ready, ...imgs.map(i => i.decode().catch(() => {}))]).then(() => { window.__film.ready = true; render(0); requestAnimationFrame(loop); });
+</script>
+</body>
+</html>

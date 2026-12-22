@@ -38,7 +38,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 6. `07-leaderboard.png`: a public AI leaderboard
 7. `06-raw-answers.png`: every raw answer, so it can be checked
 
-**Video:** Product Hunt takes video as a YouTube link. Upload `whythem-promo-16x9.mp4` to YouTube (public or unlisted) and paste the link.
+**Video:** Product Hunt takes video as a YouTube link. Upload `whythem-demo-16x9.mp4` (the 32-second product walkthrough on the real site) to YouTube, public or unlisted, and paste the link.
 
 ## First comment (post it the moment the launch goes live)
 
