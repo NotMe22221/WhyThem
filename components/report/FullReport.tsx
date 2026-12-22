@@ -33,6 +33,7 @@ export function FullReport({
   rerun,
   answersHref,
   upgradeLabel,
+  pdfHref,
 }: {
   r: ViewReport;
   upgradeHref?: string;
@@ -40,6 +41,7 @@ export function FullReport({
   shareUrl?: string;
   answersHref?: string;
   upgradeLabel?: string;
+  pdfHref?: string;
   previous?: ViewReport;
   rerun?: React.ReactNode;
 }) {
@@ -94,7 +96,7 @@ export function FullReport({
                 Open action plan
               </Link>
             )}
-            <PrintButton />
+            <PrintButton href={pdfHref} />
           </div>
         </div>
         {shareUrl && (

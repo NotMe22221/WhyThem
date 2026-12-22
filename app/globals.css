@@ -53,10 +53,15 @@ body {
 }
 
 @media print {
+  /* Fallback for Ctrl/Cmd+P. Block layout prints reliably in every browser; flex/sticky can drop pages in Safari and Firefox. */
   .no-print { display: none !important; }
-  body { background: white; }
+  html, body { height: auto !important; background: white; }
+  body { display: block !important; }
   .card { break-inside: avoid; }
-  section { break-inside: avoid-page; }
+  tr { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  .overflow-x-auto { overflow: visible !important; }
+  details > *:not(summary) { display: block; }
 }
 
 .prose-page h1 { @apply mt-3 text-4xl font-semibold tracking-tight; }

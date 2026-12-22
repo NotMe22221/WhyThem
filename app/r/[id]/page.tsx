@@ -74,6 +74,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       previous={previous}
       rerun={rerun}
       answersHref={`/r/${r.id}/answers${q}`}
+      pdfHref={`/api/report/${r.id}/pdf${q}`}
       upgradeLabel={canUpgrade ? `Upgrade to Pro for ${dollars(currentProCents() - UPGRADE_CREDIT_CENTS)} (your $49 counts)` : undefined}
     />
   );
