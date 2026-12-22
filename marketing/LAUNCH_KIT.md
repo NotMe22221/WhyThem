@@ -62,7 +62,7 @@ Attach `whythem-promo-16x9.mp4` or `whythem-hook-4x5.mp4`. Post it natively, not
 - **Positioning:** present it as a tool ("see who AI recommends instead of you" + public leaderboards). PH editors don't feature "reports" or products "mainly built for immediate monetization".
 - **Never ask for upvotes**, in any form. Launches get removed for it. Ask for feedback instead.
 - **Tagline (≤60 chars):** See who ChatGPT recommends instead of you
-- **Description (≤260):** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews the questions your buyers ask, live and several times each. It shows who they recommend instead of you, the pages they cite, and a ranked fix plan. Free check in 60s; one-time reports.
+- **Description (≤500):** use the long description in section 9. The full paste sheet is in `PRODUCT_HUNT.md`.
 - **Topics:** Marketing, SEO, Artificial Intelligence, Analytics
 - **Gallery:**
   1. Hero: the result share card from a real free check (paste a results link and save the preview image)
@@ -198,7 +198,7 @@ Each line's character count is checked to fit its limit.
 - **≤100 chars:** Find out who ChatGPT, Gemini & Perplexity recommend instead of you, and what to fix.
 - **≤160 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews your buyers' questions, then shows who they recommend instead of you and how to fix it.
 - **≤260 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews the questions your buyers ask, live and several times each. See who they recommend instead of you, the pages they cite, and a ranked fix plan. Free 60-second check; one-time reports.
-- **Long (≤500):** Half of B2B buyers now start their search in an AI chatbot. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the third-party pages the engines cite, and turns the gaps into a ranked, evidence-backed fix plan with a free re-run to prove it worked. Free check in 60 seconds; one-time reports from $49.
+- **Long (≤500):** Half of B2B software buyers now start their search in an AI chatbot. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the third-party pages the engines cite, and turns the gaps into a ranked, evidence-backed fix plan with a free re-run to prove it worked. Free check in 60 seconds; one-time reports from $49.
 - **Assets (marketing/assets/):**
   - `logo-512.png`, `logo-240.png`, `logo-128.png`, `wordmark-1200x400.png`
   - Screenshots `01-home.png` … `07-leaderboard.png` (1270×760 @2x, marked "Example data")
