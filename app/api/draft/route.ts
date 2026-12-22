@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { normalizeDomain } from "@/lib/domains";
 import { createReport, getReport, rateLimit, tokenOk, track } from "@/lib/reports";
 import { prepare } from "@/lib/pipeline/runner";
+import { upgradableSnapshot } from "@/lib/upgrade";
 import { getDb, schema } from "@/lib/db";
 import type { Competitor } from "@/lib/pipeline/site";
 
@@ -15,6 +16,8 @@ const Body = z.object({
   email: z.string().email().optional().or(z.literal("")),
   teaserId: z.string().optional(),
   teaserToken: z.string().optional(),
+  upgradeFrom: z.string().optional(),
+  upgradeToken: z.string().optional(),
 });
 
 /** Prepare a draft report: site analysis + competitors + buyer questions, for review before payment. */
@@ -32,7 +35,19 @@ export async function POST(req: NextRequest) {
     const t = await getReport(parsed.data.teaserId);
     if (t && tokenOk(t.accessToken, parsed.data.teaserToken) && t.domain === domain) competitors = (t.competitors as Competitor[]) ?? null;
   }
-  const r = await createReport({ kind: parsed.data.tier, domain, email: parsed.data.email || null, status: "draft", competitors, source: "checkout" });
+  // Upgrading a Snapshot: keep its competitors so the two reports line up.
+  const up = parsed.data.upgradeFrom ? await upgradableSnapshot(parsed.data.upgradeFrom, parsed.data.upgradeToken) : null;
+  const isUp = !!up && up.domain === domain;
+  if (isUp) competitors = (up!.competitors as Competitor[]) ?? competitors;
+  const r = await createReport({
+    kind: parsed.data.tier,
+    domain,
+    email: parsed.data.email || null,
+    status: "draft",
+    competitors,
+    source: isUp ? "upgrade" : "checkout",
+    parentReportId: isUp ? up!.id : null,
+  });
   try {
     const prep = await prepare(r);
     await track("draft_prepared", { domain, tier: parsed.data.tier }, r.id);

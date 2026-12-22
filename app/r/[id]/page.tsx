@@ -10,6 +10,7 @@ import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
 import { RerunPanel } from "@/components/report/RerunPanel";
 import { rerunStatus } from "@/lib/rerun";
+import { upgradableSnapshot } from "@/lib/upgrade";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -35,7 +36,13 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   }
 
   const view = toView(r);
-  const upgradeHref = view.kind === "pro" || view.whiteLabel ? undefined : `/checkout?tier=pro&domain=${encodeURIComponent(r.domain)}`;
+  const canUpgrade = view.kind === "snapshot" && !view.whiteLabel && !!(await upgradableSnapshot(r.id, t));
+  const upgradeHref =
+    view.kind === "pro" || view.whiteLabel
+      ? undefined
+      : canUpgrade
+        ? `/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: t! })}`
+        : `/checkout?tier=pro&domain=${encodeURIComponent(r.domain)}`;
   const q = `?t=${encodeURIComponent(t!)}`;
   // Re-run: compare with the original report.
   const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
@@ -66,6 +73,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       previous={previous}
       rerun={rerun}
       answersHref={`/r/${r.id}/answers${q}`}
+      upgradeLabel={canUpgrade ? "Upgrade to Pro for $100 (your $49 counts)" : undefined}
     />
   );
 }

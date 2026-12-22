@@ -9,6 +9,7 @@ import { lineItem, stripe } from "@/lib/stripe";
 import { normalizeDomain } from "@/lib/domains";
 import { slugKey } from "@/lib/analysis/matcher";
 import { fulfillAgency } from "@/lib/fulfill";
+import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
 
 const ReportBody = z.object({
   tier: z.enum(["snapshot", "pro"]),
@@ -16,6 +17,8 @@ const ReportBody = z.object({
   token: z.string(),
   email: z.string().email(),
   rerun: z.boolean().optional(),
+  upgradeFrom: z.string().optional(),
+  upgradeToken: z.string().optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
@@ -82,10 +85,16 @@ export async function POST(req: NextRequest) {
   // Pro already includes a re-run: never charge for the add-on there.
   const withRerun = !!p.data.rerun && p.data.tier === "snapshot";
   const addons = withRerun ? ["rerun"] : [];
-  const amount = tier.priceCents + (withRerun ? TIERS.rerun.priceCents : 0);
+  // Snapshot -> Pro upgrade: credit what they paid, once, for the same report chain.
+  const up =
+    p.data.tier === "pro" && p.data.upgradeFrom && r.source === "upgrade" && r.parentReportId === p.data.upgradeFrom
+      ? await upgradableSnapshot(p.data.upgradeFrom, p.data.upgradeToken)
+      : null;
+  const credit = up ? UPGRADE_CREDIT_CENTS : 0;
+  const amount = tier.priceCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
   const [order] = await db
     .insert(schema.orders)
-    .values({ tier: p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain } })
+    .values({ tier: up ? "upgrade" : p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain, ...(up ? { upgradeFrom: up.id } : {}) } })
     .returning();
 
   const s = stripe();
@@ -97,7 +106,9 @@ export async function POST(req: NextRequest) {
     await kickoff(r.id);
     return Response.json({ url: `${appUrl}/r/${r.id}?t=${r.accessToken}` });
   }
-  const items = [lineItem(`WhyThem ${tier.name} — ${r.domain}`, tier.priceCents, "One-time AI search visibility report. No subscription.")];
+  const items = up
+    ? [lineItem(`WhyThem Pro Report upgrade — ${r.domain}`, tier.priceCents - credit, `Pro Report with your $${credit / 100} Snapshot payment credited. One-time, no subscription.`)]
+    : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, tier.priceCents, "One-time AI search visibility report. No subscription.")];
   if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
   const session = await s.checkout.sessions.create({
     mode: "payment",

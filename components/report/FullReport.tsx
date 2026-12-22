@@ -32,12 +32,14 @@ export function FullReport({
   previous,
   rerun,
   answersHref,
+  upgradeLabel,
 }: {
   r: ViewReport;
   upgradeHref?: string;
   planHref?: string;
   shareUrl?: string;
   answersHref?: string;
+  upgradeLabel?: string;
   previous?: ViewReport;
   rerun?: React.ReactNode;
 }) {
@@ -598,7 +600,7 @@ export function FullReport({
             </p>
             {!isPro && upgradeHref && (
               <Link href={upgradeHref} className="btn-primary">
-                Get the Pro Report
+                {upgradeLabel ?? "Get the Pro Report"}
               </Link>
             )}
           </div>

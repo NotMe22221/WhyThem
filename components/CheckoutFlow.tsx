@@ -29,6 +29,7 @@ export function CheckoutFlow(props: {
   initialTier: Tier;
   initialDomain: string;
   initialEmail?: string;
+  upgrade?: { id: string; token: string; creditCents: number };
   teaserId?: string;
   teaserToken?: string;
   maxPrompts: Record<Tier, number>;
@@ -52,7 +53,7 @@ export function CheckoutFlow(props: {
       const res = await fetch("/api/draft", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tier, domain, email: email || undefined, teaserId: props.teaserId, teaserToken: props.teaserToken }),
+        body: JSON.stringify({ tier, domain, email: email || undefined, teaserId: props.teaserId, teaserToken: props.teaserToken, upgradeFrom: props.upgrade?.id, upgradeToken: props.upgrade?.token }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
@@ -81,6 +82,8 @@ export function CheckoutFlow(props: {
           token: draft.token,
           email,
           rerun: rerun && tier === "snapshot",
+          upgradeFrom: props.upgrade?.id,
+          upgradeToken: props.upgrade?.token,
           prompts: prompts.filter((p) => p.text.trim().length >= 5).slice(0, props.maxPrompts[tier]),
           competitors: competitors.filter((c) => c.name.trim()),
         }),
@@ -95,15 +98,21 @@ export function CheckoutFlow(props: {
   }
 
   const max = props.maxPrompts[tier];
-  const total = PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0);
+  const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
+  const total = PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-14">
       <p className="eyebrow">Step {draft ? 2 : 1} of 2</p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">{draft ? `Review your report setup for ${draft.brandName}` : "Get your AI visibility report"}</h1>
+      <h1 className="mt-3 text-3xl font-semibold tracking-tight">
+        {draft ? `Review your report setup for ${draft.brandName}` : props.upgrade ? "Upgrade to the Pro Report" : "Get your AI visibility report"}
+      </h1>
+      {props.upgrade && (
+        <p className="mt-2 text-sm text-emerald-800">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro. Same competitors, 50 questions, 6 engines.</p>
+      )}
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:max-w-md">
-        {(["snapshot", "pro"] as Tier[]).map((t) => (
+        {(props.upgrade ? (["pro"] as Tier[]) : (["snapshot", "pro"] as Tier[])).map((t) => (
           <button
             key={t}
             type="button"
@@ -112,7 +121,15 @@ export function CheckoutFlow(props: {
             className={`card p-4 text-left ${tier === t ? "ring-2 ring-accent" : ""}`}
           >
             <p className="text-sm font-medium">{t === "pro" ? "Pro Report" : "Snapshot"}</p>
-            <p className="text-2xl font-semibold">${PRICE[t]}</p>
+            <p className="text-2xl font-semibold">
+              {props.upgrade && t === "pro" ? (
+                <>
+                  ${PRICE[t] - props.upgrade.creditCents / 100} <span className="text-sm font-normal text-muted line-through">${PRICE[t]}</span>
+                </>
+              ) : (
+                `$${PRICE[t]}`
+              )}
+            </p>
             <p className="text-xs text-muted">{props.maxPrompts[t]} questions</p>
           </button>
         ))}

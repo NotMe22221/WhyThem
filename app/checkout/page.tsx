@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { CheckoutFlow } from "@/components/CheckoutFlow";
 import { PRESETS } from "@/lib/pipeline/presets";
 import { getReport, tokenOk } from "@/lib/reports";
+import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
 
 export const metadata: Metadata = { title: "Checkout — WhyThem", robots: { index: false } };
 
@@ -12,15 +13,18 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
   await io();
   const sp = await props.searchParams;
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const tier = s("tier") === "snapshot" ? "snapshot" : "pro";
+  const tier = s("tier") === "snapshot" && !s("upgrade") ? "snapshot" : "pro";
   // Prefill the email the visitor already gave in the free check.
   let initialEmail = "";
   if (s("teaser") && s("tt")) {
     const t = await getReport(s("teaser"));
     if (t && tokenOk(t.accessToken, s("tt"))) initialEmail = t.email ?? "";
   }
+  const up = await upgradableSnapshot(s("upgrade"), s("ut"));
+  if (up) initialEmail = up.email ?? initialEmail;
   return (
     <CheckoutFlow
+      upgrade={up ? { id: up.id, token: s("ut"), creditCents: UPGRADE_CREDIT_CENTS } : undefined}
       initialTier={tier}
       initialDomain={s("domain")}
       initialEmail={initialEmail}
