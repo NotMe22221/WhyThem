@@ -27,6 +27,8 @@ const schema = z.object({
 
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  /** Stripe product tax code (required when Stripe Managed Payments is on). Default: SaaS, business use. */
+  STRIPE_TAX_CODE: z.string().default("txcd_10103001"),
 
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("WhyThem <hello@example.com>"),

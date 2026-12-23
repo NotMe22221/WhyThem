@@ -53,7 +53,8 @@ export function lineItem(name: string, amountCents: number, description?: string
     price_data: {
       currency: "usd",
       unit_amount: amountCents,
-      product_data: { name, ...(description ? { description } : {}) },
+      // A tax code is required when Stripe Managed Payments is on (Stripe as merchant of record), harmless otherwise.
+      product_data: { name, tax_code: env.STRIPE_TAX_CODE.trim(), ...(description ? { description } : {}) },
     },
   };
 }
