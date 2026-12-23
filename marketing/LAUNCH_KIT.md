@@ -3,7 +3,7 @@
 Everything here is ready to paste. **[Brackets]** mark the bits only you can fill in: your name, your story, real numbers.
 
 **Before you post anything**
-- Check every number against the live site. The facts below match it as of Dec 22 2026.
+- Check every number against the live site. The facts below match it as of Dec 23 2026.
 - Never invent testimonials, user counts or results.
 - Name AI products in plain text only: no logos, nothing implying a partnership. Add "Not affiliated with any AI provider" where it fits.
 - The launch deadline is real: Pro is $99 until Jan 15, then $149. Don't extend it quietly, and don't add countdown timers.
@@ -17,7 +17,7 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 | Pro Report | **$99 launch price until Jan 15**, then $149. 50 questions × 6 engines (adds a live web answer), 3 runs on the main engines. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
 | Every paid report | Action plan checklist (share on WhatsApp or LinkedIn; export to calendar, Notion, Trello or Asana), every raw AI answer with its sources, 7-day money-back guarantee |
 | Agencies | One free white-label trial report; $129 for 3, $399 for 10 ($39.90 each); $999 for 25 Snapshot + 5 Pro. Credits never expire. 30% referral commission on purchases made through your link |
-| Method | Live answers with web search on, several runs per question, mention *rate* with confidence ranges (not a fake "rank"), fix plan ranked by published evidence |
+| Method | Live answers with web search on, up to 3 runs per question (ChatGPT, Gemini, Perplexity), mention *rate* with confidence ranges (not a fake "rank"), fix plan ranked by published evidence |
 | Site | https://www.whythem.dev · leaderboards at /ai-leaderboard · method at /methodology |
 
 **One-liner:** See who ChatGPT recommends instead of you, and what to fix.
@@ -28,7 +28,7 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 
 ## 1. LinkedIn launch post (founder voice)
 
-> Half of B2B software buyers now start their search in an AI chatbot (G2, 2025).
+> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026).
 >
 > So I asked ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions buyers ask about [a category you know], live, several times each.
 >
@@ -44,7 +44,7 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 >
 > [One sentence about why you care / who you are.]
 
-Attach `whythem-promo-16x9.mp4` or `whythem-hook-4x5.mp4`. Post it natively, not as a YouTube link.
+Attach `videos/whythem-cut30-1x1-captioned.mp4` (square, captioned). Post it natively, not as a YouTube link.
 
 ## 2. X thread
 
@@ -57,7 +57,7 @@ Attach `whythem-promo-16x9.mp4` or `whythem-hook-4x5.mp4`. Post it natively, not
 ## 3. Product Hunt
 
 - **Name:** WhyThem
-- **Launch date:** **Monday Jan 11** at 12:01 AM PT. Schedule it 1–30 days ahead. Don't launch during the holidays (Dec 22 – Jan 5): fewer people browse and top launches get a fraction of the usual upvotes.
+- **Launch date:** **Tuesday Jan 5** at 12:01 AM PT. Schedule it 1–30 days ahead. Not during the holiday week (fewer buyers at work), and early enough to leave 10 days of the real $99 launch price. Full paste sheet and day plan: `PRODUCT_HUNT.md`.
 - **Account:** create a *personal* PH account **today**. New accounts must wait a week before posting, unless they subscribe to the PH newsletter. Company accounts can't post.
 - **Positioning:** present it as a tool ("see who AI recommends instead of you" + public leaderboards). PH editors don't feature "reports" or products "mainly built for immediate monetization".
 - **Never ask for upvotes**, in any form. Launches get removed for it. Ask for feedback instead.
@@ -216,18 +216,19 @@ Each line's character count is checked to fit its limit.
 
 ---
 
-## 10. Launch calendar (Dec 22 → Jan 20)
+## 10. Launch calendar (Dec 23 → Jan 20)
 
 | When | Do |
 |---|---|
-| **Dec 22–23** | Create the Product Hunt account (personal). Get an email on your domain (e.g. hello@whythem.dev), which some directories require. Submit: **G2** (category "AI Search Visibility Optimization Tools"), **Capterra** (now through G2's form), **SaaSHub**, **AlternativeTo** (slow queue, so start now), **Crunchbase**, **Future Tools**, **Supertools** (email support@therundown.ai). |
-| **Dec 24–27** | Build and publish 3–5 leaderboards (`/admin/leaderboards`). Schedule the PH launch for Jan 11. Post the first LinkedIn video. |
-| **Dec 28–30** | Indie Hackers story post (Self Promotion flair), r/SideProject post. Run `/admin/prospects` on the agency list. |
-| **Sun Jan 3, ~7pm ET** | Show HN, written by you, not AI. |
-| **Mon Jan 4** | Peerlist launch. Data pitches with leaderboard links to Search Engine Land (news tip), SEOFOMO (Aleyda Solis's contact page), Source of Sources / Qwoted. |
-| **Jan 5–8** | Slack promo channels (Superpath #promotion, CRO Growth Hacks #shameless_plug). Agency outreach batch 2. Ask your first buyers for a G2 review. |
-| **Mon Jan 11** | **Product Hunt launch.** Reply to every comment all day. |
-| **Fri Jan 15** | "Launch price ends tonight" email to people who ran a free check and gave their email. One email, true deadline. |
+| **Wed Dec 23** | **Soft launch** (posts ready in `SOFT_LAUNCH.md`): LinkedIn + X with the 30-second square video, Indie Hackers, r/SideProject. Create the Product Hunt account. Start directory profiles: **G2**, **Capterra**, **SaaSHub**, **AlternativeTo** (slow queue), **Crunchbase**, **Future Tools**. |
+| **Dec 24–27** | Light touch over Christmas: reply to comments. In `/admin`, run a fresh sample report and publish 3–5 leaderboards. |
+| **Dec 28–30** | Schedule the Product Hunt launch for Jan 5. Upload the launch film to YouTube. Run `/admin/prospects` on the agency list; first outreach batch (15 a day, hand-written). |
+| **Mon Jan 4** | Message the 10–20 people you lined up: "launching tomorrow, I'd love your feedback". Run a free check on the live site to confirm all engines answer. |
+| **Tue Jan 5** | **Product Hunt launch.** Follow the hour-by-hour plan in `PRODUCT_HUNT.md`; reply to every comment all day. |
+| **Wed Jan 6** | Follow-up email to free-check users from launch week (consented only). LinkedIn thank-you post with real numbers. |
+| **Thu Jan 7, ~7pm ET** | Show HN, written by you, not AI (only if you're comfortable with technical scrutiny). |
+| **Jan 7–12** | Peerlist launch. Data pitches with leaderboard links (Search Engine Land news tip, SEOFOMO, Qwoted). Slack promo channels (Superpath #promotion, CRO Growth Hacks #shameless_plug). Agency outreach batch 2. Ask first buyers for a G2 review. |
+| **Fri Jan 15** | "Launch price ends tonight" email to people who ran a free check and consented. One email, true deadline. Then swap the Product Hunt and YouTube videos for the evergreen versions. |
 | **Jan 16–20** | Indie Hackers milestone post with real revenue. Final agency push. |
 
 ### Skip or deprioritise (from the research)

@@ -1,14 +1,22 @@
 # Product Hunt: paste sheet
 
-Launch: **Monday January 11, 2027, 12:01 AM Pacific**, the last week of the $99 launch price.
+Launch: **Tuesday January 5, 2027, 12:01 AM Pacific.**
+- Buyers are back at work and planning the new year.
+- Tuesday is one of the strongest Product Hunt days.
+- 10 days of the real $99 launch price follow, plus two weeks of contest after launch.
+
 Every file below is in `marketing/assets/` or `marketing/videos/`.
 
-## Today: create the account (about 5 minutes)
+## Before launch (Dec 23 → Jan 4)
 
-1. Go to producthunt.com, sign up as **yourself** (personal account, your real name and photo). Company accounts can't post.
-2. New accounts wait **one week** before they can post. Subscribing to the Product Hunt newsletter during sign-up gives access straight away.
-3. Fill in your profile: photo, headline (e.g. "Building WhyThem"), and your X and LinkedIn links.
-4. Spend the next few days being a normal member: upvote and comment on launches you genuinely like. An account that only shows up on launch day carries less weight.
+- [ ] **Product Hunt account** (personal, your real name and photo). New accounts must wait **one week** before posting, so create it by **Dec 28** at the latest. Subscribing to the newsletter at sign-up removes the wait.
+- [ ] Be a normal member for a few days: upvote and comment on launches you genuinely like.
+- [ ] **Schedule the launch** (scheduling opens 1–30 days ahead): Tue Jan 5, 12:01 AM PT.
+- [ ] **YouTube:** upload `videos/whythem-launch-film-16x9.mp4` (public or unlisted) with captions from `videos/whythem-launch-film.srt`. Paste the link into Product Hunt's video field.
+- [ ] **New sample report:** `/admin` → "Create the public sample report" (about $6). The current sample was run while two engines were down.
+- [ ] **3–5 AI leaderboards published** (`/admin/leaderboards`, about $5 each), so the first comment can link real data. If none are published, delete the leaderboard line from the first comment.
+- [ ] **Run one free check** on the live site the day before. It confirms the engines are answering.
+- [ ] **Line up 10–20 people** who'll genuinely want to see it (friends, founders, past colleagues). Tell them you're launching on Jan 5. **Don't ask them for upvotes.**
 
 ## The submission form
 
@@ -22,47 +30,54 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 | **Pricing** | Free options (free check; paid one-time reports) |
 | **Thumbnail** | `thumbnail-240.gif` (animated). Plain alternative: `logo-240.png` |
 | **Makers** | You |
-| **Launch date** | Schedule for Mon Jan 11, 12:01 AM PT (scheduling opens 1–30 days ahead) |
+| **Launch date** | Tue Jan 5, 12:01 AM PT |
 
-**Description** (max 500; this is 492):
+**Description** (max 500; this is 497):
 
-> Half of B2B software buyers now start their search in an AI chatbot. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the third-party pages the engines cite, and turns the gaps into a ranked, evidence-backed fix plan with a free re-run to prove it worked. Free check in 60 seconds; one-time reports from $49.
+> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and up to 3 times each, measures how often each brand is mentioned, maps the pages the engines cite, and turns the gaps into a ranked fix plan with a free re-run. Free check in 60 seconds; one-time reports from $49.
 
-**Gallery** (upload in this order; each is 1270×760 at 2× and labelled "Example data"):
+**Gallery** (upload in this order; each is 1270×760 at 2×, from the redesigned site, and labelled "Example data"):
 
-1. `01-home.png`: the headline, which states the whole pitch
+1. `01-home.png`: the headline and an example report next to the free check
 2. `03-who-wins.png`: who gets recommended instead, per engine
 3. `04-sources.png`: the pages AI reads, with what to do about each
 4. `02-scorecard.png`: the scorecard
-5. `05-action-plan.png`: the shareable action plan
-6. `06-raw-answers.png`: every raw answer, so it can be checked
+5. `05-action-plan.png`: the action plan you can tick off and share
+6. `06-raw-answers.png`: every raw answer, so the numbers can be checked
 
-**Video:** Product Hunt takes video as a YouTube link.
-- Upload `marketing/videos/whythem-launch-film-16x9.mp4` (the 64-second launch film with voiceover) to YouTube, public or unlisted, and paste the link.
-- Add `whythem-launch-film.srt` as the YouTube captions.
-- After Jan 15, swap in `whythem-launch-film-evergreen-16x9.mp4`, which has no $99 line.
-- The 32-second silent walkthrough (`whythem-demo-16x9.mp4`) works as a second gallery item.
+**Video:** the YouTube link to `whythem-launch-film-16x9.mp4` (64 s, voiceover, captions). After Jan 15, swap it for `whythem-launch-film-evergreen-16x9.mp4`, which has no $99 line.
 
 ## First comment (post it the moment the launch goes live)
 
-Edit this into your own voice. It should sound like you, because people will reply to you.
+Edit this into your own voice. People will reply to you, so it has to sound like you.
 
 > Hi Product Hunt! I'm [name].
 >
-> I kept seeing founders paste a single ChatGPT screenshot and either panic or celebrate. But one answer tells you almost nothing, because AI answers change every time you ask.
+> I kept seeing founders paste a single ChatGPT screenshot and either panic or celebrate. But one answer tells you almost nothing: in a SparkToro study, AI tools gave the same list of brands less than 1% of the time.
 >
-> WhyThem asks the questions your buyers ask, many times, across ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews. It reports how *often* you're mentioned (with confidence ranges, not a fake "rank") and shows which third-party pages the engines read before recommending your competitors. The fix plan is ranked by published evidence, not by what's easiest to sell.
+> So WhyThem asks the questions your buyers ask, live and several times each, across ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews. It reports how *often* you're mentioned, with confidence ranges instead of a fake "rank". It shows which third-party pages the engines read before recommending your competitors. And the fix plan is ranked by published evidence, not by what's easiest to sell.
 >
-> - The free check takes about 60 seconds, with no sign-up.
-> - Paid reports are one-time, not another monthly subscription.
-> - There are free public leaderboards at whythem.dev/ai-leaderboard.
+> - The free check takes about 60 seconds and needs no sign-up.
+> - Paid reports are one-time: no monthly subscription. Every number links to the raw AI answer behind it.
+> - [Only if published:] Free public leaderboards of who AI recommends per category: whythem.dev/ai-leaderboard
 >
-> I'd love your feedback, especially on whether the buyer questions it generates match how *your* customers actually search. Ask me anything about the method.
+> I'd love your feedback, especially on whether the buyer questions it writes match how *your* customers actually search. Ask me anything about the method.
+
+## Launch day plan (times in Pacific)
+
+| Time | Do |
+|---|---|
+| **12:01 AM** | Launch goes live. Post the first comment straight away. |
+| **6–8 AM** | Post on LinkedIn and X: "We're live on Product Hunt today. I'd love your feedback." Use `videos/whythem-cut30-1x1-captioned.mp4`, with the Product Hunt link in the first comment, not the post. Message the people you lined up, one by one, with the same wording. |
+| **All day** | Reply to every comment within about 30 minutes. Be specific and honest; say "good point, adding it" when it's true. |
+| **Midday** | A short update comment: one thing you learned from the morning's feedback. |
+| **Evening** | Thank-you post on LinkedIn with real numbers (free checks run, feedback themes). Never invent numbers. |
+| **Next day** | Email everyone who ran a free check that week and gave consent. Product Hunt traffic converts over the following days, not just on launch day. |
 
 ## Launch day rules
 
 - **Never ask for upvotes**, anywhere: not in posts, DMs, emails or the first comment. Product Hunt removes launches for it. "We're live on Product Hunt, I'd love your feedback" is fine.
-- Don't buy upvotes or join upvote-swap groups. They get detected and the launch gets buried.
-- Reply to every comment, all day. Activity in the comments is what keeps a launch visible.
-- Post the launch on LinkedIn and X with `whythem-launch-4x5.mp4` or `whythem-hook-4x5.mp4`.
-- Product Hunt editors pass on things that look like "reports" or pure money-makers. In comments, talk about the tool, the method and the free leaderboards.
+- Don't buy upvotes or join upvote-swap groups. They get detected, and the launch gets buried.
+- Reply to every comment, all day. Comment activity is what keeps a launch visible.
+- Product Hunt editors pass on things that look like pure "reports" or money-makers. In comments, talk about the tool, the method and the free leaderboards.
+- Contest rule: no purchases by you or friends using your money. Real customers only.
