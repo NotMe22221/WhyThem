@@ -7,6 +7,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { appUrl } from "@/lib/env";
 import { INDEPENDENCE } from "@/lib/seo";
+import { ARTICLES } from "@/lib/content-pages";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -69,6 +70,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link href="/legal/refunds">Refunds</Link>
             </div>
           </div>
+          <nav aria-label="Guides" className="mx-auto mt-6 flex max-w-6xl flex-wrap gap-x-5 gap-y-2 px-5 text-xs">
+            <span className="font-medium text-foreground">Guides:</span>
+            {ARTICLES.map((a) => (
+              <Link key={a.path} href={a.path}>
+                {a.short}
+              </Link>
+            ))}
+          </nav>
         </footer>
       </body>
     </html>

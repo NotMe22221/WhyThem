@@ -48,7 +48,7 @@ export default function Home() {
             <span key={e} className="rounded-full border border-line bg-white px-3 py-1">{e}</span>
           ))}
         </div>
-        <p className="mt-2 text-xs text-muted">Live answers with web search on, not training data. Every answer is saved so you can check it.</p>
+        <p className="mt-2 text-xs text-muted">Live answers with web search on, not training data. Paid reports show every raw answer, so you can check our numbers.</p>
         <p className="mt-1 text-xs text-muted">{INDEPENDENCE}</p>
       </section>
 

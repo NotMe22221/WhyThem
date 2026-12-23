@@ -15,4 +15,11 @@ export const PUBLIC_PAGES: { path: string; title: string; updated: string; llms?
 ];
 
 /** Guides and research pages (answer-first articles). Added here when they are published. */
-export const ARTICLES: { path: string; title: string; updated: string; summary: string }[] = [];
+export const ARTICLES: { path: string; title: string; short: string; updated: string; summary: string }[] = [
+  { path: "/free-ai-visibility-checker", title: "Free AI visibility checker: see who ChatGPT recommends", short: "Free AI visibility checker", updated: "2026-12-23", summary: "What the free 60-second check measures, how to read the result, and how it compares with other free checkers." },
+  { path: "/guides/check-if-chatgpt-recommends-your-brand", title: "How do I check if ChatGPT recommends my brand?", short: "Check if ChatGPT recommends you", updated: "2026-12-23", summary: "A free by-hand method: unbranded buyer questions, a clean session with search on, 3 runs each, and a tracking table." },
+  { path: "/why-ai-recommends-your-competitor", title: "Why does ChatGPT recommend my competitor? What the research says", short: "Why AI recommends your competitor", updated: "2026-12-23", summary: "What AI assistants read before recommending a brand, the reasons competitors win, and what to fix first, ranked by evidence." },
+  { path: "/ai-visibility-audit-cost", title: "What does an AI visibility (GEO) audit cost in 2026?", short: "What a GEO audit costs", updated: "2026-12-23", summary: "Price bands for AI visibility audits and monitoring tools, what each level includes, and how to judge any audit." },
+  { path: "/compare", title: "AI visibility tools compared: Profound, Peec AI, Otterly", short: "AI visibility tools compared", updated: "2026-12-23", summary: "One-time report or monitoring subscription: pricing model, engines, raw answers and fixes compared, as of December 2026." },
+  { path: "/research/llms-txt-schema-evidence", title: "Does llms.txt work? What the evidence says (December 2026)", short: "Does llms.txt work?", updated: "2026-12-23", summary: "The studies on llms.txt and schema markup and AI citations, with sample sizes and dates, and what correlates instead." },
+];
