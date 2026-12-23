@@ -6,6 +6,18 @@ const nextConfig: NextConfig = {
   // Migrations are read from disk at runtime (auto-applied on first DB connection).
   outputFileTracingIncludes: { "/**": ["./drizzle/**/*"], "/api/report/[id]/pdf": ["./lib/pdf/fonts/**/*"] },
   partialPrefetching: true,
+  // The old vercel.app address serves a duplicate site: send people (and search engines) to the real domain.
+  // /api/* is excluded so Stripe webhooks and scheduled jobs that still call the old host keep working.
+  async redirects() {
+    return [
+      {
+        source: "/:path((?!api/).*)",
+        has: [{ type: "host", value: "whythem.vercel.app" }],
+        destination: "https://www.whythem.dev/:path",
+        permanent: true,
+      },
+    ];
+  },
   // Local-only embedded Postgres: load from node_modules instead of bundling (bundling breaks its file URLs).
   serverExternalPackages: ["@electric-sql/pglite"],
   turbopack: {

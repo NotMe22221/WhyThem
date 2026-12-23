@@ -51,10 +51,16 @@ export const isProd = env.NODE_ENV === "production";
  * Public base URL for redirects and email links. Explicit setting wins; on Vercel fall back to the
  * production domain (or this deployment's URL on previews) so links never point at localhost.
  */
+/** The one public address of the live site. Production links always use it, never a *.vercel.app host. */
+export const PRODUCTION_ORIGIN = "https://www.whythem.dev";
 function resolveAppUrl() {
   const explicit = env.NEXT_PUBLIC_APP_URL?.trim();
+  if (process.env.VERCEL_ENV === "production") {
+    // A stale NEXT_PUBLIC_APP_URL (localhost or the vercel.app host) must never leak into emails, Stripe or SEO.
+    if (explicit && !/localhost|127\.0\.0\.1|\.vercel\.app/i.test(explicit)) return explicit;
+    return PRODUCTION_ORIGIN;
+  }
   if (explicit && !(process.env.VERCEL && /localhost|127\.0\.0\.1/.test(explicit))) return explicit;
-  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return "http://localhost:3000";
 }
