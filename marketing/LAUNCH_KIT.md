@@ -57,7 +57,7 @@ Attach `videos/whythem-cut30-evergreen-1x1-captioned.mp4` (square, captioned). P
 ## 3. Product Hunt
 
 - **Name:** WhyThem
-- **Launch date:** **Tuesday Jan 5** at 12:01 AM PT. Schedule it 1–30 days ahead. Not during the holiday week (fewer buyers at work), and early enough to leave 10 days of the real $99 launch price. Full paste sheet and day plan: `PRODUCT_HUNT.md`.
+- **Launch date:** **Tuesday Dec 29** at 12:01 AM PT (scheduled), with a second wave Jan 4–5 when buyers are back at work. Full paste sheet and day plan: `PRODUCT_HUNT.md`.
 - **Account:** create a *personal* PH account **today**. New accounts must wait a week before posting, unless they subscribe to the PH newsletter. Company accounts can't post.
 - **Positioning:** present it as a tool ("see who AI recommends instead of you" + public leaderboards). PH editors don't feature "reports" or products "mainly built for immediate monetization".
 - **Never ask for upvotes**, in any form. Launches get removed for it. Ask for feedback instead.
@@ -215,16 +215,16 @@ Each line's character count is checked to fit its limit.
 
 | When | Do |
 |---|---|
-| **Wed Dec 23** | **Soft launch** (posts ready in `SOFT_LAUNCH.md`): LinkedIn + X with the 30-second square video, Indie Hackers, r/SideProject. Create the Product Hunt account. Start directory profiles: **G2**, **Capterra**, **SaaSHub**, **AlternativeTo** (slow queue), **Crunchbase**, **Future Tools**. |
-| **Dec 24–27** | Light touch over Christmas: reply to comments. In `/admin`, run a fresh sample report and publish 3–5 leaderboards. |
-| **Dec 28–30** | Schedule the Product Hunt launch for Jan 5. Upload the launch film to YouTube. Run `/admin/prospects` on the agency list; first outreach batch (15 a day, hand-written). |
-| **Mon Jan 4** | Message the 10–20 people you lined up: "launching tomorrow, I'd love your feedback". Run a free check on the live site to confirm all engines answer. |
-| **Tue Jan 5** | **Product Hunt launch.** Follow the hour-by-hour plan in `PRODUCT_HUNT.md`; reply to every comment all day. |
-| **Wed Jan 6** | Follow-up email to free-check users from launch week (consented only). LinkedIn thank-you post with real numbers. |
+| **Wed Dec 23** | **Soft launch** (posts in `SOFT_LAUNCH.md`): LinkedIn + X with the 30-second square video, Indie Hackers, r/SideProject. Start directory profiles: **G2**, **Capterra**, **SaaSHub**, **AlternativeTo** (slow queue), **Crunchbase**, **Future Tools**. |
+| **Dec 24–26** | In `/admin`: fresh sample report, 3–5 leaderboards. Upload the launch film to YouTube. |
+| **Sun Dec 27** | Fill in the Product Hunt draft (form, gallery, video link). First comment ready. |
+| **Mon Dec 28** | Message the 10–20 people you lined up ("launching tomorrow, I'd love your feedback"). Run a free check on the live site. |
+| **Tue Dec 29** | **Product Hunt launch.** Hour-by-hour plan in `PRODUCT_HUNT.md`; reply to every comment all day. |
+| **Dec 30–31** | Reply to late comments; fix anything people found confusing. Light outreach. |
+| **Mon Jan 4 – Tue Jan 5** | **Second wave:** "launched last week, here's what I learned" post with real numbers; follow-up email to consented free-check users; daily outreach restarts (15 a day). |
 | **Thu Jan 7, ~7pm ET** | Show HN, written by you, not AI (only if you're comfortable with technical scrutiny). |
 | **Jan 7–12** | Peerlist launch. Data pitches with leaderboard links (Search Engine Land news tip, SEOFOMO, Qwoted). Slack promo channels (Superpath #promotion, CRO Growth Hacks #shameless_plug). Agency outreach batch 2. Ask first buyers for a G2 review. |
-| **Fri Jan 15** | Share a real milestone ("Pro is now $X after N reports") if true. Then swap the Product Hunt and YouTube videos for the evergreen versions. |
-| **Jan 16–20** | Indie Hackers milestone post with real revenue. Final agency push. |
+| **Jan 13–20** | Share real milestones ("Pro is now $X after N reports") only if true. Indie Hackers milestone post with real revenue. Final agency push before the contest closes on Jan 20. |
 
 ### Skip or deprioritise (from the research)
 

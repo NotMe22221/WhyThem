@@ -1,22 +1,22 @@
 # Product Hunt: paste sheet
 
-Launch: **Tuesday January 5, 2027, 12:01 AM Pacific.**
-- Buyers are back at work and planning the new year.
-- Tuesday is one of the strongest Product Hunt days.
-- Early-buyer pricing makes launch day matter: the Pro Report starts at $49 and goes up $30 after every 10 real sales, so the first buyers get the best price. Two weeks of contest follow.
+Launch: **Tuesday December 29, 2026, 12:01 AM Pacific** (scheduled).
+- Holiday week means fewer competing launches, so it's easier to place well.
+- It also means fewer buyers at work. That's why the plan below adds a second wave on **Mon Jan 4 – Tue Jan 5**, when people are back.
+- Early-buyer pricing makes launch day matter: the Pro Report starts at $49 and goes up $30 after every 10 real sales, so the first buyers get the best price.
 
 Every file below is in `marketing/assets/` or `marketing/videos/`.
 
-## Before launch (Dec 23 → Jan 4)
+## Before launch (Dec 23 → Dec 28)
 
-- [ ] **Product Hunt account** (personal, your real name and photo). New accounts must wait **one week** before posting, so create it by **Dec 28** at the latest. Subscribing to the newsletter at sign-up removes the wait.
-- [ ] Be a normal member for a few days: upvote and comment on launches you genuinely like.
-- [ ] **Schedule the launch** (scheduling opens 1–30 days ahead): Tue Jan 5, 12:01 AM PT.
-- [ ] **YouTube:** upload `videos/whythem-launch-film-evergreen-16x9.mp4` (public or unlisted) with captions from `videos/whythem-launch-film-evergreen.srt`. Paste the link into Product Hunt's video field.
-- [ ] **New sample report:** `/admin` → "Create the public sample report" (about $6). The current sample was run while two engines were down.
-- [ ] **3–5 AI leaderboards published** (`/admin/leaderboards`, about $5 each), so the first comment can link real data. If none are published, delete the leaderboard line from the first comment.
-- [ ] **Run one free check** on the live site the day before. It confirms the engines are answering.
-- [ ] **Line up 10–20 people** who'll genuinely want to see it (friends, founders, past colleagues). Tell them you're launching on Jan 5. **Don't ask them for upvotes.**
+- [x] **Launch scheduled** for Tue Dec 29, 12:01 AM PT.
+- [ ] Be a normal member until then: upvote and comment on a few launches you genuinely like each day.
+- [ ] **By Dec 26 — YouTube:** upload `videos/whythem-launch-film-evergreen-16x9.mp4` (public or unlisted) with captions from `videos/whythem-launch-film-evergreen.srt`. Paste the link into Product Hunt's video field.
+- [ ] **By Dec 26 — new sample report:** `/admin` → "Create the public sample report" (about $6). The current sample was run while two engines were down.
+- [ ] **By Dec 27 — 3–5 AI leaderboards published** (`/admin/leaderboards`, about $5 each), so the first comment can link real data. If none are published, delete the leaderboard line from the first comment.
+- [ ] **By Dec 27 — fill in the draft** on Product Hunt from the form below: tagline, description, the 6 gallery images in order, video link, and paste the first comment into a note so it's ready.
+- [ ] **Dec 28 — run one free check** on the live site. It confirms the engines are answering.
+- [ ] **Line up 10–20 people** who'll genuinely want to see it (friends, founders, past colleagues). On **Dec 28**, message them: "launching tomorrow, I'd love your feedback". **Don't ask them for upvotes.**
 
 ## The submission form
 
@@ -30,11 +30,11 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 | **Pricing** | Free options (free check; paid one-time reports) |
 | **Thumbnail** | `thumbnail-240.gif` (animated). Plain alternative: `logo-240.png` |
 | **Makers** | You |
-| **Launch date** | Tue Jan 5, 12:01 AM PT |
+| **Launch date** | Tue Dec 29, 12:01 AM PT |
 
-**Description** (max 500; this is 497):
+**Description** (max 500; this is 471):
 
-> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and up to 3 times each, measures how often each brand is mentioned, maps the pages the engines cite, and turns the gaps into a ranked fix plan with a free re-run. Free check in 60 seconds; one-time reports from $49.
+> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and up to 3 times each, measures how often each brand is mentioned, maps the pages the engines cite, and turns the gaps into a ranked fix plan with a free re-run. Free check in 60 seconds; one-time reports from $19.
 
 **Gallery** (upload in this order; each is 1270×760 at 2×, from the redesigned site, and labelled "Example data"):
 
@@ -45,7 +45,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 5. `05-action-plan.png`: the action plan you can tick off and share
 6. `06-raw-answers.png`: every raw answer, so the numbers can be checked
 
-**Video:** the YouTube link to `whythem-launch-film-evergreen-16x9.mp4` (61 s, voiceover, captions). Use the evergreen cut `whythem-launch-film-evergreen-16x9.mp4` (no fixed-price line), since prices now move with sales.
+**Video:** the YouTube link to `whythem-launch-film-evergreen-16x9.mp4` (61 s, voiceover, captions; no fixed price in it, since prices move with sales).
 
 ## First comment (post it the moment the launch goes live)
 
@@ -59,6 +59,7 @@ Edit this into your own voice. People will reply to you, so it has to sound like
 >
 > - The free check takes about 60 seconds and needs no sign-up.
 > - Paid reports are one-time: no monthly subscription. Every number links to the raw AI answer behind it.
+> - Early-buyer pricing: the Pro Report is [current price, e.g. $49] right now and goes up $30 after every 10 sales. [Check whythem.dev/pricing the night before and use the real number.]
 > - [Only if published:] Free public leaderboards of who AI recommends per category: whythem.dev/ai-leaderboard
 >
 > I'd love your feedback, especially on whether the buyer questions it writes match how *your* customers actually search. Ask me anything about the method.
@@ -72,7 +73,8 @@ Edit this into your own voice. People will reply to you, so it has to sound like
 | **All day** | Reply to every comment within about 30 minutes. Be specific and honest; say "good point, adding it" when it's true. |
 | **Midday** | A short update comment: one thing you learned from the morning's feedback. |
 | **Evening** | Thank-you post on LinkedIn with real numbers (free checks run, feedback themes). Never invent numbers. |
-| **Next day** | Email everyone who ran a free check that week and gave consent. Product Hunt traffic converts over the following days, not just on launch day. |
+| **Wed Dec 30** | Reply to late comments. Note what people asked about; fix anything confusing on the site (tell Claude). |
+| **Mon Jan 4 – Tue Jan 5** | **Second wave, for people back at work:** LinkedIn post "Launched last week, here's what I learned" with real numbers and `whythem-cut30-evergreen-1x1-captioned.mp4`; follow-up email to free-check users who gave consent; restart daily outreach. |
 
 ## Launch day rules
 
