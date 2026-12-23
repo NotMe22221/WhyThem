@@ -15,7 +15,7 @@ export function ProPrice({ mode = "card" }: { mode?: "card" | "inline" }) {
   return launch ? (
     <>
       {dollars(LAUNCH.proCents)}
-      <span className="ml-2 text-xl font-normal text-muted line-through">{dollars(PRO_LIST_CENTS)}</span>
+      <span className="ml-2 text-xl font-normal text-muted line-through decoration-1">{dollars(PRO_LIST_CENTS)}</span>
     </>
   ) : (
     <>{dollars(PRO_LIST_CENTS)}</>
@@ -36,7 +36,7 @@ export function LaunchBanner({ className = "" }: { className?: string }) {
   if (!useLaunch()) return null;
   return (
     <p className={className}>
-      <span className="mr-2 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">Launch offer</span>
+      <span className="badge-accent mr-2 align-[1px]">Launch offer</span>
       The full Pro Report is {dollars(LAUNCH.proCents)} until {LAUNCH.label} (then {dollars(PRO_LIST_CENTS)}).
     </p>
   );

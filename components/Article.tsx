@@ -25,49 +25,66 @@ export function Article(props: {
 }) {
   const date = new Date(`${props.updated}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
   return (
-    <article className="prose-page mx-auto max-w-3xl px-5 py-16">
-      <nav aria-label="Breadcrumb" className="text-xs text-muted">
-        <Link href="/" className="no-underline hover:underline">Home</Link> / <span>{props.eyebrow}</span>
+    <article className="prose-page mx-auto max-w-3xl px-5 pt-10 pb-20 sm:pt-14">
+      <nav aria-label="Breadcrumb" className="not-prose text-sm text-muted">
+        <ol className="flex flex-wrap items-center gap-1.5">
+          <li>
+            <Link href="/" className="hover:text-foreground hover:underline">
+              Home
+            </Link>
+          </li>
+          <li aria-hidden className="text-line-strong">
+            /
+          </li>
+          <li aria-current="page" className="text-foreground">
+            {props.eyebrow}
+          </li>
+        </ol>
       </nav>
-      <p className="eyebrow mt-6">{props.eyebrow}</p>
-      <h1>{props.title}</h1>
-      <p className="not-prose mt-2 text-xs text-muted">
-        Updated <time dateTime={props.updated}>{date}</time> · By the WhyThem team
+      <h1 className="!mt-8">{props.title}</h1>
+      <p className="not-prose mt-4 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+        <span>
+          Updated <time dateTime={props.updated}>{date}</time>
+        </span>
+        <span aria-hidden>·</span>
+        <span>By the WhyThem team</span>
       </p>
-      <div className="lead">{props.lead}</div>
+      <div className="lead border-b border-line pb-8">{props.lead}</div>
       {props.children}
       {props.faq && props.faq.length > 0 && (
         <>
           <h2>Questions</h2>
-          {props.faq.map(([q, a]) => (
-            <div key={q}>
-              <h3>{q}</h3>
-              <p>{a}</p>
-            </div>
-          ))}
+          <div className="not-prose mt-6 divide-y divide-line border-y border-line">
+            {props.faq.map(([q, a]) => (
+              <div key={q} className="py-5">
+                <h3 className="text-[17px] font-semibold text-foreground">{q}</h3>
+                <p className="mt-2 max-w-[68ch] text-base leading-relaxed text-ink-soft">{a}</p>
+              </div>
+            ))}
+          </div>
         </>
       )}
       {props.cta !== "none" && (
-        <div className="not-prose card mt-12 p-6">
-          <p className="text-lg font-semibold">See who AI recommends instead of you.</p>
-          <p className="mt-1 text-sm text-muted">Free check in about 60 seconds: 5 of your buyers&apos; questions, asked live on ChatGPT and Perplexity. No sign-up.</p>
-          <div className="mt-4">
+        <aside className="not-prose mt-14 rounded-2xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(20,22,26,0.04)] sm:p-7">
+          <p className="text-xl font-semibold tracking-tight">See who AI recommends instead of you.</p>
+          <p className="mt-1.5 text-[15px] text-muted">Free check in about 60 seconds: 5 of your buyers&apos; questions, asked live on ChatGPT and Perplexity. No sign-up.</p>
+          <div className="mt-5">
             <TeaserForm source={`a:${props.path}`.slice(0, 40)} />
           </div>
-        </div>
+        </aside>
       )}
       <h2>Sources</h2>
-      <ol className="text-sm">
+      <ol className="!text-[15px]">
         {props.sources.map((s) => (
           <li key={s.url}>
             <a href={s.url} target="_blank" rel="noreferrer">
               {s.label}
             </a>
-            {s.date ? `, ${s.date}` : ""}
+            {s.date ? <span className="text-muted">, {s.date}</span> : null}
           </li>
         ))}
       </ol>
-      <p className="not-prose mt-8 text-xs text-muted">{INDEPENDENCE}</p>
+      <p className="not-prose mt-10 border-t border-line pt-6 text-xs leading-relaxed text-muted">{INDEPENDENCE}</p>
       <JsonLd
         data={[
           {

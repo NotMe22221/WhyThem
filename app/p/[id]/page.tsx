@@ -9,8 +9,12 @@ import { appUrl } from "@/lib/env";
 import { PageLoading } from "@/components/PageLoading";
 import { PlanChecklist } from "@/components/PlanChecklist";
 import { ShareBar } from "@/components/ShareBar";
+import { privateTitle } from "@/components/report/meta";
+import { IconArrowLeft, IconCalendar, IconDownload, IconShare } from "@/components/app/icons";
 
-export const metadata: Metadata = { title: "AI visibility action plan", robots: { index: false, follow: false } };
+export async function generateMetadata(props: PageProps<"/p/[id]">): Promise<Metadata> {
+  return privateTitle(props, "AI visibility action plan");
+}
 
 async function PlanInner(props: PageProps<"/p/[id]">) {
   await io();
@@ -26,52 +30,60 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
   const planUrl = `${appUrl}/p/${id}${q}`;
   const wl = v.whiteLabel;
 
+  const backHref = `/${v.kind === "teaser" ? "t" : "r"}/${id}${q}`;
+  const backLabel = v.kind === "teaser" ? "results" : "full report";
+
   return (
-    <div className="mx-auto max-w-3xl px-5 py-12">
+    <div className="mx-auto max-w-3xl px-5 pb-20 pt-8 sm:pt-12">
       {wl && <style>{".site-chrome{display:none}"}</style>}
-      <p className="eyebrow">{wl?.agencyName ? `Prepared by ${wl.agencyName}` : "Action plan"}</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">{brand}: AI visibility plan</h1>
-      <p className="mt-2 text-sm text-muted">
+      <a href={backHref} className="no-print inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-foreground">
+        <IconArrowLeft className="h-4 w-4" /> Back to the {backLabel}
+      </a>
+      {wl?.agencyName && <p className="mt-4 text-sm text-muted">Prepared by {wl.agencyName}</p>}
+      <h1 className="mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{brand}: AI visibility plan</h1>
+      <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
         {tasks.length} tasks from your {v.kind === "teaser" ? "free check" : "report"}, with due dates. Tick them off as you go: progress is saved for everyone with this link.
       </p>
 
-      <p className="no-print mt-3 text-sm">
-        <a href="#share" className="underline underline-offset-4">Share with your team</a>
-        <span className="mx-2 text-muted">·</span>
-        <a href="#share" className="underline underline-offset-4">Add to calendar, Notion, Trello or Asana</a>
-      </p>
-      <div className="mt-6">
+      <div className="no-print mt-5 flex flex-wrap gap-2">
+        <a href="#share" className="btn-ghost btn-sm">
+          <IconShare className="h-4 w-4 text-muted" /> Share with your team
+        </a>
+        <a href="#share" className="btn-ghost btn-sm">
+          <IconCalendar className="h-4 w-4 text-muted" /> Add to calendar, Notion, Trello or Asana
+        </a>
+      </div>
+      <div className="mt-8">
         <PlanChecklist id={id} token={t!} initial={v.planState} tasks={tasks.map((x) => ({ ...x, due: x.due.toISOString() }))} />
       </div>
-      <div id="share" className="mt-12 space-y-4 border-t border-line pt-8">
+      <section id="share" aria-label="Share and export" className="no-print card-muted mt-12 scroll-mt-24 space-y-8 p-5 sm:p-6">
         <div>
-          <p className="text-sm font-medium">Share with your team</p>
+          <h2 className="text-base font-semibold">Share with your team</h2>
           <ShareBar
-            className="mt-2"
+            className="mt-3"
             url={planUrl}
             title={`${brand} AI visibility plan`}
             text={`Our plan to get ${brand} recommended by ChatGPT, Gemini and Perplexity (${tasks.length} tasks):`}
           />
         </div>
         <div>
-          <p className="text-sm font-medium">Put it in your tools</p>
-          <div className="no-print mt-2 flex flex-wrap gap-2 text-sm">
-            <a className="rounded-lg border border-line bg-white px-3 py-1.5 hover:bg-stone-50" href={`/p/${id}/calendar.ics${q}`}>
-              Add to calendar (.ics)
+          <h2 className="text-base font-semibold">Put it in your tools</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a className="btn-ghost btn-sm" href={`/p/${id}/calendar.ics${q}`}>
+              <IconCalendar className="h-4 w-4 text-muted" /> Add to calendar (.ics)
             </a>
-            <a className="rounded-lg border border-line bg-white px-3 py-1.5 hover:bg-stone-50" href={`/p/${id}/tasks.csv${q}`}>
-              Download CSV (Notion, Trello, Asana)
-            </a>
-            <a className="rounded-lg border border-line bg-white px-3 py-1.5 hover:bg-stone-50" href={`/${v.kind === "teaser" ? "t" : "r"}/${id}${q}`}>
-              Back to the {v.kind === "teaser" ? "results" : "full report"}
+            <a className="btn-ghost btn-sm" href={`/p/${id}/tasks.csv${q}`}>
+              <IconDownload className="h-4 w-4 text-muted" /> Download CSV (Notion, Trello, Asana)
             </a>
           </div>
-          <p className="mt-2 text-xs text-muted">
-            Calendar file works with Google Calendar, Outlook and Apple Calendar. In Notion use Import → CSV; in Trello, Asana and most task tools use their CSV import.
+          <p className="mt-3 text-xs leading-relaxed text-muted">
+            Calendar file works with Google Calendar, Outlook and Apple Calendar. In Notion use Import, then CSV; in Trello, Asana and most task tools use their CSV import.
           </p>
         </div>
-      </div>
-
+        <a href={backHref} className="btn-link text-sm">
+          <IconArrowLeft className="h-4 w-4" /> Back to the {backLabel}
+        </a>
+      </section>
     </div>
   );
 }

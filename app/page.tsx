@@ -6,6 +6,9 @@ import { env } from "@/lib/env";
 import { JsonLd } from "@/components/JsonLd";
 import { INDEPENDENCE, ONE_LINER, faqLd, organizationLd, pageMeta, abs, ORG_ID } from "@/lib/seo";
 import { SUPPORT_EMAIL } from "@/lib/site";
+import { LandingVideo } from "@/components/LandingVideo";
+import { PlanPreview, ScorecardPreview, SourcesPreview, WhoWinsPreview } from "@/components/marketing/ReportPreview";
+import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
 
 export const metadata = pageMeta({
   title: "Free AI visibility check: who does ChatGPT recommend? · WhyThem",
@@ -15,133 +18,200 @@ export const metadata = pageMeta({
   path: "/",
 });
 
-const ENGINES = ["ChatGPT", "Perplexity", "Gemini", "Claude", "Google AI Overviews"];
-
 export default function Home() {
   return (
     <>
-      {/* Hero */}
-      <section id="check" className="mx-auto max-w-6xl px-5 pb-16 pt-16 sm:pt-24">
-        <div className="max-w-3xl">
-          <p className="eyebrow">AI search visibility report</p>
-          <h1 className="mt-4 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
-            See who ChatGPT recommends <span className="text-accent">instead of you.</span>
-          </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
-            WhyThem is an independent AI search visibility tool. We ask ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your
-            buyers ask, then show who they recommend instead of you, which pages they trust, and what to fix. Free check in about 60 seconds; full reports from
-            $49, paid once.
-          </p>
+      {/* Hero: who it's for, the promise, the free check, and the product itself. */}
+      <section id="check" className="mx-auto max-w-6xl scroll-mt-20 px-5 pt-7 pb-16 sm:pt-16 lg:pt-20 lg:pb-24">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-center lg:gap-12 xl:grid-cols-[minmax(0,1fr)_460px] xl:gap-14">
+          <div className="min-w-0">
+            <p className="kicker">For SaaS founders, marketers and agencies</p>
+            <h1 className="mt-3 text-[2.375rem] leading-[1.04] font-semibold tracking-[-0.03em] text-balance sm:text-6xl lg:text-[3.25rem] xl:text-6xl">
+              See who ChatGPT recommends <span className="text-accent">instead of you.</span>
+            </h1>
+            <p className="mt-4 max-w-[60ch] text-base leading-relaxed text-muted sm:mt-6 sm:text-lg">
+              WhyThem is an independent AI search visibility tool. We ask ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your
+              buyers ask, then show who they recommend instead of you, which pages they trust, and what to fix. Free check in about 60 seconds; full reports from
+              $49, paid once.
+            </p>
+            <div className="card mt-6 p-4 sm:mt-8 sm:p-5">
+              <TeaserForm />
+            </div>
+            <LaunchBanner className="mt-5 text-sm" />
+            <p className="mt-3 text-sm text-muted">
+              Want to see what you get first?{" "}
+              <Link href="/sample" className="btn-link">
+                See a sample report
+              </Link>
+            </p>
+          </div>
+          <div>
+            <ScorecardPreview />
+            <p className="mt-3 text-center text-xs text-muted">
+              Illustration with example data for a fictional brand.{" "}
+              <Link href="/sample" className="underline underline-offset-2 hover:text-foreground">
+                Open the full sample report
+              </Link>
+            </p>
+          </div>
         </div>
-        <div className="card mt-10 max-w-3xl p-5 shadow-sm">
-          <TeaserForm />
-        </div>
-        <LaunchBanner className="mt-4 text-sm" />
-        <p className="mt-3 text-sm text-muted">
-          Want to see what you get first?{" "}
-          <Link href="/sample" className="font-medium text-foreground underline underline-offset-4">
-            See a sample report
-          </Link>
+        <p className="mt-10 border-t border-line pt-5 text-xs leading-relaxed text-muted lg:mt-14">
+          <span className="font-medium text-foreground">Checks ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews</span> with live answers and web search on,
+          not training data. {INDEPENDENCE}
         </p>
-        <div className="mt-6 flex flex-wrap gap-2 text-xs text-muted">
-          {ENGINES.map((e) => (
-            <span key={e} className="rounded-full border border-line bg-white px-3 py-1">{e}</span>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-muted">Live answers with web search on, not training data. Paid reports show every raw answer, so you can check our numbers.</p>
-        <p className="mt-1 text-xs text-muted">{INDEPENDENCE}</p>
       </section>
 
       {/* Problem */}
-      <section className="border-y border-line/70 bg-white">
-        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 md:grid-cols-3">
-          <div className="md:col-span-1">
-            <p className="eyebrow">Why it matters</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight">Your buyers stopped Googling first.</h2>
+      <section className="border-y border-line bg-white">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 sm:py-20 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <h2 className="text-3xl leading-tight font-semibold tracking-tight sm:text-[2.25rem]">Your buyers stopped Googling first.</h2>
+            <p className="mt-4 max-w-sm leading-relaxed text-muted">
+              They ask an AI assistant for a shortlist. If you&apos;re not on it, you never hear about the deal.
+            </p>
           </div>
-          <div className="grid gap-6 sm:grid-cols-2 md:col-span-2">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-8 sm:gap-x-10 lg:col-span-8">
             <Stat n="51%" text="of B2B software buyers now start their research in an AI chatbot more often than in Google." src="G2 AI Search Insight Report, 2026" href="https://learn.g2.com/g2-2026-ai-search-insight-report" />
             <Stat n="693%" text="more AI-referred visits to US retail sites in the 2025 holiday season than in 2024." src="Adobe Analytics, January 2026" href="https://news.adobe.com/news/2026/01/adobe-holiday-shopping-season" />
             <Stat n="<1%" text="of the time, ChatGPT and Google's AI gave the same list of brands twice for the same question. One manual check tells you almost nothing." src="SparkToro & Gumshoe, January 2026" href="https://sparktoro.com/blog/new-research-ais-are-highly-inconsistent-when-recommending-brands-or-products-marketers-should-take-care-when-tracking-ai-visibility/" />
             <Stat n="66%" text="of agencies say AI search optimization is the #1 new service clients are asking for." src="AgencyAnalytics 2026 benchmarks (494 agencies)" href="https://agencyanalytics.com/blog/agency-benchmarks-2026-ai-search" />
-          </div>
+          </dl>
         </div>
       </section>
 
-      {/* What you get */}
-      <section className="mx-auto max-w-6xl px-5 py-20">
-        <p className="eyebrow">What&apos;s in the report</p>
-        <h2 className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight">Not a score. A list of who&apos;s winning your buyers&apos; questions, and how to take them back.</h2>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            ["Who AI recommends instead", "Share of voice for every competitor, per engine, with the exact quotes."],
-            ["What AI says about you", "Verbatim descriptions, plus the facts it gets wrong (pricing, features, location)."],
-            ["The pages AI reads", "Every listicle, Reddit thread and review site the engines cited, and which ones leave you out."],
-            ["Technical blockers", "Are AI crawlers blocked? Is your content invisible without JavaScript? Plain-English checks."],
-            ["A 30/60/90-day plan", "Fixes ranked by the strength of evidence behind them, not by what's easiest to sell."],
-            ["Ready-to-paste fixes (Pro)", "Comparison page outline, a facts page, pitch emails to listicle authors and a 4-week content plan."],
-            ["An action plan your team can run", "Every fix as a dated checklist. Share it on WhatsApp or LinkedIn, or add it to your calendar, Notion, Trello or Asana."],
-            ["Proof it worked (Pro)", "A free re-run from day 7 to day 60: same questions, same engines, with a before/after comparison."],
-            ["Every raw AI answer", "Read the exact answers and cited sources behind every number. Nothing is a black box."],
-          ].map(([t, d]) => (
-            <div key={t} className="card p-6">
-              <h3 className="font-semibold">{t}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{d}</p>
-            </div>
-          ))}
+      {/* Explainer video slot: collapses to nothing while <LandingVideo /> renders null. */}
+      <div className="mx-auto max-w-6xl px-5 pt-16 empty:hidden sm:pt-20">
+        <LandingVideo />
+      </div>
+
+      {/* What you get: three report parts shown as they look, then the rest as a short list. */}
+      <section className="mx-auto max-w-6xl px-5 py-20 sm:py-24" aria-labelledby="report-h">
+        <div className="max-w-2xl">
+          <h2 id="report-h" className="text-3xl leading-tight font-semibold tracking-tight sm:text-[2.25rem]">
+            Not a score. A list of who&apos;s winning your buyers&apos; questions, and how to take them back.
+          </h2>
+          <p className="mt-4 text-lg leading-relaxed text-muted">What&apos;s in the report, shown with example data.</p>
+        </div>
+
+        <div className="mt-14 space-y-20 sm:mt-16 sm:space-y-24">
+          <Feature
+            title="Who AI recommends instead"
+            text="Share of voice for every competitor, per engine, with the exact quotes. Including brands you didn't know AI was recommending."
+            visual={<WhoWinsPreview />}
+          />
+          <Feature
+            flip
+            title="The pages AI reads"
+            text="Every listicle, Reddit thread and review site the engines cited, and which ones leave you out. On Pro, that becomes an outreach list with drafted pitches."
+            visual={<SourcesPreview />}
+          />
+          <Feature
+            title="A 30/60/90-day plan your team can run"
+            text="Fixes ranked by the strength of evidence behind them, not by what's easiest to sell. Every fix becomes a dated checklist: share it on WhatsApp or LinkedIn, or add it to your calendar, Notion, Trello or Asana."
+            visual={<PlanPreview />}
+          />
+        </div>
+
+        <div className="mt-20 border-t border-line pt-12 sm:mt-24">
+          <h3 className="text-lg font-semibold">Also in every report</h3>
+          <ul className="mt-6 grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              ["What AI says about you", "Verbatim descriptions, plus the facts it gets wrong (pricing, features, location)."],
+              ["Technical blockers", "Are AI crawlers blocked? Is your content invisible without JavaScript? Plain-English checks."],
+              ["Every raw AI answer", "Read the exact answers and cited sources behind every number. Nothing is a black box."],
+              ["Ready-to-paste fixes", "Comparison page outline, a facts page, pitch emails to listicle authors and a 4-week content plan.", "Pro"],
+              ["Proof it worked", "A free re-run from day 7 to day 60: same questions, same engines, with a before/after comparison.", "Pro"],
+            ].map(([t, d, tag]) => (
+              <li key={t} className="flex gap-3">
+                <span className="mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-ink">
+                  <CheckIcon size={12} />
+                </span>
+                <span>
+                  <span className="flex items-center gap-2 font-medium">
+                    {t}
+                    {tag ? <span className="badge-outline">{tag}</span> : null}
+                  </span>
+                  <span className="mt-1 block text-[15px] leading-relaxed text-muted">{d}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
       {/* How it works */}
-      <section className="border-y border-line/70 bg-white">
-        <div className="mx-auto max-w-6xl px-5 py-20">
-          <h2 className="eyebrow">How it works</h2>
-          <ol className="mt-8 grid gap-6 md:grid-cols-4">
-            {[
-              ["Enter your domain", "We read your site and work out your category, buyers and competitors."],
-              ["Review the questions", "See the buyer questions we'll ask. Edit, add or remove any of them."],
-              ["We ask 5 AI engines", "ChatGPT, Gemini and Perplexity up to 3 times per question, because answers change from run to run."],
-              ["Get your report", "A hosted report you can share, and a fix plan. The full report is usually ready in about 10 minutes."],
-            ].map(([t, d], i) => (
-              <li key={t}>
-                <span className="font-mono text-sm text-accent">0{i + 1}</span>
-                <h3 className="mt-2 font-semibold">{t}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted">{d}</p>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-12 rounded-2xl bg-stone-50 p-6 text-sm leading-relaxed text-muted">
-            <strong className="text-foreground">Why we ask every question several times.</strong> Ask ChatGPT the same question twice and you&apos;ll often get
-            different brands. In one study the same list came back less than 1% of the time. So we report how often you appear, with a confidence range, never a
-            made-up &ldquo;rank&rdquo;. <Link href="/methodology" className="underline">Read the methodology</Link>.
+      <section className="bg-foreground text-white" aria-labelledby="how-h">
+        <div className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
+          <div className="grid gap-12 lg:grid-cols-12">
+            <div className="lg:col-span-4">
+              <h2 id="how-h" className="text-3xl leading-tight font-semibold tracking-tight sm:text-[2.25rem]">
+                How it works
+              </h2>
+              <p className="mt-4 max-w-sm leading-relaxed text-stone-300">
+                <strong className="font-semibold text-white">Why we ask every question several times.</strong> Ask ChatGPT the same question twice and you&apos;ll often
+                get different brands. In one study the same list came back less than 1% of the time. So we report how often you appear, with a confidence range, never
+                a made-up &ldquo;rank&rdquo;.
+              </p>
+              <Link href="/methodology" className="mt-5 inline-flex min-h-11 items-center gap-1.5 font-medium text-white underline decoration-stone-500 underline-offset-4 hover:decoration-white">
+                Read the methodology
+              </Link>
+            </div>
+            <ol className="grid gap-px overflow-hidden rounded-xl bg-white/10 sm:grid-cols-2 lg:col-span-8">
+              {[
+                ["Enter your domain", "We read your site and work out your category, buyers and competitors."],
+                ["Review the questions", "See the buyer questions we'll ask. Edit, add or remove any of them."],
+                ["We ask 5 AI engines", "ChatGPT, Gemini and Perplexity up to 3 times per question, because answers change from run to run."],
+                ["Get your report", "A hosted report you can share, and a fix plan. The full report is usually ready in about 10 minutes."],
+              ].map(([t, d], i) => (
+                <li key={t} className="bg-foreground p-6 sm:p-7">
+                  <span className="font-mono text-xs text-teal-300 tabular-nums">Step {i + 1}</span>
+                  <h3 className="mt-2 text-lg font-semibold">{t}</h3>
+                  <p className="mt-1.5 text-[15px] leading-relaxed text-stone-300">{d}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       </section>
 
       {/* Founder note: honest proof for a new product (no fake reviews, counters or timers). */}
-      <section className="mx-auto max-w-3xl px-5 pt-20">
-        <figure className="card p-7">
-          <h2 className="eyebrow">Why we built this</h2>
-          <blockquote className="mt-3 space-y-3 text-[15px] leading-relaxed">
+      <section className="mx-auto max-w-3xl px-5 pt-20 sm:pt-24" aria-labelledby="why-h">
+        <figure>
+          <h2 id="why-h" className="text-sm font-medium text-accent">
+            Why we built this
+          </h2>
+          <blockquote className="mt-4 space-y-4 text-xl leading-[1.55] tracking-[-0.005em] text-foreground sm:text-[22px]">
             <p>
               Founders kept pasting a single ChatGPT screenshot and either panicking or celebrating. One answer tells you almost nothing: ask again and you get a
               different list.
             </p>
-            <p>
+            <p className="text-ink-soft">
               So WhyThem asks the questions your buyers ask, many times, across the AI engines they use, and reports how <em>often</em> you&apos;re mentioned, not a
               made-up rank. Every number links to the raw AI answers behind it, so you can check our maths. And the fix plan is ranked by published evidence, not by what&apos;s
               easiest to sell you.
             </p>
-            <p>It&apos;s a one-time report because most companies first need to know where they stand and what to fix, not another monthly dashboard.</p>
+            <p className="text-ink-soft">It&apos;s a one-time report because most companies first need to know where they stand and what to fix, not another monthly dashboard.</p>
           </blockquote>
-          <figcaption className="mt-4 text-sm text-muted">{env.FOUNDER_NAME}, WhyThem</figcaption>
+          <figcaption className="mt-6 flex items-center gap-3 text-sm">
+            <span aria-hidden className="h-px w-8 bg-line-strong" />
+            <span>
+              <span className="font-medium">{env.FOUNDER_NAME}</span>
+              {env.FOUNDER_NAME.includes("WhyThem") ? null : <span className="text-muted">, WhyThem</span>}
+            </span>
+          </figcaption>
         </figure>
       </section>
 
       {/* Pricing */}
-      <section className="mx-auto max-w-6xl px-5 py-20" id="pricing">
-        <p className="eyebrow">Pricing</p>
-        <h2 className="mt-3 text-3xl font-semibold tracking-tight">Pay once. No subscription.</h2>
+      <section className="mx-auto max-w-6xl px-5 py-20 sm:py-24" id="pricing" aria-labelledby="pricing-h">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <h2 id="pricing-h" className="text-3xl leading-tight font-semibold tracking-tight sm:text-[2.25rem]">
+            Pay once. No subscription.
+          </h2>
+          <Link href="/pricing" className="btn-link text-sm">
+            Compare plans in detail
+          </Link>
+        </div>
         <div className="mt-10">
           <PricingCards />
         </div>
@@ -156,21 +226,46 @@ export default function Home() {
       />
 
       {/* FAQ */}
-      <section className="border-t border-line/70 bg-white">
-        <div className="mx-auto max-w-3xl px-5 py-20">
-          <h2 className="text-3xl font-semibold tracking-tight">Questions</h2>
-          <div className="mt-8 divide-y divide-line">
+      <section className="border-t border-line bg-white" aria-labelledby="faq-h">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:py-24 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <h2 id="faq-h" className="text-3xl leading-tight font-semibold tracking-tight sm:text-[2.25rem]">
+              Questions
+            </h2>
+{SUPPORT_EMAIL ? (
+              <p className="mt-4 max-w-xs leading-relaxed text-muted">
+                Something else?{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="btn-link">
+                  Email us
+                </a>{" "}
+                and you&apos;ll get a reply from a person.
+              </p>
+            ) : null}
+          </div>
+          <div className="divide-y divide-line border-y border-line lg:col-span-8">
             {FAQ.map(([q, a]) => (
-              <details key={q} className="group py-5">
-                <summary className="cursor-pointer list-none font-medium">{q}</summary>
-                <p className="mt-3 text-sm leading-relaxed text-muted">{a}</p>
+              <details key={q} className="disclosure">
+                <summary>
+                  {q}
+                  <ChevronDownIcon size={18} />
+                </summary>
+                <p className="disclosure-body max-w-[65ch]">{a}</p>
               </details>
             ))}
           </div>
-          <div className="card mt-12 p-6">
-            <h3 className="text-xl font-semibold">Find out who&apos;s getting your recommendations.</h3>
-            <div className="mt-4">
-              <TeaserForm />
+        </div>
+      </section>
+
+      {/* Closing CTA */}
+      <section className="border-t border-line">
+        <div className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-5">
+              <h2 className="text-3xl leading-tight font-semibold tracking-tight sm:text-[2.25rem]">Find out who&apos;s getting your recommendations.</h2>
+              <p className="mt-3 leading-relaxed text-muted">Takes about 60 seconds. No card, no sign-up.</p>
+            </div>
+            <div className="card p-4 sm:p-6 lg:col-span-7">
+              <TeaserForm source="home-bottom" />
             </div>
           </div>
         </div>
@@ -197,10 +292,30 @@ const FAQ: [string, string][] = [
 
 function Stat({ n, text, src, href }: { n: string; text: string; src: string; href?: string }) {
   return (
-    <div>
-      <p className="text-4xl font-semibold tracking-tight">{n}</p>
-      <p className="mt-2 text-sm leading-relaxed">{text}</p>
-      <p className="mt-1 text-xs text-muted">{href ? <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{src}</a> : src}</p>
+    <div className="border-t border-line pt-5">
+      <dt className="text-[2rem] leading-none font-semibold tracking-tight tabular-nums sm:text-[2.75rem]">{n}</dt>
+      <dd className="mt-3 text-sm leading-relaxed sm:text-[15px]">{text}</dd>
+      <dd className="mt-2 text-xs text-muted">
+        {href ? (
+          <a href={href} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-foreground hover:decoration-foreground">
+            {src}
+          </a>
+        ) : (
+          src
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function Feature({ title, text, visual, flip }: { title: string; text: string; visual: React.ReactNode; flip?: boolean }) {
+  return (
+    <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-14">
+      <div className={`lg:col-span-5 ${flip ? "lg:order-2" : ""}`}>
+        <h3 className="text-2xl leading-tight font-semibold tracking-tight">{title}</h3>
+        <p className="mt-3 max-w-[48ch] text-[17px] leading-relaxed text-muted">{text}</p>
+      </div>
+      <div className={`min-w-0 lg:col-span-7 ${flip ? "lg:order-1" : ""}`}>{visual}</div>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { LaunchNote, ProPrice } from "@/components/ProPrice";
 import { GUARANTEE } from "@/lib/guarantee";
+import { ArrowRightIcon, CheckIcon, LockIcon } from "@/components/ui/icons";
 
 export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { id: string; token: string } }) {
-  const q = (tier: string) => {
-    const p = new URLSearchParams({ tier });
+  const q = (tier: string, extra?: Record<string, string>) => {
+    const p = new URLSearchParams({ tier, ...extra });
     if (domain) p.set("domain", domain);
     if (teaser) {
       p.set("teaser", teaser.id);
@@ -13,82 +14,107 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
     return `/checkout?${p}`;
   };
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card
-        name="Snapshot"
-        price="$49"
-        tagline="Where you stand today."
-        items={["30 buyer questions × 5 AI engines", "Competitor share of voice", "Map of the pages AI cites", "Technical checks", "30/60/90-day plan"]}
-        href={q("snapshot")}
-        cta="Get the Snapshot"
-      />
-      <Card
-        featured
-        name="Pro Report"
-        price={<ProPrice />}
-        note={<LaunchNote className="mt-1 text-xs font-medium text-accent" />}
-        tagline="Everything you need to win the answer."
-        items={[
-          "50 buyer questions × 5 engines (ChatGPT, Gemini and Perplexity asked 3 times each)",
-          "+ a 6th engine on your top 10 questions: live web-search answers",
-          "Outreach list: the pages to get onto",
-          "Fact-check of what AI says about you",
-          "Fix kit: FAQ, comparison page, pitch emails",
-          "One free re-run with before/after comparison",
-        ]}
-        href={q("pro")}
-        cta="Get the Pro Report"
-      />
-      <Card
-        name="Agencies"
-        price="$129"
-        priceNote="for 3 reports"
-        tagline="White-label reports under your brand, from $39.90 per report."
-        items={["Client reports with your logo and colours", "Free prospect checks for your outreach", "Client-ready share links", "10 for $399 · 25 + 5 Pro for $999", "Try one free on a prospect"]}
-        href="/agencies"
-        cta="See agency packs"
-        guarantee={GUARANTEE.agency}
-      />
-      <p className="text-sm text-muted lg:col-span-3">
-        AI monitoring tools are monthly subscriptions (Peec AI lists $95 to $495 a month,{" "}
-        <a href="https://peec.ai/pricing" target="_blank" rel="noreferrer" className="underline underline-offset-2">
-          December 2026
-        </a>
-        ). This is a one-time report: pay once, keep it. Every number links to the raw AI answers behind it. Secure payment by Stripe.{" "}
-        <Link href="/sample" className="underline underline-offset-4">
-          See a sample report
-        </Link>
-        .
-      </p>
+    <div>
+      <div className="grid gap-4 lg:grid-cols-3 lg:items-stretch">
+        <Card
+          name="Snapshot"
+          price="$49"
+          tagline="Where you stand today."
+          items={["30 buyer questions × 5 AI engines", "Competitor share of voice", "Map of the pages AI cites", "Technical checks", "30/60/90-day plan"]}
+          href={q("snapshot")}
+          cta="Get the Snapshot"
+        />
+        <Card
+          featured
+          name="Pro Report"
+          price={<ProPrice />}
+          note={<LaunchNote className="mt-1.5 text-[13px] font-medium text-accent" />}
+          tagline="Everything you need to win the answer."
+          items={[
+            "50 buyer questions × 5 engines (ChatGPT, Gemini and Perplexity asked 3 times each)",
+            "+ a 6th engine on your top 10 questions: live web-search answers",
+            "Outreach list: the pages to get onto",
+            "Fact-check of what AI says about you",
+            "Fix kit: FAQ, comparison page, pitch emails",
+            "One free re-run with before/after comparison",
+          ]}
+          href={q("pro")}
+          cta="Get the Pro Report"
+        />
+        <Card
+          name="Done-for-you"
+          price="$490"
+          tagline="The Pro Report, plus we do the work it recommends."
+          items={[
+            "Everything in the Pro Report",
+            "Your comparison page and FAQ page, written and ready to publish",
+            "Pitches to the editors of the top 5 pages AI cites",
+            "A recorded walkthrough of your results",
+            "Delivered within 7 days",
+          ]}
+          href={q("pro", { dfy: "1" })}
+          cta="Get done-for-you"
+          guarantee={GUARANTEE.dfy}
+        />
+      </div>
+      <div className="mt-6 flex flex-col gap-4 border-t border-line pt-6 text-sm text-muted lg:flex-row lg:items-start lg:justify-between lg:gap-10">
+        <p className="max-w-3xl leading-relaxed">
+          AI monitoring tools are monthly subscriptions (Peec AI lists $95 to $495 a month,{" "}
+          <a href="https://peec.ai/pricing" target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-foreground">
+            December 2026
+          </a>
+          ). This is a one-time report: pay once, keep it. Every number links to the raw AI answers behind it.{" "}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <LockIcon size={13} />
+            Secure payment by Stripe.
+          </span>{" "}
+          <Link href="/sample" className="btn-link">
+            See a sample report
+          </Link>
+        </p>
+        <p className="shrink-0 leading-relaxed lg:text-right">
+          <span className="font-medium text-foreground">Agency?</span> White-label reports from $39.90 each.
+          <br className="hidden lg:block" />{" "}
+          <Link href="/agencies" className="btn-link">
+            See agency packs <ArrowRightIcon size={14} />
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }
 
-function Card(props: { guarantee?: string; name: string; price: React.ReactNode; priceNote?: string; note?: React.ReactNode; tagline: string; items: string[]; href: string; cta: string; featured?: boolean }) {
+function Card(props: { guarantee?: string; name: string; price: React.ReactNode; note?: React.ReactNode; tagline: string; items: string[]; href: string; cta: string; featured?: boolean }) {
   return (
-    <div className={`card flex flex-col p-7 ${props.featured ? "border-foreground ring-1 ring-foreground" : ""}`}>
-      <div className="flex items-center justify-between">
-        <h3 className="font-semibold">{props.name}</h3>
-        {props.featured && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-white">Recommended</span>}
+    <div
+      className={`relative flex flex-col rounded-xl border bg-white p-6 sm:p-7 ${
+        props.featured ? "order-first border-foreground shadow-[0_12px_32px_-16px_rgba(20,22,26,0.28)] ring-1 ring-foreground lg:order-none" : "border-line shadow-[0_1px_2px_rgba(20,22,26,0.04)]"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-[17px] font-semibold">{props.name}</h3>
+        {props.featured && <span className="badge-solid">Recommended</span>}
       </div>
-      <p className="mt-4 text-4xl font-semibold tracking-tight">
+      <p className="mt-4 text-[2.5rem] leading-none font-semibold tracking-tight tabular-nums">
         {props.price}
-        <span className="ml-1.5 text-sm font-normal text-muted">{props.priceNote ?? "one-time"}</span>
+        <span className="ml-1.5 text-sm font-normal tracking-normal text-muted">one-time</span>
       </p>
       {props.note}
-      <p className="mt-2 text-sm text-muted">{props.tagline}</p>
-      <ul className="mt-6 flex-1 space-y-2.5 text-sm">
+      <p className="mt-3 text-[15px] text-muted">{props.tagline}</p>
+      <ul className="mt-6 flex-1 space-y-3 border-t border-line pt-6 text-[15px] leading-snug">
         {props.items.map((i) => (
-          <li key={i} className="flex gap-2">
-            <span className="text-accent">✓</span>
+          <li key={i} className="flex gap-2.5">
+            <span className="mt-0.5 text-accent">
+              <CheckIcon />
+            </span>
             {i}
           </li>
         ))}
       </ul>
-      <Link href={props.href} className={`${props.featured ? "btn-primary" : "btn-ghost"} mt-7`}>
+      <Link href={props.href} className={`${props.featured ? "btn-primary" : "btn-ghost"} mt-8 w-full`}>
         {props.cta}
       </Link>
-      <p className="mt-3 text-center text-xs text-muted">{props.guarantee ?? GUARANTEE.short}</p>
+      <p className="mt-3 text-center text-xs leading-relaxed text-muted">{props.guarantee ?? GUARANTEE.short}</p>
     </div>
   );
 }

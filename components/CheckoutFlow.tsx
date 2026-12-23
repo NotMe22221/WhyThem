@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GUARANTEE } from "@/lib/guarantee";
+import { IconCheck, IconChevron, IconClock, IconLock, IconPlus, IconX } from "@/components/app/icons";
+import { IntentTag, Spinner, Stepper } from "@/components/app/checkout-parts";
 
 type Tier = "snapshot" | "pro";
+type Prompt = { text: string; intent: string };
 type Draft = {
   id: string;
   token: string;
@@ -11,8 +14,10 @@ type Draft = {
   category: string;
   logo?: string;
   competitors: { name: string; domain: string }[];
-  prompts: { text: string; intent: string }[];
+  prompts: Prompt[];
 };
+/** Prompts carry a stable key so editing or removing one never moves focus or text to another row. */
+type Row = Prompt & { k: number };
 
 const LIST: Record<Tier, number> = { snapshot: 49, pro: 149 };
 const INCLUDED: Record<Tier, string[]> = {
@@ -26,6 +31,19 @@ const INCLUDED: Record<Tier, string[]> = {
     "Everything in Snapshot",
   ],
 };
+/** Same list as the done-for-you section on /pricing. */
+const DFY_INCLUDED = [
+  "The full Pro Report (50 questions on 6 engines; ChatGPT, Gemini and Perplexity asked 3 times each)",
+  "Your comparison page and FAQ page, written from your own facts and ready to publish",
+  "Personalised pitches to the editors of the top 5 pages AI cites in your category, with a follow-up",
+  "A recorded walkthrough of your results and what to do next",
+  "The free re-run between day 7 and day 60, so you can see what changed",
+];
+/** Questions shown before "Show all": enough to judge the quality without burying the order summary on a phone. */
+const PREVIEW = 5;
+
+let nextKey = 0;
+const withKeys = (ps: Prompt[]): Row[] => ps.map((p) => ({ ...p, k: nextKey++ }));
 
 export function CheckoutFlow(props: {
   initialTier: Tier;
@@ -33,6 +51,8 @@ export function CheckoutFlow(props: {
   dfyCents?: number;
   initialDomain: string;
   initialEmail?: string;
+  /** A saved draft to reopen on step 2 (e.g. coming back from Stripe's "back" link). */
+  initialDraft?: Draft;
   upgrade?: { id: string; token: string; creditCents: number };
   teaserId?: string;
   teaserToken?: string;
@@ -43,18 +63,53 @@ export function CheckoutFlow(props: {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
   const [email, setEmail] = useState(props.initialEmail ?? "");
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [prompts, setPrompts] = useState<Draft["prompts"]>([]);
-  const [competitors, setCompetitors] = useState<Draft["competitors"]>([]);
+  const [draft, setDraft] = useState<Draft | null>(props.initialDraft ?? null);
+  const [prompts, setPrompts] = useState<Row[]>(() => withKeys(props.initialDraft?.prompts ?? []));
+  const [competitors, setCompetitors] = useState<Draft["competitors"]>(props.initialDraft?.competitors ?? []);
   const [rerun, setRerun] = useState(false);
   const [consent, setConsent] = useState(false);
   const [dfy, setDfy] = useState(!!props.initialDfy);
   const [busy, setBusy] = useState<null | "draft" | "pay">(null);
   const [error, setError] = useState<string | null>(null);
   const [newComp, setNewComp] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [payInView, setPayInView] = useState(true);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const payRef = useRef<HTMLButtonElement>(null);
+  const focusHeading = useRef(false);
+  const focusRow = useRef<number | null>(null);
+
+  // Step change: move focus to the new heading so keyboard and screen-reader users land on the new step.
+  useEffect(() => {
+    if (!focusHeading.current) return;
+    focusHeading.current = false;
+    window.scrollTo({ top: 0 });
+    headingRef.current?.focus({ preventScroll: true });
+  }, [draft]);
+  // Errors are announced (role=alert) and focused, so they're never off-screen behind the pay bar.
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+  // Focus a question that was just added.
+  useEffect(() => {
+    if (focusRow.current === null) return;
+    document.getElementById(`q-${focusRow.current}`)?.focus();
+    focusRow.current = null;
+  }, [prompts]);
+  // Mobile pay bar: shown only while the real Pay button is off-screen.
+  useEffect(() => {
+    const el = payRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setPayInView(e.isIntersecting), { rootMargin: "0px 0px -16px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [draft]);
 
   async function prepare(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy("draft");
     setError(null);
     try {
@@ -65,9 +120,11 @@ export function CheckoutFlow(props: {
       });
       const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+      focusHeading.current = true;
       setDraft(data);
-      setPrompts(data.prompts);
+      setPrompts(withKeys(data.prompts));
       setCompetitors(data.competitors);
+      setShowAll(false);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -77,7 +134,7 @@ export function CheckoutFlow(props: {
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft) return;
+    if (!draft || busy) return;
     setBusy("pay");
     setError(null);
     try {
@@ -94,7 +151,10 @@ export function CheckoutFlow(props: {
           rerun: rerun && tier === "snapshot",
           upgradeFrom: props.upgrade?.id,
           upgradeToken: props.upgrade?.token,
-          prompts: prompts.filter((p) => p.text.trim().length >= 5).slice(0, props.maxPrompts[tier]),
+          prompts: prompts
+            .filter((p) => p.text.trim().length >= 5)
+            .slice(0, props.maxPrompts[tier])
+            .map((p) => ({ text: p.text, intent: p.intent })),
           competitors: competitors.filter((c) => c.name.trim()),
         }),
       });
@@ -107,220 +167,496 @@ export function CheckoutFlow(props: {
     }
   }
 
+  function addCompetitor() {
+    const v = newComp.trim();
+    if (!v) return;
+    const isDomain = /\.[a-z]{2,}$/i.test(v);
+    setCompetitors([...competitors, { name: isDomain ? v.split(".")[0].replace(/^\w/, (x) => x.toUpperCase()) : v, domain: isDomain ? v : "" }]);
+    setNewComp("");
+  }
+
+  function addQuestion() {
+    const row = { text: "", intent: "recommendation", k: nextKey++ };
+    focusRow.current = row.k;
+    setShowAll(true);
+    setPrompts([...prompts, row]);
+  }
+
   const max = props.maxPrompts[tier];
   const PRICE: Record<Tier, number> = { snapshot: 49, pro: props.proCents / 100 };
   const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
   const withDfy = dfy && tier === "pro" && !props.upgrade;
-  const total = withDfy ? (props.dfyCents ?? 49000) / 100 : PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
+  const dfyPrice = (props.dfyCents ?? 49000) / 100;
+  const total = withDfy ? dfyPrice : PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
+  const product = withDfy ? "Done-for-you" : props.upgrade ? "Pro Report upgrade" : tier === "pro" ? "Pro Report" : "Snapshot";
+  const canChooseTier = !props.upgrade && !withDfy;
+  const busyAttr = (on: boolean) => ({ "aria-disabled": on || undefined });
 
-  return (
-    <div className="mx-auto max-w-4xl px-5 py-14">
-      <p className="eyebrow">Step {draft ? 2 : 1} of 2</p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-        {draft ? `Review your report setup for ${draft.brandName}` : props.upgrade ? "Upgrade to the Pro Report" : "Get your AI visibility report"}
-      </h1>
-      {props.upgrade && (
-        <p className="mt-2 text-sm text-emerald-800">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro. Same competitors, 50 questions, 6 engines.</p>
-      )}
-
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:max-w-md">
-        {(props.upgrade ? (["pro"] as Tier[]) : (["snapshot", "pro"] as Tier[])).map((t) => (
-          <button
+  const tierPicker = (compact: boolean) => (
+    <fieldset>
+      <legend className={compact ? "text-sm font-medium" : "sr-only"}>Report</legend>
+      <div className={`grid grid-cols-2 gap-2 ${compact ? "mt-2" : ""}`}>
+        {(["snapshot", "pro"] as Tier[]).map((t) => (
+          <label
             key={t}
-            type="button"
-            onClick={() => setTier(t)}
-            aria-pressed={tier === t}
-            className={`card p-4 text-left ${tier === t ? "ring-2 ring-accent" : ""}`}
+            className={`relative cursor-pointer rounded-xl border bg-white text-left transition has-checked:border-foreground has-checked:ring-1 has-checked:ring-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
+              compact ? "border-line px-3 py-2.5" : "border-line p-4"
+            } hover:border-stone-400`}
           >
-            <p className="text-sm font-medium">{t === "pro" ? "Pro Report" : "Snapshot"}</p>
-            <p className="text-2xl font-semibold">
-              {props.upgrade && t === "pro" ? (
-                <>
-                  ${PRICE[t] - props.upgrade.creditCents / 100} <span className="text-sm font-normal text-muted line-through">${PRICE[t]}</span>
-                </>
-              ) : (
-                <>
-                  ${PRICE[t]}
-                  {PRICE[t] < LIST[t] && <span className="ml-2 text-sm font-normal text-muted line-through">${LIST[t]}</span>}
-                </>
-              )}
-            </p>
-            <p className="text-xs text-muted">{props.maxPrompts[t]} questions</p>
-            {t === "pro" && props.launchLabel && <p className="mt-1 text-xs font-medium text-accent">Launch price until {props.launchLabel}</p>}
-          </button>
+            <input type="radio" name={compact ? "tier-2" : "tier"} value={t} checked={tier === t} onChange={() => setTier(t)} className="sr-only" />
+            <span className="block text-sm font-medium">{t === "pro" ? "Pro Report" : "Snapshot"}</span>
+            <span className={`block font-semibold tabular-nums ${compact ? "text-base" : "mt-1 text-2xl"}`}>
+              ${PRICE[t]}
+              {PRICE[t] < LIST[t] && <span className="ml-1.5 text-sm font-normal text-muted line-through">${LIST[t]}</span>}
+            </span>
+            <span className="block text-xs text-muted">{props.maxPrompts[t]} questions</span>
+            {!compact && t === "pro" && props.launchLabel && <span className="mt-1.5 block text-xs font-medium text-accent">Launch price until {props.launchLabel}</span>}
+          </label>
         ))}
       </div>
+    </fieldset>
+  );
 
-      <ul className="mt-4 grid gap-1.5 text-sm sm:max-w-md">
-        {INCLUDED[tier].map((i) => (
-          <li key={i} className="flex gap-2">
-            <span className="text-accent" aria-hidden>
-              ✓
-            </span>
-            {i}
-          </li>
-        ))}
-      </ul>
+  /* ---------------- Step 1: your website ---------------- */
+  if (!draft) {
+    const included = withDfy ? DFY_INCLUDED : INCLUDED[tier];
+    const siteError = !!error && /website|address|domain/i.test(error);
+    return (
+      <div className="mx-auto max-w-5xl px-5 pb-16 pt-8 sm:pt-12">
+        <Stepper step={1} />
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
+          <div className="min-w-0">
+            <h1 ref={headingRef} tabIndex={-1} className="scroll-mt-24 text-3xl font-semibold tracking-tight text-balance outline-none sm:text-4xl">
+              {withDfy ? "Done-for-you: we do the work" : props.upgrade ? "Upgrade to the Pro Report" : "Get your AI visibility report"}
+            </h1>
+            {withDfy ? (
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
+                <span className="font-medium text-foreground">${dfyPrice} total, Pro Report included.</span> We run your Pro Report, then do the work it recommends within 7 days.
+              </p>
+            ) : props.upgrade ? (
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
+                <span className="font-medium text-foreground">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro.</span> Same competitors, 50 questions, 6 engines.
+              </p>
+            ) : (
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">Pick a report, tell us your site, then check the questions we&apos;ll ask AI before you pay.</p>
+            )}
 
-      {!draft ? (
-        <form onSubmit={prepare} className="card mt-8 space-y-4 p-6">
-          <label className="block text-sm">
-            <span className="font-medium">Your website</span>
-            <input className="input mt-1" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="yourcompany.com" required inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium">Email for the report</span>
-            <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoComplete="email" />
-          </label>
-          <button className="btn-primary" disabled={busy !== null}>
-            {busy === "draft" ? "Reading your site and drafting buyer questions… (~30s)" : "Continue"}
-          </button>
-          <p className="text-xs text-muted">Next, you&apos;ll review the questions and competitors we&apos;ll test before paying.</p>
-        </form>
-      ) : (
-        <form onSubmit={pay} className="mt-8 space-y-8">
-          <div className="card p-6">
-            <div className="flex items-center gap-3">
-              {draft.logo && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={draft.logo} alt="" className="h-9 w-9 rounded-md border border-line object-contain p-1" />
+            {canChooseTier && <div className="mt-6 max-w-md">{tierPicker(false)}</div>}
+
+            <form onSubmit={prepare} className="card mt-6 max-w-xl space-y-5 p-5 sm:p-6">
+              <div>
+                <label htmlFor="co-domain" className="field-label">
+                  Your website
+                </label>
+                <input
+                  id="co-domain"
+                  className="input"
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                  placeholder="yourcompany.com"
+                  required
+                  inputMode="url"
+                  autoComplete="url"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-invalid={siteError || undefined}
+                  aria-describedby={siteError ? "co-error" : undefined}
+                />
+              </div>
+              <div>
+                <label htmlFor="co-email" className="field-label">
+                  Email for the report
+                </label>
+                <input id="co-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoComplete="email" />
+              </div>
+              {error && (
+                <p id="co-error" ref={errorRef} tabIndex={-1} role="alert" className="flex gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800 outline-none">
+                  {error}
+                </p>
               )}
               <div>
-                <p className="font-medium">{draft.brandName}</p>
-                <p className="text-xs text-muted">{draft.category}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="card p-6">
-            <h2 className="font-semibold">Competitors we&apos;ll track</h2>
-            <p className="mt-1 text-xs text-muted">We&apos;ll also flag any other brand AI recommends often.</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {competitors.map((c, i) => (
-                <span key={i} className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-sm">
-                  {c.name}
-                  <button type="button" aria-label={`Remove ${c.name}`} className="text-muted hover:text-foreground" onClick={() => setCompetitors(competitors.filter((_, j) => j !== i))}>
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-            {competitors.length < 15 && (
-              <div className="mt-3 flex gap-2">
-                <input className="input max-w-xs" value={newComp} onChange={(e) => setNewComp(e.target.value)} placeholder="Add a competitor (name or domain)" />
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => {
-                    const v = newComp.trim();
-                    if (!v) return;
-                    const isDomain = /\.[a-z]{2,}$/i.test(v);
-                    setCompetitors([...competitors, { name: isDomain ? v.split(".")[0].replace(/^\w/, (x) => x.toUpperCase()) : v, domain: isDomain ? v : "" }]);
-                    setNewComp("");
-                  }}
-                >
-                  Add
+                <button className="btn-primary w-full sm:w-auto aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null)}>
+                  {busy === "draft" ? (
+                    <>
+                      <Spinner /> Reading your site…
+                    </>
+                  ) : (
+                    "Continue"
+                  )}
                 </button>
+                <p className="mt-3 text-sm text-muted" aria-live="polite">
+                  {busy === "draft"
+                    ? "We're reading your site and drafting your buyers' questions. This takes about 30 seconds."
+                    : withDfy
+                      ? `Next: confirm your questions and competitors, then pay $${dfyPrice}.`
+                      : "Next, you'll review the questions and competitors we'll test before paying."}
+                </p>
               </div>
-            )}
+            </form>
           </div>
 
-          <div className="card p-6">
-            <h2 className="font-semibold">
-              Buyer questions we&apos;ll ask AI <span className="text-sm font-normal text-muted">({Math.min(prompts.length, max)} of {max})</span>
-            </h2>
-            <p className="mt-1 text-xs text-muted">Edit anything that doesn&apos;t sound like your buyers.</p>
-            <ol className="mt-4 space-y-2">
-              {prompts.slice(0, max).map((p, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <span className="w-6 text-right font-mono text-xs text-muted">{i + 1}</span>
-                  <input
-                    className="input"
-                    value={p.text}
-                    onChange={(e) => setPrompts(prompts.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                  />
-                  <span className="hidden w-24 text-[10px] uppercase tracking-wide text-muted sm:block">{p.intent}</span>
-                  <button type="button" aria-label="Remove question" className="text-muted hover:text-foreground" onClick={() => setPrompts(prompts.filter((_, j) => j !== i))}>
-                    ×
+          <aside className="lg:pt-2">
+            <div className="card p-5 sm:p-6">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-base font-semibold">{withDfy ? "Done-for-you" : props.upgrade ? "Pro Report" : tier === "pro" ? "Pro Report" : "Snapshot"}</h2>
+                <p className="font-semibold tabular-nums">
+                  {withDfy ? `$${dfyPrice}` : props.upgrade ? `$${PRICE.pro - credit}` : `$${PRICE[tier]}`}
+                  {!withDfy && (props.upgrade ? PRICE.pro : LIST[tier]) > (props.upgrade ? PRICE.pro - credit : PRICE[tier]) && (
+                    <span className="ml-1.5 text-sm font-normal text-muted line-through">${props.upgrade ? PRICE.pro : LIST[tier]}</span>
+                  )}
+                </p>
+              </div>
+              {withDfy && <p className="mt-0.5 text-sm text-muted">Pro Report included · delivered within 7 days</p>}
+              <ul className="mt-4 space-y-2.5 text-sm">
+                {included.map((i) => (
+                  <li key={i} className="flex gap-2.5">
+                    <IconCheck className="mt-0.5 h-4 w-4 text-accent" />
+                    <span>{i}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-muted">
+                One-time payment, no subscription. {withDfy ? GUARANTEE.dfy : GUARANTEE.long}
+              </p>
+              {withDfy && !props.upgrade && (
+                <button type="button" className="btn-link mt-4 min-h-11 text-sm" onClick={() => setDfy(false)}>
+                  Only want the report? Pro Report, ${PRICE.pro}
+                </button>
+              )}
+            </div>
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------------- Step 2: review and pay ---------------- */
+  const active = prompts.slice(0, max);
+  const visible = showAll ? active : active.slice(0, PREVIEW);
+  const hidden = active.length - visible.length;
+  const intents = Object.entries(
+    active.reduce<Record<string, number>>((acc, p) => {
+      acc[p.intent] = (acc[p.intent] ?? 0) + 1;
+      return acc;
+    }, {}),
+  );
+  const tooShort = (p: Row) => p.text.trim().length > 0 && p.text.trim().length < 5;
+  const payLabel = busy === "pay" ? "Starting secure checkout…" : `Pay $${total} and run my report`;
+
+  return (
+    <div className="mx-auto max-w-6xl px-5 pb-32 pt-8 sm:pt-12 lg:pb-16">
+      <form id="pay-form" onSubmit={pay} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-10">
+        <div className="min-w-0 space-y-6">
+          <div className="pb-2">
+            <Stepper step={2} />
+          </div>
+          <div>
+            <h1 ref={headingRef} tabIndex={-1} className="scroll-mt-24 text-3xl font-semibold tracking-tight text-balance outline-none sm:text-4xl">
+              {withDfy ? "Done-for-you: review and pay" : "Review and pay"}
+            </h1>
+            <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted">
+              {withDfy && <span className="font-medium text-foreground">${dfyPrice} total, Pro Report included. </span>}
+              These are the competitors and buyer questions we&apos;ll test for {draft.brandName}. Edit anything, or pay as it is.
+            </p>
+          </div>
+
+          <div className="card flex items-center gap-3 p-4 sm:px-5">
+            {draft.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={draft.logo} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-line object-contain p-1" />
+            ) : (
+              <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-stone-100 text-sm font-semibold text-muted">
+                {draft.brandName.slice(0, 1)}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{draft.brandName}</p>
+              <p className="truncate text-sm text-muted">
+                {domain} · {draft.category}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-link min-h-11 shrink-0 px-2 text-sm"
+              onClick={() => {
+                focusHeading.current = true;
+                setError(null);
+                setDraft(null);
+              }}
+            >
+              Change<span className="sr-only"> website</span>
+            </button>
+          </div>
+
+          <section className="card p-5 sm:p-6" aria-labelledby="co-comp-h">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="co-comp-h" className="text-base font-semibold">
+                Competitors we&apos;ll track
+              </h2>
+              <span className="text-sm tabular-nums text-muted">{competitors.length} of 15</span>
+            </div>
+            <p className="mt-1 text-sm text-muted">We&apos;ll also flag any other brand AI recommends often.</p>
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {competitors.map((c, i) => (
+                <li key={`${c.name}-${i}`} className="inline-flex items-center gap-1 rounded-full border border-line bg-white py-1 pl-3 pr-1 text-sm">
+                  {c.name}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${c.name}`}
+                    className="grid h-7 w-7 place-items-center rounded-full text-muted hover:bg-stone-100 hover:text-foreground"
+                    onClick={() => setCompetitors(competitors.filter((_, j) => j !== i))}
+                  >
+                    <IconX className="h-3.5 w-3.5" />
                   </button>
                 </li>
               ))}
-            </ol>
-            {prompts.length < max && (
-              <button type="button" className="btn-ghost mt-3" onClick={() => setPrompts([...prompts, { text: "", intent: "recommendation" }])}>
-                Add a question
-              </button>
-            )}
-          </div>
-
-          <div className="card space-y-4 p-6">
-            {tier === "snapshot" ? (
-              <label className="flex items-start gap-3 text-sm">
-                <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} className="mt-1" />
-                <span>
-                  <span className="font-medium">Add a re-run with before/after comparison (+$39)</span>
-                  <span className="block text-xs text-muted">Same questions, same engines. Run it any time from day 7 to day 60 and see exactly what changed after your fixes.</span>
-                </span>
-              </label>
-            ) : (
-              <>
-                <p className="text-sm text-muted">Includes one free re-run with before/after comparison (any time from day 7 to day 60).</p>
-                {!props.upgrade && (
-                  <label className="flex items-start gap-3 text-sm">
-                    <input type="checkbox" checked={dfy} onChange={(e) => setDfy(e.target.checked)} className="mt-1" />
-                    <span>
-                      <span className="font-medium">Done-for-you: we do the work (${(props.dfyCents ?? 49000) / 100} total, Pro Report included)</span>
-                      <span className="block text-xs text-muted">
-                        Within 7 days: your comparison page and FAQ written and ready to publish, personalised pitches to the editors of the top 5 pages AI cites
-                        (with a follow-up), and a recorded walkthrough. Full refund if we miss the 7 days.
-                      </span>
-                    </span>
-                  </label>
-                )}
-              </>
-            )}
-            {tier === "snapshot" && !props.upgrade && (
-              <div className="rounded-xl border border-accent/40 bg-emerald-50/60 p-4 text-sm">
-                <p className="font-medium">Get the Pro Report instead for ${PRICE.pro - PRICE.snapshot} more</p>
-                <p className="mt-1 text-xs text-muted">
-                  50 questions (we&apos;ll add 20 to yours), a 6th engine, ChatGPT, Gemini and Perplexity asked 3 times each, the named pages to get onto with drafted pitches, a fact-check of what AI says
-                  about you, the fix kit, and a free re-run.
-                </p>
-                <button type="button" className="btn-ghost mt-3" onClick={() => setTier("pro")}>
-                  Switch to Pro
-                </button>
+            </ul>
+            {competitors.length < 15 && (
+              <div className="mt-4">
+                <label htmlFor="co-newcomp" className="field-label">
+                  Add a competitor
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="co-newcomp"
+                    className="input min-w-0 sm:max-w-xs"
+                    value={newComp}
+                    onChange={(e) => setNewComp(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Enter adds the competitor instead of submitting the payment form.
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCompetitor();
+                      }
+                    }}
+                    placeholder="Name or domain"
+                    autoCapitalize="none"
+                  />
+                  <button type="button" className="btn-ghost shrink-0" onClick={addCompetitor}>
+                    Add
+                  </button>
+                </div>
               </div>
             )}
-            <label className="block text-sm">
-              <span className="font-medium">Email for the report</span>
-              <input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </label>
-            <label className="flex items-start gap-2 text-xs text-muted">
-              <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-              <span>Email me a link to finish if I don&apos;t complete checkout, plus a few tips. Unsubscribe in one click.</span>
-            </label>
-            <button className="btn-primary w-full sm:w-auto" disabled={busy !== null}>
-              {busy === "pay" ? "Starting checkout…" : `Pay $${total} and run my report`}
-            </button>
-            <ul className="space-y-1 text-xs text-muted">
-              <li>🔒 Secure payment by Stripe. We never see your card details.</li>
-              <li>One-time payment, no subscription.</li>
-              <li>
-                {withDfy ? GUARANTEE.dfy : GUARANTEE.long}{" "}
-                <a href="/legal/refunds" className="underline" target="_blank">
-                  Refund policy
-                </a>
-                .
+          </section>
+
+          <section className="card p-5 sm:p-6" aria-labelledby="co-q-h">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="co-q-h" className="text-base font-semibold">
+                Buyer questions we&apos;ll ask AI
+              </h2>
+              <span className="text-sm tabular-nums text-muted">
+                {active.length} of {max}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-muted">Drafted from your site. Edit any that don&apos;t sound like your buyers.</p>
+            {intents.length > 1 && (
+              <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Questions by type">
+                {intents.map(([intent, n]) => (
+                  <li key={intent}>
+                    <IntentTag intent={intent} count={n} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ol id="co-questions" className="mt-5 space-y-4">
+              {visible.map((p, i) => (
+                <li key={p.k}>
+                  <label htmlFor={`q-${p.k}`} className="flex items-center gap-2 text-xs text-muted">
+                    <span className="font-mono tabular-nums" aria-hidden>
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span className="sr-only">Question {i + 1}, </span>
+                    <IntentTag intent={p.intent} />
+                  </label>
+                  <div className="mt-1.5 flex items-start gap-1">
+                    <textarea
+                      id={`q-${p.k}`}
+                      rows={2}
+                      maxLength={300}
+                      className="input min-w-0 flex-1 resize-none py-2.5 leading-snug [field-sizing:content]"
+                      value={p.text}
+                      aria-invalid={tooShort(p) || undefined}
+                      aria-describedby={tooShort(p) ? `q-${p.k}-hint` : undefined}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.preventDefault();
+                      }}
+                      onChange={(e) => setPrompts(prompts.map((x) => (x.k === p.k ? { ...x, text: e.target.value } : x)))}
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Remove question ${i + 1}`}
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-stone-100 hover:text-foreground"
+                      onClick={() => setPrompts(prompts.filter((x) => x.k !== p.k))}
+                    >
+                      <IconX />
+                    </button>
+                  </div>
+                  {tooShort(p) && (
+                    <p id={`q-${p.k}-hint`} className="mt-1 text-xs text-amber-800">
+                      Too short to ask. Questions under 5 characters are skipped.
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+              {active.length > PREVIEW && (
+                <button type="button" aria-expanded={showAll} aria-controls="co-questions" className="btn-ghost" onClick={() => setShowAll(!showAll)}>
+                  {showAll ? "Show fewer" : `Show all ${active.length} questions`}
+                  <IconChevron className={`h-4 w-4 transition-transform motion-reduce:transition-none ${showAll ? "rotate-180" : ""}`} />
+                </button>
+              )}
+              {prompts.length < max && (
+                <button type="button" className="btn-ghost" onClick={addQuestion}>
+                  <IconPlus /> Add a question
+                </button>
+              )}
+              {!showAll && hidden > 0 && <span className="text-sm text-muted">{hidden} more ready to go</span>}
+            </div>
+          </section>
+        </div>
+
+        <aside aria-labelledby="co-sum-h" className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-xl">
+          <div className="card p-5 sm:p-6">
+            <h2 id="co-sum-h" className="text-base font-semibold">
+              Order summary
+            </h2>
+
+            {canChooseTier && <div className="mt-4">{tierPicker(true)}</div>}
+
+            <div className="mt-4 space-y-3 text-sm">
+              {tier === "snapshot" ? (
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+                  <span>
+                    <span className="font-medium">Add a re-run with before/after comparison (+$39)</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted">Same questions, same engines. Run it any time from day 7 to day 60 and see exactly what changed after your fixes.</span>
+                  </span>
+                </label>
+              ) : (
+                <>
+                  <p className="flex gap-2.5 text-muted">
+                    <IconCheck className="mt-0.5 h-4 w-4 text-accent" />
+                    <span>Includes one free re-run with before/after comparison (any time from day 7 to day 60).</span>
+                  </p>
+                  {!props.upgrade && (
+                    <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${dfy ? "border-foreground bg-stone-50" : "border-line"}`}>
+                      <input type="checkbox" checked={dfy} onChange={(e) => setDfy(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+                      <span>
+                        <span className="font-medium">Done-for-you: we do the work (${dfyPrice} total, Pro Report included)</span>
+                        <span className="mt-0.5 block text-xs leading-relaxed text-muted">
+                          Within 7 days: your comparison page and FAQ written and ready to publish, personalised pitches to the editors of the top 5 pages AI cites (with a follow-up), and a
+                          recorded walkthrough. Full refund if we miss the 7 days.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                </>
+              )}
+              {tier === "snapshot" && !props.upgrade && (
+                <p className="rounded-lg bg-surface-muted px-3 py-2.5 text-xs leading-relaxed text-muted">
+                  <button type="button" className="font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-foreground" onClick={() => setTier("pro")}>
+                    Get the Pro Report instead for ${PRICE.pro - PRICE.snapshot} more
+                  </button>
+                  : 50 questions (we&apos;ll add 20 to yours), a 6th engine, ChatGPT, Gemini and Perplexity asked 3 times each, the named pages to get onto with drafted pitches, a fact-check of
+                  what AI says about you, the fix kit, and a free re-run.
+                </p>
+              )}
+            </div>
+
+            <dl className="mt-5 space-y-2 border-t border-line pt-4 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="min-w-0">
+                  {product}
+                  <span className="block truncate text-xs text-muted">{withDfy ? "Pro Report included" : `${max} questions · ${domain}`}</span>
+                </dt>
+                <dd className="tabular-nums">${withDfy ? dfyPrice : PRICE[tier]}</dd>
+              </div>
+              {rerun && tier === "snapshot" && (
+                <div className="flex justify-between gap-3">
+                  <dt>Re-run add-on</dt>
+                  <dd className="tabular-nums">+$39</dd>
+                </div>
+              )}
+              {credit > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-800">
+                  <dt>Your Snapshot payment</dt>
+                  <dd className="tabular-nums">−${credit}</dd>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+                <dt className="font-semibold">Total</dt>
+                <dd className="text-2xl font-semibold tabular-nums">${total}</dd>
+              </div>
+            </dl>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label htmlFor="co-email-2" className="field-label">
+                  Email for the report
+                </label>
+                <input id="co-email-2" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                <span>Email me a link to finish if I don&apos;t complete checkout, plus a few tips. Unsubscribe in one click.</span>
+              </label>
+              {error && (
+                <p id="co-error" ref={errorRef} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800 outline-none">
+                  {error}
+                </p>
+              )}
+              <button ref={payRef} className="btn-primary w-full aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null)}>
+                {busy === "pay" && <Spinner />}
+                {payLabel}
+              </button>
+            </div>
+
+            <ul className="mt-5 space-y-2 text-xs leading-relaxed text-muted">
+              <li className="flex gap-2">
+                <IconLock className="mt-px h-3.5 w-3.5" />
+                <span>Secure payment by Stripe. We never see your card details.</span>
               </li>
-              <li>After payment you&apos;ll see your report being built live, and we&apos;ll email you the link (usually about 10 minutes).</li>
+              <li className="flex gap-2">
+                <IconCheck className="mt-px h-3.5 w-3.5" />
+                <span>One-time payment, no subscription.</span>
+              </li>
+              <li className="flex gap-2">
+                <IconCheck className="mt-px h-3.5 w-3.5" />
+                <span>
+                  {withDfy ? GUARANTEE.dfy : GUARANTEE.long}{" "}
+                  <a href="/legal/refunds" className="underline underline-offset-2 hover:text-foreground" target="_blank">
+                    Refund policy
+                  </a>
+                  .
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <IconClock className="mt-px h-3.5 w-3.5" />
+                <span>After payment you&apos;ll see your report being built live, and we&apos;ll email you the link (usually about 10 minutes).</span>
+              </li>
             </ul>
           </div>
-        </form>
-      )}
-      {error && (
-        <p role="alert" className="mt-4 text-sm text-red-700">
-          {error}
-        </p>
+        </aside>
+      </form>
+
+      {/* Keep keyboard focus clear of the fixed pay bar on phones (WCAG 2.4.11). */}
+      <style>{"@media (max-width: 1023px) { html { scroll-padding-bottom: 96px; } }"}</style>
+      {/* Phones: total and Pay always within reach, without scrolling past every question. Hidden while the real Pay button is on screen. */}
+      {!payInView && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(20,22,26,0.06)] backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-xl items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs text-muted">{product}</p>
+              <p className="text-lg font-semibold leading-tight tabular-nums">${total}</p>
+            </div>
+            <button type="submit" form="pay-form" className="btn-primary shrink-0 aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null)}>
+              {busy === "pay" ? <Spinner /> : null}
+              {busy === "pay" ? "Starting…" : `Pay $${total}`}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

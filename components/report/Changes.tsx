@@ -34,7 +34,7 @@ export function Changes({ now, before }: { now: ViewReport; before: ViewReport }
   const doneTasks = Object.values(before.planState ?? {}).filter(Boolean).length;
 
   return (
-    <section id="changes" className="border-b border-line/70 py-14">
+    <section id="changes" className="scroll-mt-12 border-b border-line/70 py-14">
       <p className="eyebrow">Re-run</p>
       <h2 className="mt-2 text-2xl font-semibold tracking-tight">What changed since {date}</h2>
       <p className="mt-2 max-w-3xl text-sm text-muted">
@@ -54,7 +54,7 @@ export function Changes({ now, before }: { now: ViewReport; before: ViewReport }
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div className="card overflow-x-auto">
+        <div role="region" aria-label="Mentions by engine" tabIndex={0} className="card overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="border-b border-line p-3 text-left text-sm font-medium">Mentions by engine</caption>
             <thead className="text-xs text-muted">
@@ -79,7 +79,7 @@ export function Changes({ now, before }: { now: ViewReport; before: ViewReport }
             </tbody>
           </table>
         </div>
-        <div className="card overflow-x-auto">
+        <div role="region" aria-label="Share of voice, you vs competitors" tabIndex={0} className="card overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="border-b border-line p-3 text-left text-sm font-medium">Share of voice, you vs competitors</caption>
             <thead className="text-xs text-muted">

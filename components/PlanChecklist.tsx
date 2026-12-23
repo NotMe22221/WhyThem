@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { IconChevron } from "@/components/app/icons";
 
 type Task = { id: string; group: string; title: string; detail: string; due: string; meta: string };
 
@@ -22,11 +23,11 @@ export function PlanChecklist({ id, token, tasks, initial }: { id: string; token
   return (
     <div>
       <div className="card p-5">
-        <div className="flex items-center justify-between text-sm">
-          <span className="font-medium">
+        <div className="flex items-baseline justify-between text-sm">
+          <span className="font-medium tabular-nums" aria-live="polite">
             {done} of {tasks.length} done
           </span>
-          <span className="text-muted">{tasks.length ? Math.round((done / tasks.length) * 100) : 0}%</span>
+          <span className="tabular-nums text-muted">{tasks.length ? Math.round((done / tasks.length) * 100) : 0}%</span>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-100" role="progressbar" aria-label="Plan progress" aria-valuemin={0} aria-valuemax={tasks.length} aria-valuenow={done}>
           <div className="h-full rounded-full bg-accent transition-all motion-reduce:transition-none" style={{ width: `${tasks.length ? (done / tasks.length) * 100 : 0}%` }} />
@@ -37,32 +38,46 @@ export function PlanChecklist({ id, token, tasks, initial }: { id: string; token
           </p>
         )}
       </div>
-      {groups.map((g) => (
-        <section key={g} className="mt-8">
-          <h2 className="text-lg font-semibold">{g}</h2>
-          <ul className="mt-3 space-y-3">
-            {tasks
-              .filter((t) => t.group === g)
-              .map((t) => (
-                <li key={t.id} className={`card p-4 ${state[t.id] ? "opacity-70" : ""}`}>
-                  <label className="flex cursor-pointer gap-3">
-                    <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]" checked={!!state[t.id]} onChange={(e) => toggle(t.id, e.target.checked)} />
-                    <span className="min-w-0">
-                      <span className={`font-medium ${state[t.id] ? "line-through" : ""}`}>{t.title}</span>
-                      <span className="mt-0.5 block text-xs text-muted">
-                        {t.meta} · due {new Date(t.due).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+      {groups.map((g, gi) => {
+        const list = tasks.filter((t) => t.group === g);
+        const left = list.filter((t) => !state[t.id]).length;
+        return (
+          <section key={g} className="mt-10" aria-labelledby={`plan-g${gi}`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id={`plan-g${gi}`} className="text-lg font-semibold tracking-tight">
+                {g}
+              </h2>
+              <span className="text-sm tabular-nums text-muted">{left ? `${left} to do` : "All done"}</span>
+            </div>
+            <ul className="mt-3 space-y-3">
+              {list.map((t) => {
+                const on = !!state[t.id];
+                return (
+                  <li key={t.id} className={`card transition-colors ${on ? "bg-surface-muted" : ""}`}>
+                    <label className="flex cursor-pointer gap-3.5 p-4 pb-2 sm:px-5">
+                      <input type="checkbox" className="mt-0.5 !h-5 !w-5 shrink-0" checked={on} onChange={(e) => toggle(t.id, e.target.checked)} />
+                      <span className="min-w-0">
+                        <span className={`font-medium leading-snug ${on ? "text-muted line-through decoration-line-strong" : ""}`}>{t.title}</span>
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                          <span>{t.meta}</span>
+                          <span className="badge-outline">Due {new Date(t.due).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                        </span>
                       </span>
-                    </span>
-                  </label>
-                  <details className="ml-8 mt-2">
-                    <summary className="cursor-pointer text-sm text-muted">How to do it</summary>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{t.detail}</p>
-                  </details>
-                </li>
-              ))}
-          </ul>
-        </section>
-      ))}
+                    </label>
+                    <details className="group pb-2 pl-[3.125rem] pr-4 sm:pl-[3.375rem] sm:pr-5">
+                      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
+                        How to do it
+                        <IconChevron className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                      </summary>
+                      <p className="mb-3 whitespace-pre-wrap text-sm leading-relaxed text-ink-soft">{t.detail}</p>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

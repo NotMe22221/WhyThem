@@ -89,6 +89,13 @@ export async function runReport(reportId: string): Promise<void> {
       .update(schema.reports)
       .set({ status: terminal ? "failed" : "queued", error: message.slice(0, 1000), lockedUntil: null })
       .where(eq(schema.reports.id, reportId));
+    // A paid report that gives up must reach a human: the customer is told we know about it.
+    if (terminal && report.orderId) {
+      await sendAdminAlert(
+        `PAID report failed: ${report.domain}`,
+        `A paid ${report.kind} report for ${report.domain} failed after ${report.attempts} attempts.\n\nError: ${message.slice(0, 500)}\n\nCustomer: ${report.email ?? "unknown"}\nRe-run or refund it. Admin: ${appUrl}/admin`,
+      ).catch((err) => console.error("[runner alert]", err));
+    }
   }
 }
 

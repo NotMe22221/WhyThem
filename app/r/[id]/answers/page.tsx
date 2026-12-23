@@ -8,8 +8,12 @@ import { getReport, tokenOk } from "@/lib/reports";
 import { PageLoading } from "@/components/PageLoading";
 import { engineLabel } from "@/components/report/parts";
 import type { Extraction } from "@/lib/pipeline/extract";
+import { privateTitle } from "@/components/report/meta";
+import { IconArrowLeft, IconChevron } from "@/components/app/icons";
 
-export const metadata: Metadata = { title: "Raw AI answers", robots: { index: false, follow: false } };
+export async function generateMetadata(props: PageProps<"/r/[id]/answers">): Promise<Metadata> {
+  return privateTitle(props, "raw AI answers");
+}
 
 type Cite = { url: string; title?: string; domain?: string };
 
@@ -44,10 +48,10 @@ async function AnswersInner(props: PageProps<"/r/[id]/answers">) {
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-12">
-      <a href={back} className="text-sm text-muted underline">
-        ← Back to the report
+      <a href={back} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-foreground">
+        <IconArrowLeft className="h-4 w-4" /> Back to the report
       </a>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">Every AI answer behind this report</h1>
+      <h1 className="mt-4 text-3xl font-semibold tracking-tight">Every AI answer behind this report</h1>
       <p className="mt-2 text-sm text-muted">
         {valid.length} answers to {prompts.length} buyer questions. {brand} is mentioned in {mentioned}. These are the exact answers the engines gave, with the sources they cited, so
         you can check every number yourself.
@@ -69,11 +73,12 @@ async function AnswersInner(props: PageProps<"/r/[id]/answers">) {
                   const status = !x.ok ? "Engine error" : x.noResult ? "No AI answer shown" : mentions ? `Mentions ${brand}` : `Doesn't mention ${brand}`;
                   const tone = !x.ok || x.noResult ? "bg-stone-100 text-muted" : mentions ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800";
                   return (
-                    <details key={`${x.engine}-${x.run}`} className="rounded-xl border border-line">
-                      <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm">
+                    <details key={`${x.engine}-${x.run}`} className="group rounded-lg border border-line bg-white">
+                      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-2.5 text-sm [&::-webkit-details-marker]:hidden">
+                        <IconChevron className="h-4 w-4 -rotate-90 text-muted transition-transform group-open:rotate-0 motion-reduce:transition-none" />
                         <span className="font-medium">{engineLabel(x.engine)}</span>
                         <span className="text-xs text-muted">run {x.run}</span>
-                        <span className={`ml-auto rounded-full px-2 py-0.5 text-xs ${tone}`}>{status}</span>
+                        <span className={`badge ml-auto ${tone}`}>{status}</span>
                       </summary>
                       <div className="border-t border-line px-4 py-3">
                         {x.ok && !x.noResult ? (
@@ -95,7 +100,7 @@ async function AnswersInner(props: PageProps<"/r/[id]/answers">) {
                             </ul>
                           </div>
                         )}
-                        <p className="mt-3 text-[11px] text-muted">
+                        <p className="mt-3 text-xs text-muted">
                           Collected {new Date(x.createdAt).toUTCString().slice(0, 22)} UTC · via {x.collectedVia === "demo" ? "demo data" : x.collectedVia}
                         </p>
                       </div>

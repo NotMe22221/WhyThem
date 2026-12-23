@@ -152,7 +152,8 @@ export async function POST(req: NextRequest) {
     payment_intent_data: { metadata: { orderId: order.id, reportId: r.id } },
     ...sessionExtras(dfy ? GUARANTEE.dfy : GUARANTEE.long),
     success_url: `${appUrl}/r/${r.id}?t=${r.accessToken}&paid=1`,
-    cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}`,
+    // Backing out of Stripe reopens the same draft (questions, competitors, email) on the pay step.
+    cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}&draft=${r.id}&dt=${encodeURIComponent(r.accessToken)}${dfy ? "&dfy=1" : ""}`,
     });
   } catch (err) {
     const e = describeStripeError(err);

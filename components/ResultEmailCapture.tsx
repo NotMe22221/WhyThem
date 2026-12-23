@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { IconCheck } from "@/components/app/icons";
 
 /** Asks for an email after the results are shown (not before), with an unticked opt-in for follow-ups. */
 export function ResultEmailCapture({ id, token }: { id: string; token: string }) {
@@ -7,16 +8,19 @@ export function ResultEmailCapture({ id, token }: { id: string; token: string })
   const [consent, setConsent] = useState(false);
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (state === "busy") return;
     setState("busy");
     setError(null);
-    const res = await fetch(`/api/teaser/${id}/email`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: token, email, consent }) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(data.error ?? "Something went wrong.");
+    const res = await fetch(`/api/teaser/${id}/email`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: token, email, consent }) }).catch(() => null);
+    const data = await res?.json().catch(() => ({}));
+    if (!res?.ok) {
+      setError(data?.error ?? "Something went wrong. Please try again.");
       setState("idle");
+      inputRef.current?.focus();
       return;
     }
     setState("done");
@@ -24,29 +28,47 @@ export function ResultEmailCapture({ id, token }: { id: string; token: string })
 
   if (state === "done")
     return (
-      <div className="card mt-6 p-5 text-sm" role="status">
+      <div className="card-muted mt-4 flex items-start gap-2.5 p-5 text-sm" role="status">
+        <IconCheck className="mt-0.5 h-4 w-4 text-accent" />
         <p className="font-medium">Sent. Check your inbox for your results and the 3 fixes to start with.</p>
       </div>
     );
   return (
-    <form onSubmit={submit} className="card mt-6 p-5">
-      <p className="font-medium">Email me this result and the 3 fixes to start with</p>
+    <form onSubmit={submit} className="card-muted mt-4 p-5 sm:p-6" aria-labelledby="rec-h">
+      <h2 id="rec-h" className="text-base font-semibold">
+        Email me this result and the 3 fixes to start with
+      </h2>
       <p className="mt-1 text-sm text-muted">So you can share it with your team or come back to it later.</p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <input className="input sm:flex-1" type="email" required placeholder="you@yourcompany.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Your email" autoComplete="email" />
-        <button className="btn-primary whitespace-nowrap" disabled={state === "busy"}>
+      <label htmlFor="rec-email" className="field-label mt-4">
+        Your email
+      </label>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input
+          ref={inputRef}
+          id="rec-email"
+          className="input sm:max-w-sm"
+          type="email"
+          required
+          placeholder="you@yourcompany.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          aria-invalid={!!error || undefined}
+          aria-describedby={error ? "rec-error" : undefined}
+        />
+        <button className="btn-ghost whitespace-nowrap aria-disabled:cursor-wait aria-disabled:opacity-70" aria-disabled={state === "busy" || undefined}>
           {state === "busy" ? "Sending…" : "Email it to me"}
         </button>
       </div>
-      <label className="mt-3 flex items-start gap-2 text-xs text-muted">
-        <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>Also send me a few tips about my results and a reminder before the launch price ends. Unsubscribe in one click.</span>
-      </label>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p id="rec-error" role="alert" className="field-error">
           {error}
         </p>
       )}
+      <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
+        <input type="checkbox" className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        <span>Also send me a few tips about my results and a reminder before the launch price ends. Unsubscribe in one click.</span>
+      </label>
     </form>
   );
 }

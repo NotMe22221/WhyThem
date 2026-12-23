@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/report/[id]"
     r.attempts < 4;
   if (stalled) await kickoff(r.id);
   return Response.json(
-    { status: r.status, progress: r.progress, error: r.status === "failed" ? "Something went wrong — we've been notified and will re-run it." : null },
+    { status: r.status, progress: r.progress, error: r.status === "failed" ? "Something went wrong while building this report." : null },
     { headers: { "x-whythem-version": (process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7) } },
   );
 }

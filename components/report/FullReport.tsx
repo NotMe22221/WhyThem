@@ -5,13 +5,16 @@ import { EVIDENCE } from "@/lib/analysis/recommendations";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
-import { Bar, Cell, Light, ScoreDial, Section, engineLabel, engineShort } from "./parts";
+import { Bar, Cell, Light, ScoreDial, Section, TableRegion, engineLabel, engineShort } from "./parts";
+import { ReportNav } from "@/components/app/ReportNav";
+import { IconAlert, IconArrow, IconCheck, IconChevron, IconLock, IconShare, IconX } from "@/components/app/icons";
 import { CopyButton } from "./CopyButton";
 import { PrintButton } from "./PrintButton";
 import { ShareBar } from "@/components/ShareBar";
 import { Changes } from "./Changes";
+import { intentLabel } from "@/components/app/checkout-parts";
 
-const NAV = [
+const NAV: [string, string][] = [
   ["summary", "Scorecard"],
   ["about-you", "What AI says"],
   ["instead", "Who wins"],
@@ -72,52 +75,67 @@ export function FullReport({
 
       {/* Cover */}
       <div className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-12 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 pb-8 pt-10 sm:flex-row sm:items-end sm:justify-between sm:pt-12">
+          <div className="min-w-0">
             <div className="flex items-center gap-3">
               {m.site.logo && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={m.site.logo} alt="" className="h-10 w-10 rounded-lg border border-line bg-white object-contain p-1" />
               )}
-              <p className="eyebrow">{wl?.agencyName ? `Prepared by ${wl.agencyName}` : "AI search visibility report"}</p>
+              <p className="text-sm text-muted">{wl?.agencyName ? `Prepared by ${wl.agencyName}` : "AI search visibility report"}</p>
               {wl?.logoUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={wl.logoUrl} alt={wl.agencyName ?? ""} className="ml-auto h-8 max-w-[140px] object-contain" />
               )}
             </div>
-            <h1 className="mt-4 text-4xl font-semibold tracking-tight">{brand}</h1>
-            <p className="mt-2 text-sm text-muted">
+            <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">{brand}</h1>
+            <p className="mt-3 text-sm text-muted">
               {r.domain} · {m.site.category} · {new Date(r.completedAt ?? r.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
             </p>
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 text-sm tabular-nums text-muted">
               {engines.length} AI engines · {m.overall.promptsTotal} buyer questions · {totalAnswers} AI answers analysed
             </p>
           </div>
-          <div className="no-print flex flex-wrap gap-2">
-            {planHref && (
-              <Link href={planHref} className="btn-primary">
-                Open action plan
-              </Link>
-            )}
-            <PrintButton href={pdfHref} />
-          </div>
+          {(planHref || pdfHref) && (
+            <div className="no-print flex flex-wrap gap-2">
+              {planHref && (
+                <Link href={planHref} className="btn-primary">
+                  Open action plan
+                </Link>
+              )}
+              <PrintButton href={pdfHref} />
+            </div>
+          )}
         </div>
         {shareUrl && (
-          <div className="mx-auto max-w-6xl px-5 pb-4">
-            <ShareBar url={shareUrl} title={`${brand}: AI visibility report`} text={`Our AI visibility report for ${brand}${wl ? "" : " from WhyThem"}: who ChatGPT, Gemini and Perplexity recommend, and what to fix.`} />
+          <div className="no-print mx-auto max-w-6xl px-5 pb-6">
+            <details className="group sm:hidden">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                <IconShare className="h-4 w-4 text-muted" /> Share this report
+                <IconChevron className="h-4 w-4 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+              </summary>
+              <ShareBar
+                className="mt-2"
+                url={shareUrl}
+                title={`${brand}: AI visibility report`}
+                text={`Our AI visibility report for ${brand}${wl ? "" : " from WhyThem"}: who ChatGPT, Gemini and Perplexity recommend, and what to fix.`}
+              />
+            </details>
+            <div className="hidden items-center gap-3 sm:flex">
+              <span className="text-sm text-muted">Share</span>
+              <ShareBar
+                url={shareUrl}
+                title={`${brand}: AI visibility report`}
+                text={`Our AI visibility report for ${brand}${wl ? "" : " from WhyThem"}: who ChatGPT, Gemini and Perplexity recommend, and what to fix.`}
+              />
+            </div>
           </div>
         )}
-        <nav className="no-print mx-auto flex max-w-6xl gap-4 overflow-x-auto px-5 pb-3 text-sm text-muted">
-          {NAV.map(([id, l]) => (
-            <a key={id} href={`#${id}`} className="whitespace-nowrap hover:text-foreground">
-              {l}
-            </a>
-          ))}
-        </nav>
       </div>
+      <ReportNav items={previous ? [["changes", "What changed"], ...NAV] : NAV} chromeless={!!wl} />
 
       <div className="mx-auto max-w-6xl px-5">
-        {rerun && <div className="pt-8">{rerun}</div>}
+        {rerun && <div className="pb-10 pt-8">{rerun}</div>}
         {previous && <Changes now={r} before={previous} />}
         {/* 1. Scorecard */}
         <Section n={1} id="summary" title="Executive scorecard">
@@ -226,33 +244,52 @@ export function FullReport({
             <div className="mt-8">
               <h3 className="font-semibold">Facts AI gets wrong</h3>
               {m.factErrors.length ? (
-                <div className="card mt-3 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b border-line text-xs text-muted">
-                      <tr>
-                        <th className="p-3">What AI said</th>
-                        <th className="p-3">What your site says</th>
-                        <th className="p-3">Engine</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {m.factErrors.map((f, i) => (
-                        <tr key={i} className="border-b border-line/60 last:border-0">
-                          <td className="p-3">{f.claim}</td>
-                          <td className="p-3">
-                            {f.truth}
-                            {f.sourceUrl && (
-                              <a href={f.sourceUrl} className="ml-1 text-xs text-muted underline" target="_blank" rel="noreferrer">
-                                source
-                              </a>
-                            )}
-                          </td>
-                          <td className="p-3 text-muted">{engineShort(f.engine)}</td>
+                <>
+                  <ul className="mt-3 space-y-3 md:hidden">
+                    {m.factErrors.map((f, i) => (
+                      <li key={i} className="card p-4 text-sm">
+                        <p className="text-xs font-medium text-muted">What AI said · {engineShort(f.engine)}</p>
+                        <p className="mt-1">{f.claim}</p>
+                        <p className="mt-3 text-xs font-medium text-muted">What your site says</p>
+                        <p className="mt-1">
+                          {f.truth}
+                          {f.sourceUrl && (
+                            <a href={f.sourceUrl} className="ml-1 text-xs text-muted underline" target="_blank" rel="noreferrer">
+                              source
+                            </a>
+                          )}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="card mt-3 hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-line text-xs text-muted">
+                        <tr>
+                          <th className="p-3 font-medium">What AI said</th>
+                          <th className="p-3 font-medium">What your site says</th>
+                          <th className="p-3 font-medium">Engine</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {m.factErrors.map((f, i) => (
+                          <tr key={i} className="border-b border-line/60 align-top last:border-0">
+                            <td className="p-3">{f.claim}</td>
+                            <td className="p-3">
+                              {f.truth}
+                              {f.sourceUrl && (
+                                <a href={f.sourceUrl} className="ml-1 text-xs text-muted underline" target="_blank" rel="noreferrer">
+                                  source
+                                </a>
+                              )}
+                            </td>
+                            <td className="p-3 text-muted">{engineShort(f.engine)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               ) : (
                 <p className="mt-2 text-sm text-muted">We didn&apos;t find clear factual errors in what AI said about you.</p>
               )}
@@ -263,17 +300,22 @@ export function FullReport({
         </Section>
 
         {/* 3. Who wins */}
-        <Section n={3} id="instead" title="Who gets recommended instead" intro="Share of voice = a brand's mentions as a share of all tracked-brand mentions. Per-engine columns show how often each brand appears in that engine's answers.">
-          <div className="card overflow-x-auto">
-            <table className="w-full text-left text-sm">
+        <Section
+          n={3}
+          id="instead"
+          title="Who gets recommended instead"
+          intro="Share of voice = a brand's mentions as a share of all tracked-brand mentions. Per-engine columns show how often each brand appears in that engine's answers."
+        >
+          <TableRegion label="Who gets recommended: brands by share of voice">
+            <table className="w-full min-w-[720px] text-left text-sm tabular-nums">
               <thead className="border-b border-line text-xs text-muted">
                 <tr>
-                  <th className="p-3">Brand</th>
-                  <th className="w-48 p-3">Share of voice</th>
-                  <th className="p-3">Recommended</th>
-                  <th className="p-3">Questions won</th>
+                  <th className="sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] bg-white p-3 font-medium">Brand</th>
+                  <th className="w-48 p-3 font-medium">Share of voice</th>
+                  <th className="p-3 font-medium">Recommended</th>
+                  <th className="p-3 font-medium">Questions won</th>
                   {engines.map((e) => (
-                    <th key={e} className="p-3 text-center">
+                    <th key={e} className="whitespace-nowrap p-3 text-center font-medium">
                       {engineShort(e)}
                     </th>
                   ))}
@@ -283,11 +325,11 @@ export function FullReport({
                 {m.brands.slice(0, 14).map((b) => {
                   const comp = r.competitors.find((c) => c.key === b.key);
                   return (
-                    <tr key={b.key} className={`border-b border-line/60 last:border-0 ${b.isTarget ? "bg-stone-50 font-semibold" : ""}`}>
-                      <td className="p-3">
-                        {b.name}
+                    <tr key={b.key} className={`border-b border-line/60 last:border-0 ${b.isTarget ? "bg-surface-muted font-semibold" : ""}`}>
+                      <td className={`sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] max-w-[9.5rem] p-3 sm:max-w-none ${b.isTarget ? "bg-surface-muted" : "bg-white"}`}>
+                        <span className="block truncate sm:inline">{b.name}</span>
                         {b.isTarget && <span className="ml-1 text-xs font-normal text-muted">(you)</span>}
-                        {comp?.discovered && <span className="ml-1 rounded bg-amber-100 px-1.5 text-[10px] font-normal text-amber-900">discovered</span>}
+                        {comp?.discovered && <span className="badge-warn ml-1 font-normal">discovered</span>}
                       </td>
                       <td className="p-3">
                         <div className="flex items-center gap-2">
@@ -307,32 +349,36 @@ export function FullReport({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
           {r.competitors.some((c) => c.discovered) && (
             <p className="mt-3 text-sm text-muted">
-              <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-900">discovered</span> brands weren&apos;t on your competitor list, but AI
-              recommended them in at least 10% of answers.
+              <span className="badge-warn">discovered</span> brands weren&apos;t on your competitor list, but AI recommended them in at least 10% of answers.
             </p>
           )}
         </Section>
 
         {/* 4. Prompts */}
-        <Section n={4} id="prompts" title="Question-by-question evidence" intro="Each cell shows how many of that engine's answers mentioned you (mentioned / answers). The winner is the brand mentioned most across all engines.">
+        <Section
+          n={4}
+          id="prompts"
+          title="Question-by-question evidence"
+          intro="Each cell shows how many of that engine's answers mentioned you (mentioned / answers). The winner is the brand mentioned most across all engines."
+        >
           {answersHref && (
             <p className="no-print -mt-2 mb-4 text-sm">
               <a href={answersHref} className="font-medium underline underline-offset-4">
-                Read every raw AI answer and its sources →
+                Read every raw AI answer and its sources <IconArrow className="ml-1 inline h-3.5 w-3.5 align-[-2px]" />
               </a>
             </p>
           )}
-          <div className="card overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <TableRegion label="Question-by-question evidence">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-line text-xs text-muted">
                 <tr>
-                  <th className="p-3">Buyer question</th>
-                  <th className="p-3">Winner</th>
+                  <th className="sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] bg-white p-3 font-medium">Buyer question</th>
+                  <th className="p-3 font-medium">Winner</th>
                   {engines.map((e) => (
-                    <th key={e} className="p-3 text-center">
+                    <th key={e} className="whitespace-nowrap p-3 text-center font-medium">
                       {engineShort(e)}
                     </th>
                   ))}
@@ -341,16 +387,24 @@ export function FullReport({
               <tbody>
                 {m.prompts.map((p) => (
                   <tr key={p.id} className="border-b border-line/60 last:border-0">
-                    <td className="max-w-md p-3">
-                      {p.text}
-                      <span className="ml-2 text-[10px] uppercase tracking-wide text-muted">{p.intent}</span>
+                    <td className="sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] w-[11.5rem] min-w-[11.5rem] bg-white p-3 sm:w-auto sm:min-w-[16rem] sm:max-w-md">
+                      <span className="block leading-snug">{p.text}</span>
+                      <span className="badge mt-1.5 font-normal">{intentLabel(p.intent)}</span>
                     </td>
                     <td className={`p-3 text-sm ${p.winnerIsTarget ? "font-semibold text-accent" : ""}`}>{p.winner ?? "—"}</td>
                     {engines.map((e) => {
                       const c = p.perEngine[e];
                       return (
                         <td key={e} className="p-3 text-center">
-                          {c ? c.total === 0 && c.noResult ? <span className="text-[10px] text-muted">no AIO</span> : <Cell k={c.mentioned} n={c.total} /> : <span className="text-xs text-muted">—</span>}
+                          {c ? (
+                            c.total === 0 && c.noResult ? (
+                              <span className="text-xs text-muted">no AIO</span>
+                            ) : (
+                              <Cell k={c.mentioned} n={c.total} />
+                            )
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
+                          )}
                         </td>
                       );
                     })}
@@ -358,7 +412,7 @@ export function FullReport({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
         </Section>
 
         {/* 5. Sources */}
@@ -385,20 +439,20 @@ export function FullReport({
                   ))}
               </ul>
             </div>
-            <div className="card overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <TableRegion label="Pages AI cites: outreach list" hint={false} className="min-w-0">
+              <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="border-b border-line text-xs text-muted">
                   <tr>
-                    <th className="p-3">Page AI cites</th>
-                    <th className="p-3">Mentions</th>
-                    <th className="p-3">Cited by</th>
-                    <th className="p-3">Action</th>
+                    <th className="sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] bg-white p-3 font-medium">Page AI cites</th>
+                    <th className="p-3 font-medium">Mentions</th>
+                    <th className="p-3 font-medium">Cited by</th>
+                    <th className="p-3 font-medium">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(isPro ? m.outreach : m.outreach.slice(0, 8)).map((o) => (
                     <tr key={o.url} className="border-b border-line/60 last:border-0 align-top">
-                      <td className="max-w-xs p-3">
+                      <td className="sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] w-[11rem] min-w-[11rem] bg-white p-3 sm:w-auto sm:max-w-xs">
                         <a href={o.url} target="_blank" rel="noreferrer" className="font-medium underline decoration-line underline-offset-2 hover:decoration-foreground">
                           {o.title || o.domain}
                         </a>
@@ -428,26 +482,33 @@ export function FullReport({
                 </tbody>
               </table>
               {!isPro && m.outreach.length > 8 && <Locked href={upgradeHref} text={`${m.outreach.length - 8} more pages in the Pro Report.`} inline />}
-            </div>
+            </TableRegion>
           </div>
         </Section>
 
         {/* 6. Technical */}
-        <Section n={6} id="technical" title="Technical checks" intro="Pass/fail gates that can stop AI engines from reading or quoting your site. Hygiene items are optional and have no proven effect on AI citations.">
+        <Section
+          n={6}
+          id="technical"
+          title="Technical checks"
+          intro="Pass/fail gates that can stop AI engines from reading or quoting your site. Hygiene items are optional and have no proven effect on AI citations."
+        >
           <div className="grid gap-3 md:grid-cols-2">
             {r.tech.map((t) => (
               <div key={t.id} className="card flex gap-3 p-4">
                 <span
+                  role="img"
+                  aria-label={t.status === "pass" ? "Pass" : t.status === "fail" ? (t.hygiene ? "Optional, not done" : "Fail") : "Not checked"}
                   className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs text-white ${
                     t.status === "pass" ? "bg-emerald-600" : t.status === "fail" ? (t.hygiene ? "bg-stone-400" : "bg-red-600") : "bg-stone-300"
                   }`}
                 >
-                  {t.status === "pass" ? "✓" : t.status === "fail" ? "✕" : "?"}
+                  {t.status === "pass" ? <IconCheck className="h-3.5 w-3.5" /> : t.status === "fail" ? <IconX className="h-3.5 w-3.5" /> : <IconAlert className="h-3.5 w-3.5" />}
                 </span>
                 <div>
                   <p className="text-sm font-medium">
                     {t.label}
-                    {t.hygiene && <span className="ml-2 text-[10px] uppercase tracking-wide text-muted">optional</span>}
+                    {t.hygiene && <span className="badge ml-2 font-normal">Optional</span>}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-muted">{t.detail}</p>
                 </div>
@@ -458,7 +519,9 @@ export function FullReport({
 
         {/* 7. Content gaps */}
         <Section n={7} id="content" title="Content gaps" intro="Page types AI engines lean on when they recommend vendors, and whether your site has them.">
-          {!siteRead && <p className="mb-4 text-sm text-muted">We couldn&apos;t read enough of {r.domain} to check these reliably, so they&apos;re marked &ldquo;Not checked&rdquo;.</p>}
+          {!siteRead && (
+            <p className="mb-4 text-sm text-muted">We couldn&apos;t read enough of {r.domain} to check these reliably, so they&apos;re marked &ldquo;Not checked&rdquo;.</p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[
               ["Comparison pages (“vs”)", m.site.urlInventory.hasCompare],
@@ -475,20 +538,22 @@ export function FullReport({
             ))}
           </div>
           {m.site.pages.length > 0 && (
-            <div className="card mt-6 overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <TableRegion label="Key pages checked" className="mt-6">
+              <table className="w-full min-w-[560px] text-left text-sm tabular-nums">
                 <thead className="border-b border-line text-xs text-muted">
                   <tr>
-                    <th className="p-3">Key page</th>
-                    <th className="p-3">Words</th>
-                    <th className="p-3">Statistics found</th>
-                    <th className="p-3">Structured data</th>
+                    <th className="sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] bg-white p-3 font-medium">Key page</th>
+                    <th className="p-3 font-medium">Words</th>
+                    <th className="p-3 font-medium">Statistics found</th>
+                    <th className="p-3 font-medium">Structured data</th>
                   </tr>
                 </thead>
                 <tbody>
                   {m.site.pages.map((p) => (
                     <tr key={p.url} className="border-b border-line/60 last:border-0">
-                      <td className="max-w-xs truncate p-3">{p.url.replace(/^https?:\/\//, "")}</td>
+                      <td className="sticky left-0 z-[1] shadow-[inset_-1px_0_0_var(--line)] max-w-[11rem] truncate bg-white p-3 sm:max-w-xs">
+                        {p.url.replace(/^https?:\/\//, "")}
+                      </td>
                       <td className="p-3">{p.words}</td>
                       <td className={`p-3 ${p.stats < 2 ? "text-red-700" : ""}`}>{p.stats}</td>
                       <td className="p-3 text-xs text-muted">{p.jsonLdTypes.slice(0, 3).join(", ") || "none"}</td>
@@ -496,7 +561,7 @@ export function FullReport({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableRegion>
           )}
           <p className="mt-4 text-xs text-muted">
             Why statistics matter: {EVIDENCE["geo-paper"].claim} ({EVIDENCE["geo-paper"].source})
@@ -505,11 +570,22 @@ export function FullReport({
 
         {/* 8. Fix kit */}
         <Section n={8} id="fixkit" title="Fix kit" intro="Ready-to-paste assets drafted from your own site's facts. Review before publishing.">
-          {isPro && r.fixkit ? <FixKitView kit={r.fixkit} /> : isPro ? <p className="text-sm text-muted">The fix kit couldn&apos;t be generated for this run. It will be included in your free re-run.</p> : <Locked href={upgradeHref} text="Drafted FAQ, comparison page, facts page and pitch emails are included in the Pro Report." />}
+          {isPro && r.fixkit ? (
+            <FixKitView kit={r.fixkit} />
+          ) : isPro ? (
+            <p className="text-sm text-muted">The fix kit couldn&apos;t be generated for this run. It will be included in your free re-run.</p>
+          ) : (
+            <Locked href={upgradeHref} text="Drafted FAQ, comparison page, facts page and pitch emails are included in the Pro Report." />
+          )}
         </Section>
 
         {/* 9. Plan */}
-        <Section n={9} id="plan" title="Your 30/60/90-day plan" intro="Quick wins first, then the higher-impact off-site work that takes longer. Within each phase, fixes are ranked by strength of evidence.">
+        <Section
+          n={9}
+          id="plan"
+          title="Your 30/60/90-day plan"
+          intro="Quick wins first, then the higher-impact off-site work that takes longer. Within each phase, fixes are ranked by strength of evidence."
+        >
           {planHref && (
             <div className="no-print card mb-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm">
@@ -531,10 +607,13 @@ export function FullReport({
                   <div className="mt-3 space-y-3">
                     {list.map((f) => (
                       <details key={f.id} className="card group p-5" open={phase === 30}>
-                        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3">
-                          <span className="font-medium">{f.title}</span>
-                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{f.impact} impact</span>
-                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{f.effort} effort</span>
+                        <summary className="flex min-h-11 cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden">
+                          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+                            <span className="font-medium">{f.title}</span>
+                            <span className="badge">{f.impact} impact</span>
+                            <span className="badge">{f.effort} effort</span>
+                          </span>
+                          <IconChevron className="mt-1 h-4 w-4 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                         </summary>
                         <p className="mt-3 text-sm leading-relaxed text-muted">{f.why}</p>
                         <div className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">{f.how}</div>
@@ -568,12 +647,13 @@ export function FullReport({
               <ul className="mt-3 space-y-2 text-muted">
                 {allEngines.map((e) => (
                   <li key={e}>
-                    <span className="text-foreground">{engineLabel(e)}</span>: {m.engineVia[e] === "demo" ? "demo data (no API key configured)" : ENGINE_LABELS[(m.engineVia[e] ?? e) as EngineId]?.via ?? m.engineVia[e]}
+                    <span className="text-foreground">{engineLabel(e)}</span>:{" "}
+                    {m.engineVia[e] === "demo" ? "demo data (no API key configured)" : (ENGINE_LABELS[(m.engineVia[e] ?? e) as EngineId]?.via ?? m.engineVia[e])}
                   </li>
                 ))}
                 <li>
-                  {m.overall.promptsTotal} buyer questions, {totalAnswers} valid answers, collected{" "}
-                  {new Date(r.completedAt ?? r.createdAt).toUTCString().slice(0, 16)} (US, English).
+                  {m.overall.promptsTotal} buyer questions, {totalAnswers} valid answers, collected {new Date(r.completedAt ?? r.createdAt).toUTCString().slice(0, 16)} (US,
+                  English).
                 </li>
                 <li>Site analysis, competitor discovery and cited-page checks powered by Context.dev.</li>
               </ul>
@@ -582,8 +662,8 @@ export function FullReport({
               <h3 className="font-semibold">How the score works</h3>
               <p className="mt-3 text-muted">
                 AI Visibility Score = {SCORE_WEIGHTS.mention * 100}% mention rate + {SCORE_WEIGHTS.sov * 100}% share of voice (relative to the leader) +{" "}
-                {SCORE_WEIGHTS.citation * 100}% citation rate + {SCORE_WEIGHTS.sentiment * 100}% sentiment + {SCORE_WEIGHTS.tech * 100}% technical checks. Engines are
-                weighted equally.
+                {SCORE_WEIGHTS.citation * 100}% citation rate + {SCORE_WEIGHTS.sentiment * 100}% sentiment + {SCORE_WEIGHTS.tech * 100}% technical checks. Engines are weighted
+                equally.
               </p>
               <h3 className="mt-5 font-semibold">Caveats</h3>
               <ul className="mt-2 list-disc space-y-1.5 pl-4 text-muted">
@@ -622,7 +702,9 @@ export function FullReport({
         ) : !wl ? (
           <div className="no-print card mb-16 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
             <p className="text-sm">
-              {isPro ? "Your free re-run is available from day 7 to day 60 after your report. Start it from the re-run panel at the top of this page." : "Want the outreach list, fact-check and fix kit?"}
+              {isPro
+                ? "Your free re-run is available from day 7 to day 60 after your report. Start it from the re-run panel at the top of this page."
+                : "Want the outreach list, fact-check and fix kit?"}
             </p>
             {!isPro && upgradeHref && (
               <Link href={upgradeHref} className="btn-primary">
@@ -650,9 +732,12 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
 function Locked({ text, href, inline }: { text: string; href?: string; inline?: boolean }) {
   return (
     <div className={`${inline ? "m-3" : "mt-6"} flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-stone-50 p-4 text-sm`}>
-      <span className="text-muted">🔒 {text}</span>
+      <span className="flex items-center gap-2 text-muted">
+        <IconLock className="h-4 w-4" />
+        {text}
+      </span>
       {href && (
-        <Link href={href} className="font-medium underline">
+        <Link href={href} className="btn-link">
           Upgrade
         </Link>
       )}
@@ -702,7 +787,9 @@ function Asset({ title, text, mono }: { title: string; text: string; mono?: bool
         <h3 className="font-medium">{title}</h3>
         <CopyButton text={text} />
       </div>
-      <pre className={`mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-stone-50 p-4 text-xs leading-relaxed ${mono ? "font-mono" : "font-sans"}`}>{text}</pre>
+      <pre tabIndex={0} className={`mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-stone-50 p-4 text-xs leading-relaxed ${mono ? "font-mono" : "font-sans"}`}>
+        {text}
+      </pre>
     </div>
   );
 }

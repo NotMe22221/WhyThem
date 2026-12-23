@@ -169,7 +169,7 @@ export default function CheckIfChatGptRecommendsYourBrand() {
         </table>
       </div>
       <p>To start a sheet, paste this header row into cell A1 and split it on commas:</p>
-      <pre className="not-prose mt-4 overflow-x-auto rounded-lg border p-3 text-xs">
+      <pre className="not-prose mt-5 overflow-x-auto rounded-xl border border-line bg-white p-4 font-mono text-[13px] leading-relaxed" tabIndex={0}>
         <code>{CSV_HEADER}</code>
       </pre>
       <p>

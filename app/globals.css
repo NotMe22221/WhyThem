@@ -1,55 +1,311 @@
 @import "tailwindcss";
 
+/* ──────────────────────────────────────────────────────────────────────────
+   WhyThem design tokens
+   Warm off-white canvas, near-black ink, one teal accent. Every text colour
+   below is ≥ 4.5:1 on both #ffffff and #fbfaf8.
+   ────────────────────────────────────────────────────────────────────────── */
 :root {
   --background: #fbfaf8;
+  --surface: #ffffff;
+  --surface-muted: #f4f2ee;
   --foreground: #14161a;
-  --muted: #5b616b;
-  --line: #e6e3de;
-  --accent: #0f766e;
+  --ink-soft: #2b2f36; /* long-form body text */
+  --muted: #565b64; /* secondary text: 6.6:1 on white */
+  --placeholder: #6b7079; /* 4.9:1 on white */
+  --line: #e6e3de; /* hairlines and dividers */
+  --line-strong: #bdb8b0; /* input and outline-button borders */
+  --accent: #0f766e; /* 5.5:1 on white */
   --accent-ink: #0b4f4a;
+  --accent-soft: #e6f1ef;
   --brand: var(--accent);
+  --header-h: 61px;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
   --color-foreground: var(--foreground);
+  --color-ink-soft: var(--ink-soft);
   --color-muted: var(--muted);
+  --color-placeholder: var(--placeholder);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
   --color-brand: var(--brand);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+/* ── Base (in the base layer, so any utility class can override it) ───────── */
+@layer base {
+  html {
+    /* Keep focused and anchored elements clear of the sticky header (WCAG 2.4.11). */
+    scroll-padding-top: calc(var(--header-h) + 1.25rem);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li,
+  dd,
+  figcaption {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent);
+    width: 1rem;
+    height: 1rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
+/* ── Components ───────────────────────────────────────────────────────────── */
+
+/* Surfaces */
 @utility card {
-  @apply rounded-2xl border border-line bg-white;
+  @apply rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(20,22,26,0.04)];
 }
+@utility card-muted {
+  @apply rounded-xl border border-line bg-surface-muted;
+}
+
+/* Buttons: primary = ink (purchases), accent = teal (free / lead actions), ghost = outline, link = tertiary.
+   min-h-11 keeps every button a 44px tap target. The transparent border shows up in forced-colours mode. */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:opacity-50;
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent px-4.5 py-2.5 text-[15px] leading-5 font-medium text-center transition-[background-color,border-color,color,box-shadow] duration-150 select-none active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:active:translate-y-0;
 }
 @utility btn-primary {
-  @apply btn bg-foreground text-white hover:bg-black;
+  @apply btn bg-foreground text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-[#30343b];
 }
 @utility btn-accent {
-  @apply btn bg-accent text-white hover:bg-accent-ink;
+  @apply btn bg-accent text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-accent-ink;
 }
 @utility btn-ghost {
-  @apply btn border border-line bg-white hover:bg-stone-50;
+  @apply btn border-line-strong bg-white text-foreground hover:border-[#8f8a82] hover:bg-stone-50;
 }
+@utility btn-secondary {
+  @apply btn-ghost;
+}
+@utility btn-link {
+  @apply inline-flex items-center gap-1.5 font-medium text-foreground underline decoration-line-strong decoration-1 underline-offset-4 transition-colors hover:decoration-foreground;
+}
+@utility btn-sm {
+  @apply min-h-9 rounded-md px-3 py-1.5 text-sm;
+}
+@utility btn-lg {
+  @apply min-h-12 px-6 text-base;
+}
+
+/* Form fields: visible label above, 16px text on phones (no iOS zoom), visible focus ring. */
 @utility input {
-  @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-sm outline-none focus:border-foreground;
+  @apply block min-h-11 w-full rounded-lg border border-line-strong bg-white px-3.5 py-2.5 text-base text-foreground transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder hover:border-[#9b968e] focus-visible:border-accent focus-visible:ring-4 focus-visible:ring-accent/15 aria-invalid:border-red-700 sm:text-[15px];
 }
+@utility field-label {
+  @apply mb-1.5 block text-sm font-medium text-foreground;
+}
+@utility field-help {
+  @apply mt-1.5 text-[13px] leading-snug text-muted;
+}
+@utility field-error {
+  @apply mt-1.5 text-sm text-red-700;
+}
+
+/* Small uppercase label. Use sparingly: data labels and the odd section kicker, not above every heading. */
 @utility eyebrow {
-  @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted;
+  @apply text-xs font-semibold tracking-[0.08em] text-muted uppercase;
 }
-.prose-tight p {
-  @apply my-2;
+/* Quiet lead-in above a headline (sentence case). */
+@utility kicker {
+  @apply text-sm font-medium text-accent;
+}
+
+/* Badges: one shape, a few tones. */
+@utility badge {
+  @apply inline-flex items-center gap-1 rounded-full border border-transparent bg-stone-100 px-2 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-stone-700;
+}
+@utility badge-accent {
+  @apply badge bg-accent-soft text-accent-ink;
+}
+@utility badge-solid {
+  @apply badge bg-foreground text-white;
+}
+@utility badge-outline {
+  @apply badge border-line-strong bg-white text-foreground;
+}
+@utility badge-warn {
+  @apply badge bg-amber-50 text-amber-800;
+}
+@utility badge-danger {
+  @apply badge bg-red-50 text-red-800;
+}
+@utility badge-success {
+  @apply badge bg-emerald-50 text-emerald-800;
+}
+
+@layer components {
+  /* Skip link: hidden until keyboard focus. */
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -100px;
+    z-index: 60;
+    border-radius: 0.5rem;
+    background: var(--foreground);
+    color: white;
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .skip-link:focus {
+    top: 0.625rem;
+  }
+
+  /* Disclosure: <details class="disclosure"><summary>Question<ChevronDownIcon/></summary>…</details>
+     Without an icon child, a CSS chevron is drawn. */
+  .disclosure > summary {
+    @apply flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium text-foreground;
+  }
+  .disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .disclosure > summary:hover {
+    @apply text-accent-ink;
+  }
+  .disclosure > summary > svg:last-child {
+    @apply text-muted transition-transform duration-200;
+  }
+  .disclosure[open] > summary > svg:last-child {
+    transform: rotate(180deg);
+  }
+  .disclosure > summary:not(:has(> svg))::after {
+    content: "";
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.25rem;
+    border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted);
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 200ms;
+  }
+  .disclosure[open] > summary:not(:has(> svg))::after {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .disclosure-body {
+    @apply pb-5 text-[15px] leading-relaxed text-muted;
+  }
+
+  .prose-tight p {
+    @apply my-2;
+  }
+}
+
+/* ── Long-form typography (articles, methodology, legal) ─────────────────── */
+.prose-page {
+  @apply text-ink-soft;
+}
+.prose-page h1:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-3 text-[2.125rem] leading-[1.12] font-semibold tracking-tight text-foreground sm:text-[2.75rem];
+}
+.prose-page h2:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-12 scroll-mt-24 text-[1.375rem] sm:mt-14 sm:text-2xl leading-tight font-semibold tracking-tight text-foreground;
+}
+.prose-page h3:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-8 text-lg leading-snug font-semibold text-foreground;
+}
+.prose-page h2 + h3:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-5;
+}
+.prose-page p:where(:not(.not-prose, .not-prose *, .eyebrow, .kicker)) {
+  @apply mt-5 max-w-[68ch] text-base leading-[1.7] sm:text-[17px];
+}
+.prose-page ul:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-5 max-w-[68ch] list-disc space-y-2.5 pl-5 text-base leading-[1.65] sm:text-[17px] marker:text-line-strong;
+}
+.prose-page ol:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-5 max-w-[68ch] list-decimal space-y-2.5 pl-5 text-base leading-[1.65] sm:text-[17px] marker:text-sm marker:font-medium marker:text-muted;
+}
+.prose-page li > ul:where(:not(.not-prose, .not-prose *)),
+.prose-page li > ol:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-2.5;
+}
+.prose-page a:where(:not(.not-prose, .not-prose *, .btn, [class*="btn-"])) {
+  @apply font-medium text-foreground underline decoration-accent/40 decoration-1 underline-offset-[3px] transition-colors hover:decoration-accent;
+}
+.prose-page strong:where(:not(.not-prose, .not-prose *)),
+.prose-page b:where(:not(.not-prose, .not-prose *)) {
+  @apply font-semibold text-foreground;
+}
+.prose-page blockquote:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-6 border-l-2 border-accent pl-5 text-foreground;
+}
+.prose-page code:where(:not(.not-prose, .not-prose *)) {
+  @apply rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[0.875em];
+}
+.prose-page hr:where(:not(.not-prose, .not-prose *)) {
+  @apply my-12 border-line;
+}
+.prose-page table:where(:not(.not-prose, .not-prose *)) {
+  @apply mt-6 w-full border-collapse text-left text-[15px] tabular-nums;
+}
+.prose-page th:where(:not(.not-prose, .not-prose *)) {
+  @apply border-b border-line-strong py-2.5 pr-4 align-bottom text-[13px] font-semibold text-foreground;
+}
+.prose-page td:where(:not(.not-prose, .not-prose *)) {
+  @apply border-b border-line py-3 pr-4 align-top;
+}
+.prose-page .lead {
+  @apply mt-6 max-w-[68ch] text-lg leading-[1.6] text-foreground sm:text-[19px];
+}
+.prose-page .lead p {
+  font-size: inherit;
+  line-height: inherit;
+  margin-top: 0;
+}
+.prose-page .lead p + p {
+  margin-top: 1rem;
+}
+.prose-page .table-wrap {
+  @apply mt-6 overflow-x-auto rounded-xl border border-line bg-white px-4;
+}
+.prose-page .table-wrap table {
+  @apply mt-0 min-w-[560px];
+}
+.prose-page .table-wrap tr:last-child td {
+  @apply border-b-0;
+}
+
+@media (forced-colors: active) {
+  .input:focus-visible {
+    outline: 2px solid CanvasText;
+  }
 }
 
 @media print {
@@ -57,23 +313,9 @@ body {
   .no-print { display: none !important; }
   html, body { height: auto !important; background: white; }
   body { display: block !important; }
-  .card { break-inside: avoid; }
+  .card { break-inside: avoid; box-shadow: none; }
   tr { break-inside: avoid; }
   h2, h3 { break-after: avoid; }
   .overflow-x-auto { overflow: visible !important; }
   details > *:not(summary) { display: block; }
 }
-
-.prose-page h1:where(:not(.not-prose, .not-prose *)) { @apply mt-3 text-4xl font-semibold tracking-tight; }
-.prose-page h2:where(:not(.not-prose, .not-prose *)) { @apply mt-10 text-xl font-semibold; }
-.prose-page p:where(:not(.not-prose, .not-prose *)) { @apply mt-4 leading-relaxed text-[15px]; }
-.prose-page ul:where(:not(.not-prose, .not-prose *)) { @apply mt-4 list-disc space-y-2 pl-5 text-[15px] leading-relaxed; }
-.prose-page ol:where(:not(.not-prose, .not-prose *)) { @apply mt-4 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed; }
-.prose-page a:where(:not(.not-prose, .not-prose *)) { @apply underline underline-offset-2; }
-.prose-page h3:where(:not(.not-prose, .not-prose *)) { @apply mt-6 text-base font-semibold; }
-.prose-page table:where(:not(.not-prose, .not-prose *)) { @apply mt-5 w-full border-collapse text-left text-sm; }
-.prose-page th:where(:not(.not-prose, .not-prose *)) { @apply border-b border-line py-2 pr-4 font-semibold align-bottom; }
-.prose-page td:where(:not(.not-prose, .not-prose *)) { @apply border-b border-line/70 py-2 pr-4 align-top; }
-.prose-page .lead { @apply mt-5 text-lg leading-relaxed text-foreground; }
-.prose-page .table-wrap { @apply mt-5 overflow-x-auto; }
-.prose-page .table-wrap table { @apply mt-0 min-w-[560px]; }

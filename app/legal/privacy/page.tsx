@@ -10,9 +10,10 @@ export const metadata: Metadata = pageMeta({
 
 export default function Privacy() {
   return (
-    <article className="prose-page mx-auto max-w-3xl px-5 py-16">
+    <article className="prose-page mx-auto max-w-3xl px-5 pt-10 pb-20 sm:pt-14">
+      <p className="kicker">Legal</p>
       <h1>Privacy policy</h1>
-      <p>Last updated: December 22, 2026.</p>
+      <p className="not-prose mt-4 text-sm text-muted">Last updated: December 22, 2026.</p>
       <h2>What we collect</h2>
       <ul>
         <li>The website address you submit and the public pages we read from it.</li>

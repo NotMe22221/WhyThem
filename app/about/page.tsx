@@ -31,7 +31,7 @@ export default function About() {
     >
       <h2>Who makes it</h2>
       <p>
-        WhyThem was launched in December 2026 by {env.FOUNDER_NAME}. It started from a simple observation: founders kept judging their AI visibility from a single ChatGPT
+        WhyThem was launched in December 2026 by {env.FOUNDER_NAME.replace(/^The /, "the ")}. It started from a simple observation: founders kept judging their AI visibility from a single ChatGPT
         screenshot, and one answer tells you almost nothing, because ask again and you get a different list.
       </p>
 

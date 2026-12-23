@@ -11,9 +11,10 @@ export const metadata: Metadata = pageMeta({
 
 export default function Terms() {
   return (
-    <article className="prose-page mx-auto max-w-3xl px-5 py-16">
+    <article className="prose-page mx-auto max-w-3xl px-5 pt-10 pb-20 sm:pt-14">
+      <p className="kicker">Legal</p>
       <h1>Terms of service</h1>
-      <p>Last updated: December 22, 2026.</p>
+      <p className="not-prose mt-4 text-sm text-muted">Last updated: December 22, 2026.</p>
       <h2>The service</h2>
       <p>
         WhyThem produces one-time reports showing how AI assistants and AI search engines answer questions related to your business. Reports are delivered online and by

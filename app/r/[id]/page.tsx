@@ -12,8 +12,12 @@ import { RerunPanel } from "@/components/report/RerunPanel";
 import { rerunStatus } from "@/lib/rerun";
 import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
 import { currentProCents, dollars } from "@/lib/pricing";
+import { SUPPORT_EMAIL } from "@/lib/site";
+import { privateTitle } from "@/components/report/meta";
 
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export async function generateMetadata(props: PageProps<"/r/[id]">): Promise<Metadata> {
+  return privateTitle(props, "AI visibility report");
+}
 
 async function ReportPageInner(props: PageProps<"/r/[id]">) {
   const { id } = await props.params;
@@ -27,11 +31,21 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
     return (
       <div>
         {sp.paid === "1" && (
-          <div className="bg-emerald-50 px-5 py-3 text-center text-sm text-emerald-900">
-            Payment received — thank you. Your report is being built now; we&apos;ll also email the link to {r.email ?? "you"}.
+          <div role="status" className="border-b border-emerald-200 bg-emerald-50 px-5 py-3 text-center text-sm text-emerald-900">
+            Payment received, thank you. Your report is being built now, and we&apos;ll also email the link to {r.email ?? "you"}.
           </div>
         )}
-        <ProgressView estimate="Usually takes about 10 minutes. We ask every question several times on each engine." id={r.id} token={t!} initial={r.progress ?? null} title={r.source === "rerun" ? `Re-running your AI visibility report for ${r.domain}` : `Building the AI visibility report for ${r.domain}`} />
+        <ProgressView
+          estimate="Usually takes about 10 minutes. We ask every question several times on each engine."
+          id={r.id}
+          token={t!}
+          initial={r.progress ?? null}
+          initialStatus={r.status}
+          kind="paid"
+          domain={r.domain}
+          supportEmail={r.whiteLabel ? null : SUPPORT_EMAIL}
+          title={r.source === "rerun" ? `Re-running your AI visibility report for ${r.domain}` : `Building the AI visibility report for ${r.domain}`}
+        />
       </div>
     );
   }

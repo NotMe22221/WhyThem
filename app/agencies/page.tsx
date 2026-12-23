@@ -3,6 +3,8 @@ import { breadcrumbLd, faqLd, pageMeta } from "@/lib/seo";
 import { AgencyBuyForm } from "@/components/AgencyBuyForm";
 import { AgencyTrialForm } from "@/components/AgencyTrialForm";
 import { GUARANTEE } from "@/lib/guarantee";
+import { ScorecardPreview } from "@/components/marketing/ReportPreview";
+import { ChevronDownIcon } from "@/components/ui/icons";
 
 export const metadata = pageMeta({
   title: "White-label AI visibility (GEO) audits for agencies",
@@ -21,61 +23,102 @@ const AGENCY_FAQ: [string, string][] = [
 
 export default function AgenciesPage() {
   return (
-    <div className="mx-auto max-w-5xl px-5 py-16">
-      <p className="eyebrow">For SEO and marketing agencies</p>
-      <h1 className="mt-3 max-w-3xl text-4xl font-semibold leading-tight tracking-tight">Sell AI-search audits under your brand, from $39.90 a report.</h1>
-      <p className="mt-4 max-w-2xl text-muted">
-        Every client is asking &ldquo;why doesn&apos;t ChatGPT recommend us?&rdquo; Give them a real answer: the questions buyers ask, what five AI engines say, who wins, which
-        pages the engines cite, and a ranked fix plan. Your logo, your colours, your booking link.
-      </p>
-
-      <div className="mt-10 grid gap-4 md:grid-cols-3">
-        {[
-          ["Your brand", "Your logo, colours and booking link on every report. No mention of us unless you want it."],
-          ["Credits never expire", "Pay once. Run a report whenever a prospect or client needs one."],
-          ["Lead magnets included", "Every pack includes free quick checks to use as cold-outreach hooks."],
-        ].map(([t, d]) => (
-          <div key={t} className="card p-5">
-            <p className="font-medium">{t}</p>
-            <p className="mt-2 text-sm text-muted">{d}</p>
+    <div className="mx-auto max-w-6xl px-5 pt-12 pb-20 sm:pt-16">
+      <section className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-14">
+        <div className="min-w-0">
+          <p className="kicker">For SEO and marketing agencies</p>
+          <h1 className="mt-3 text-4xl leading-[1.08] font-semibold tracking-tight sm:text-5xl">Sell AI-search audits under your brand, from $39.90 a report.</h1>
+          <p className="mt-5 max-w-[60ch] text-lg leading-relaxed text-muted">
+            Every client is asking &ldquo;why doesn&apos;t ChatGPT recommend us?&rdquo; Give them a real answer: the questions buyers ask, what five AI engines say, who wins,
+            which pages the engines cite, and a ranked fix plan. Your logo, your colours, your booking link.
+          </p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <a href="#trial" className="btn-accent">
+              Try one report free
+            </a>
+            <a href="#packs" className="btn-ghost">
+              See agency packs
+            </a>
           </div>
-        ))}
-      </div>
+          <dl className="mt-10 grid gap-6 border-t border-line pt-8 sm:grid-cols-3">
+            {[
+              ["Your brand", "Your logo, colours and booking link on every report. No mention of us unless you want it."],
+              ["Credits never expire", "Pay once. Run a report whenever a prospect or client needs one."],
+              ["Lead magnets included", "Every pack includes free quick checks to use as cold-outreach hooks."],
+            ].map(([t, d]) => (
+              <div key={t}>
+                <dt className="font-semibold">{t}</dt>
+                <dd className="mt-1.5 text-[15px] leading-relaxed text-muted">{d}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className="min-w-0">
+          <ScorecardPreview agency={{ name: "Your Agency", color: "#4338ca" }} />
+          <p className="mt-3 text-center text-xs text-muted">White-label illustration with example data: your logo and colours replace ours.</p>
+        </div>
+      </section>
 
-      <h2 className="mt-12 text-2xl font-semibold tracking-tight">Try one report free</h2>
-      <AgencyTrialForm />
+      <section id="trial" className="mt-24 scroll-mt-24" aria-labelledby="trial-h">
+        <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-4">
+            <h2 id="trial-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Try one report free
+            </h2>
+            <p className="mt-3 leading-relaxed text-muted">One white-label report on a prospect you&apos;re pitching. No card.</p>
+          </div>
+          <div className="lg:col-span-8">
+            <AgencyTrialForm />
+          </div>
+        </div>
+      </section>
 
-      <h2 className="mt-12 text-2xl font-semibold tracking-tight">Agency packs</h2>
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <AgencyBuyForm tier="agency3" name="Starter: 3 reports" price="$129" note="3 Snapshot reports + 6 quick checks · $43 per report" />
-        <AgencyBuyForm tier="agency10" name="10-report pack" price="$399" note="10 Snapshot reports + 20 quick checks · $39.90 per report" featured />
-        <AgencyBuyForm tier="agency25" name="25-report pack" price="$999" note="25 Snapshot + 5 Pro reports + 50 quick checks · under $40 per report" />
-      </div>
-      <p className="mt-4 text-sm text-muted">
-        {GUARANTEE.agency} Productised AI-search audits sell for $440 to
-        $1,500 and consultant audits for $1,500 to $5,000 (
-        <a href="https://www.gtm8020.com/blog/geo-audit-cost" target="_blank" rel="noreferrer" className="underline underline-offset-2">
-          GTM 80/20 price survey, October 2026
-        </a>
-        ); your cost is under $45 a report.
-      </p>
-      <div className="card mt-10 p-6">
-        <h2 className="font-medium">Referral programme: earn 30%</h2>
-        <p className="mt-2 text-sm text-muted">
-          Every agency account gets a referral link. Earn 30% of every purchase made through it within 30 days of the click: reports, upgrades or agency packs. Paid out monthly after the
-          refund window; self-referrals and refunded orders don&apos;t count.
+      <section id="packs" className="mt-24 scroll-mt-24" aria-labelledby="packs-h">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <h2 id="packs-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            Agency packs
+          </h2>
+          <p className="text-sm text-muted">
+            Already have a pack?{" "}
+            <a className="btn-link" href="/agency/signin">
+              Sign in
+            </a>
+          </p>
+        </div>
+        <div className="mt-8">
+          <AgencyBuyForm />
+        </div>
+        <p className="mt-5 max-w-[75ch] text-sm leading-relaxed text-muted">
+          {GUARANTEE.agency} Productised AI-search audits sell for $440 to $1,500 and consultant audits for $1,500 to $5,000 (
+          <a href="https://www.gtm8020.com/blog/geo-audit-cost" target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-foreground">
+            GTM 80/20 price survey, October 2026
+          </a>
+          ); your cost is under $45 a report.
         </p>
-      </div>
-      <p className="mt-6 text-sm text-muted">
-        Already have a pack? <a className="underline" href="/agency/signin">Sign in</a>.
-      </p>
-      <section className="mt-16 max-w-3xl">
-        <h2 className="text-2xl font-semibold tracking-tight">Agency questions</h2>
-        <div className="mt-6 divide-y divide-line">
+      </section>
+
+      <section className="mt-24 grid gap-6 rounded-2xl bg-surface-muted p-7 sm:p-10 lg:grid-cols-12 lg:items-center" aria-labelledby="ref-h">
+        <h2 id="ref-h" className="text-2xl font-semibold tracking-tight lg:col-span-4">
+          Referral programme: earn 30%
+        </h2>
+        <p className="leading-relaxed text-ink-soft lg:col-span-8">
+          Every agency account gets a referral link. Earn 30% of every purchase made through it within 30 days of the click: reports, upgrades or agency packs. Paid out monthly
+          after the refund window; self-referrals and refunded orders don&apos;t count.
+        </p>
+      </section>
+
+      <section className="mt-24 grid gap-10 lg:grid-cols-12" aria-labelledby="afaq-h">
+        <h2 id="afaq-h" className="text-2xl font-semibold tracking-tight sm:text-3xl lg:col-span-4">
+          Agency questions
+        </h2>
+        <div className="divide-y divide-line border-y border-line lg:col-span-8">
           {AGENCY_FAQ.map(([q, a]) => (
-            <details key={q} className="py-4">
-              <summary className="cursor-pointer list-none font-medium">{q}</summary>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{a}</p>
+            <details key={q} className="disclosure">
+              <summary>
+                {q}
+                <ChevronDownIcon size={18} />
+              </summary>
+              <p className="disclosure-body max-w-[65ch]">{a}</p>
             </details>
           ))}
         </div>

@@ -12,10 +12,10 @@ export const metadata: Metadata = pageMeta({
 
 export default function Methodology() {
   return (
-    <article className="prose-page mx-auto max-w-3xl px-5 py-16">
-      <p className="eyebrow">Methodology</p>
+    <article className="prose-page mx-auto max-w-3xl px-5 pt-10 pb-20 sm:pt-14">
+      <p className="kicker">Methodology</p>
       <h1>How we measure AI search visibility</h1>
-      <p>
+      <p className="lead">
         AI answers change from one run to the next, so a single screenshot of ChatGPT proves very little. We ask many buyer questions, several times, across several engines,
         and report how often you appear — with a confidence range — rather than a single &ldquo;rank&rdquo;.
       </p>

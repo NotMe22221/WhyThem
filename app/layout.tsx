@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { RefCapture } from "@/components/RefCapture";
-import { FooterExtras, LeaderboardFooterLink } from "@/components/FooterExtras";
+import { NavBar, SiteNav } from "@/components/ui/SiteNav";
+import { SiteFooter } from "@/components/marketing/SiteFooter";
+import { BrandMark } from "@/components/marketing/BrandMark";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { appUrl } from "@/lib/env";
-import { INDEPENDENCE } from "@/lib/seo";
-import { ARTICLES } from "@/lib/content-pages";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// Mono is only used for small data labels, so it is not preloaded on every page.
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], preload: false });
 
 export const metadata: Metadata = {
   title: { default: "WhyThem — See who ChatGPT recommends instead of you", template: "%s · WhyThem" },
@@ -29,56 +30,29 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col font-sans">
-        <header className="site-chrome no-print border-b border-line/70 bg-background/80 backdrop-blur sticky top-0 z-30">
-          <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
-            <Link href="/" aria-label="WhyThem home" className="flex items-center gap-2 font-semibold tracking-tight">
-              {/* Drawn with CSS so text extractors read the brand as "WhyThem", not "W?WhyThem". */}
-              <span aria-hidden="true" data-mark="W?" className="grid h-7 w-7 place-items-center rounded-lg bg-foreground text-[13px] text-white before:content-[attr(data-mark)]" />
+      <body className="flex min-h-full flex-col font-sans">
+        <a href="#main" className="skip-link no-print">
+          Skip to content
+        </a>
+        <header className="site-chrome no-print sticky top-0 z-30 border-b border-line/80 bg-background/85 backdrop-blur-md">
+          <div className="relative mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-4 px-5">
+            <Link href="/" aria-label="WhyThem home" className="-ml-1 inline-flex min-h-11 items-center gap-2 rounded-md px-1 font-semibold tracking-tight">
+              <BrandMark />
               WhyThem
             </Link>
-            <nav className="flex items-center gap-4 text-sm text-muted sm:gap-5" aria-label="Main">
-              <Link href="/pricing" className="hover:text-foreground">Pricing</Link>
-              <Link href="/agencies" className="hidden hover:text-foreground sm:inline">Agencies</Link>
-              <Link href="/methodology" className="hidden hover:text-foreground sm:inline">Methodology</Link>
-              <Link href="/#check" className="rounded-lg bg-foreground px-3 py-1.5 font-medium text-white hover:bg-black">Free check</Link>
-            </nav>
+            {/* usePathname can suspend on dynamic routes; the fallback is the same nav without aria-current. */}
+            <Suspense fallback={<NavBar current={null} />}>
+              <SiteNav />
+            </Suspense>
           </div>
         </header>
         <RefCapture />
         {/* No Suspense here: static page content must be in the HTML itself, so crawlers that don't run JavaScript can read it.
             Pages that read request-time data wrap that part in their own Suspense. */}
-        <main className="flex-1">{children}</main>
-        <footer className="site-chrome no-print border-t border-line/70 py-10 text-sm text-muted">
-          <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p>© 2026 WhyThem. One-time AI search visibility reports.</p>
-              <p className="mt-1 text-xs">{INDEPENDENCE} ChatGPT, Gemini, Claude, Perplexity and Google are trademarks of their owners.</p>
-              <FooterExtras />
-            </div>
-            <div className="flex flex-wrap gap-5">
-              <Link href="/pricing">Pricing</Link>
-              <Link href="/agencies">Agencies</Link>
-              <Link href="/sample">Sample report</Link>
-              <Suspense fallback={null}>
-                <LeaderboardFooterLink />
-              </Suspense>
-              <Link href="/methodology">Methodology</Link>
-              <Link href="/about">About</Link>
-              <Link href="/legal/terms">Terms</Link>
-              <Link href="/legal/privacy">Privacy</Link>
-              <Link href="/legal/refunds">Refunds</Link>
-            </div>
-          </div>
-          <nav aria-label="Guides" className="mx-auto mt-6 flex max-w-6xl flex-wrap gap-x-5 gap-y-2 px-5 text-xs">
-            <span className="font-medium text-foreground">Guides:</span>
-            {ARTICLES.map((a) => (
-              <Link key={a.path} href={a.path}>
-                {a.short}
-              </Link>
-            ))}
-          </nav>
-        </footer>
+        <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+          {children}
+        </main>
+        <SiteFooter />
       </body>
     </html>
   );

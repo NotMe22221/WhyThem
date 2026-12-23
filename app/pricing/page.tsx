@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PricingCards } from "@/components/PricingCards";
+import { CompareTable } from "@/components/marketing/CompareTable";
+import { CheckIcon, ChevronDownIcon, RefreshIcon, ShieldIcon, WrenchIcon } from "@/components/ui/icons";
 import { GUARANTEE } from "@/lib/guarantee";
 import { JsonLd } from "@/components/JsonLd";
 import { cachedNow } from "@/lib/clock";
@@ -53,7 +56,7 @@ async function PricingJsonLd() {
 async function AnswerFirst() {
   const now = await cachedNow();
   return (
-    <p className="mt-3 max-w-2xl text-muted">
+    <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-muted">
       WhyThem reports are paid once: the Snapshot costs $49 and the {proLine(now)}. The 60-second check is free, agencies buy
       white-label reports in packs of 3 for $129, 10 for $399 or 25 for $999, and Snapshot and Pro reports have a 7-day money-back guarantee.
     </p>
@@ -62,64 +65,104 @@ async function AnswerFirst() {
 
 export default function Pricing() {
   return (
-    <div className="mx-auto max-w-6xl px-5 py-16">
-      <p className="eyebrow">Pricing</p>
-      <h1 className="mt-3 text-4xl font-semibold tracking-tight">One report. One price. No subscription.</h1>
-      <AnswerFirst />
-      <p className="mt-3 max-w-2xl text-muted">
-        AI-search audits from agencies often cost hundreds to thousands of dollars, and monitoring tools charge every month to watch a number. Most companies first need to
-        know where they stand and what to fix. That&apos;s what this is: live answers from 5 AI engines (6 on Pro), a ranked fix plan, and on Pro a free re-run to prove it worked.
-      </p>
-      <div className="mt-10">
+    <div className="mx-auto max-w-6xl px-5 pt-12 pb-20 sm:pt-16">
+      <header className="max-w-3xl">
+        <p className="kicker">Pricing</p>
+        <h1 className="mt-3 text-4xl leading-[1.08] font-semibold tracking-tight sm:text-5xl">One report. One price. No subscription.</h1>
+        <AnswerFirst />
+        <p className="mt-4 max-w-[62ch] leading-relaxed text-muted">
+          AI-search audits from agencies often cost hundreds to thousands of dollars, and monitoring tools charge every month to watch a number. Most companies first need
+          to know where they stand and what to fix. That&apos;s what this is: live answers from 5 AI engines (6 on Pro), a ranked fix plan, and on Pro a free re-run to
+          prove it worked.
+        </p>
+        <p className="mt-5 text-sm text-muted">
+          Not sure yet?{" "}
+          <Link href="/#check" className="btn-link">
+            Run the free check first
+          </Link>{" "}
+          (about 60 seconds).
+        </p>
+      </header>
+
+      <div className="mt-12">
         <h2 className="sr-only">Plans</h2>
         <PricingCards />
       </div>
-      <section id="done-for-you" className="card mt-12 scroll-mt-24 p-7">
-        <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-          <div className="max-w-2xl">
-            <p className="eyebrow">Done-for-you</p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight">Rather we fix it for you? $490.</h2>
-            <p className="mt-2 text-sm text-muted">The Pro Report, plus the work it recommends, delivered within 7 days:</p>
-            <ul className="mt-4 space-y-2 text-sm">
-              {[
-                "The full Pro Report (50 questions on 6 engines; ChatGPT, Gemini and Perplexity asked 3 times each)",
-                "Your comparison page and FAQ page, written from your own facts and ready to publish",
-                "Personalised pitches to the editors of the top 5 pages AI cites in your category, with a follow-up",
-                "A recorded walkthrough of your results and what to do next",
-                "The free re-run between day 7 and day 60, so you can see what changed",
-              ].map((i) => (
-                <li key={i} className="flex gap-2">
-                  <span className="text-accent">✓</span>
-                  {i}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-xs text-muted">We take on up to 5 done-for-you clients a week. Full refund if we don&apos;t deliver within 7 days.</p>
-          </div>
-          <a href="/checkout?tier=pro&dfy=1" className="btn-primary shrink-0">
-            Get done-for-you
-          </a>
+
+      <section className="mt-24" aria-labelledby="compare-h">
+        <h2 id="compare-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          Snapshot or Pro Report?
+        </h2>
+        <p className="mt-3 max-w-[62ch] leading-relaxed text-muted">
+          The Snapshot tells you where you stand. The Pro Report asks more questions, more times, and hands you the fixes ready to use.
+        </p>
+        <div className="mt-8">
+          <CompareTable />
         </div>
       </section>
-      <div className="mt-12 grid gap-4 md:grid-cols-3">
-        {[
-          ["Snapshot re-run — $39", "Add at checkout. Run it any time from day 7 to day 60: same questions, same engines, before/after comparison. Included free with Pro."],
-          ["Engine failed? Free re-run.", "If an engine is unavailable during your run, we re-run it at no charge."],
-          ["7-day money-back guarantee", GUARANTEE.long],
-        ].map(([t, d]) => (
-          <div key={t} className="card p-5">
-            <p className="font-medium">{t}</p>
-            <p className="mt-2 text-sm text-muted">{d}</p>
+
+      <section id="done-for-you" className="mt-24 scroll-mt-24 overflow-hidden rounded-2xl bg-foreground text-white" aria-labelledby="dfy-h">
+        <div className="grid gap-10 p-7 sm:p-10 lg:grid-cols-12 lg:gap-14">
+          <div className="lg:col-span-5">
+            <p className="text-sm font-medium text-teal-300">Done-for-you</p>
+            <h2 id="dfy-h" className="mt-2 text-3xl leading-tight font-semibold tracking-tight">
+              Rather we fix it for you? $490.
+            </h2>
+            <p className="mt-3 leading-relaxed text-stone-300">The Pro Report, plus the work it recommends, delivered within 7 days.</p>
+            <a href="/checkout?tier=pro&dfy=1" className="btn mt-7 bg-white text-foreground hover:bg-stone-200">
+              Get done-for-you
+            </a>
+            <p className="mt-4 text-sm text-stone-400">We take on up to 5 done-for-you clients a week. Full refund if we don&apos;t deliver within 7 days.</p>
           </div>
-        ))}
-      </div>
-      <section className="mx-auto mt-16 max-w-3xl">
-        <h2 className="text-2xl font-semibold tracking-tight">Pricing questions</h2>
-        <div className="mt-6 divide-y divide-line">
+          <ul className="space-y-4 text-[15px] leading-snug lg:col-span-7 lg:border-l lg:border-white/10 lg:pl-14">
+            {[
+              "The full Pro Report (50 questions on 6 engines; ChatGPT, Gemini and Perplexity asked 3 times each)",
+              "Your comparison page and FAQ page, written from your own facts and ready to publish",
+              "Personalised pitches to the editors of the top 5 pages AI cites in your category, with a follow-up",
+              "A recorded walkthrough of your results and what to do next",
+              "The free re-run between day 7 and day 60, so you can see what changed",
+            ].map((i) => (
+              <li key={i} className="flex gap-3">
+                <span className="mt-0.5 text-teal-300">
+                  <CheckIcon />
+                </span>
+                {i}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="mt-24" aria-label="Add-ons and guarantees">
+        <dl className="grid gap-8 border-y border-line py-10 md:grid-cols-3 md:gap-10">
+          {[
+            [<RefreshIcon key="i" size={18} />, "Snapshot re-run: $39", "Add at checkout. Run it any time from day 7 to day 60: same questions, same engines, before/after comparison. Included free with Pro."],
+            [<WrenchIcon key="i" size={18} />, "Engine failed? Free re-run.", "If an engine is unavailable during your run, we re-run it at no charge."],
+            [<ShieldIcon key="i" size={18} />, "7-day money-back guarantee", GUARANTEE.long],
+          ].map(([icon, t, d], i) => (
+            <div key={i}>
+              <dt className="flex items-center gap-2.5 font-semibold">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent-soft text-accent-ink">{icon}</span>
+                {t}
+              </dt>
+              <dd className="mt-3 text-[15px] leading-relaxed text-muted">{d}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="mt-24 grid gap-10 lg:grid-cols-12" aria-labelledby="pfaq-h">
+        <h2 id="pfaq-h" className="text-2xl font-semibold tracking-tight sm:text-3xl lg:col-span-4">
+          Pricing questions
+        </h2>
+        <div className="divide-y divide-line border-y border-line lg:col-span-8">
           {PRICING_FAQ.map(([q, a]) => (
-            <details key={q} className="py-4">
-              <summary className="cursor-pointer list-none font-medium">{q}</summary>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{a}</p>
+            <details key={q} className="disclosure">
+              <summary>
+                {q}
+                <ChevronDownIcon size={18} />
+              </summary>
+              <p className="disclosure-body max-w-[65ch]">{a}</p>
             </details>
           ))}
         </div>

@@ -40,7 +40,7 @@ export function Bar({ value, max = 1, highlight = false }: { value: number; max?
 
 export function Section({ n, title, intro, children, id }: { n: number | string; title: string; intro?: React.ReactNode; children: React.ReactNode; id: string }) {
   return (
-    <section id={id} className="scroll-mt-24 border-t border-line py-14">
+    <section id={id} className="scroll-mt-12 border-t border-line py-12 sm:py-14">
       <p className="font-mono text-xs text-muted">{String(n).padStart(2, "0")}</p>
       <h2 className="mt-1 text-2xl font-semibold tracking-tight">{title}</h2>
       {intro && <div className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">{intro}</div>}
@@ -57,5 +57,21 @@ export function Cell({ k, n }: { k: number; n: number }) {
     <span className="inline-flex h-7 min-w-12 items-center justify-center rounded-md px-2 font-mono text-xs" style={{ background: bg }}>
       {k}/{n}
     </span>
+  );
+}
+
+/** Horizontally scrollable table wrapper: keyboard-focusable, named for screen readers, with a swipe hint on phones. */
+export function TableRegion({ label, children, className = "", hint = true }: { label: string; children: React.ReactNode; className?: string; hint?: boolean }) {
+  return (
+    <div className={className}>
+      <div role="region" aria-label={label} tabIndex={0} className="card overflow-x-auto overscroll-x-contain">
+        {children}
+      </div>
+      {hint && (
+        <p aria-hidden className="mt-2 text-xs text-muted sm:hidden">
+          Swipe the table sideways to see every column.
+        </p>
+      )}
+    </div>
   );
 }

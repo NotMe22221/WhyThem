@@ -11,9 +11,10 @@ export const metadata: Metadata = pageMeta({
 
 export default function Refunds() {
   return (
-    <article className="prose-page mx-auto max-w-3xl px-5 py-16">
+    <article className="prose-page mx-auto max-w-3xl px-5 pt-10 pb-20 sm:pt-14">
+      <p className="kicker">Legal</p>
       <h1>Refund policy</h1>
-      <p>Last updated: December 22, 2026.</p>
+      <p className="not-prose mt-4 text-sm text-muted">Last updated: December 22, 2026.</p>
       <h2>7-day money-back guarantee</h2>
       <p>
         {GUARANTEE.long} Reply to your report email{SUPPORT_EMAIL ? <> or write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></> : null} and we&apos;ll refund the
