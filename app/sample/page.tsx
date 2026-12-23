@@ -1,3 +1,4 @@
+import { pageMeta } from "@/lib/seo";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
@@ -8,7 +9,12 @@ import { io } from "next/cache";
 import { toView } from "@/lib/view-load";
 import { FullReport } from "@/components/report/FullReport";
 
-export const metadata: Metadata = { title: "Sample AI visibility report", description: "See a full AI search visibility report before you buy." };
+export const metadata: Metadata = pageMeta({
+  title: "Sample AI visibility report: a full Pro Report example",
+  description:
+    "A complete Pro Report example: AI visibility score, who ChatGPT, Perplexity, Gemini and Claude recommend instead, cited pages and a 30/60/90-day fix plan.",
+  path: "/sample",
+});
 
 /** Shows the latest completed report created with source "sample" (create one with: SOURCE=sample node --conditions=react-server --import tsx scripts/smoke.ts <domain> pro). */
 async function SampleInner() {

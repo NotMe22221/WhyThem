@@ -1,3 +1,4 @@
+import { pageMeta } from "@/lib/seo";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -5,10 +6,12 @@ import { io } from "next/cache";
 import { listLeaderboards } from "@/lib/leaderboards";
 import { PageLoading } from "@/components/PageLoading";
 
-export const metadata: Metadata = {
-  title: "AI leaderboards: who ChatGPT, Gemini & Perplexity recommend, by category",
-  description: "Monthly, transparent leaderboards of the brands AI assistants recommend in each category, with the pages they cite and every question asked.",
-};
+export const metadata: Metadata = pageMeta({
+  title: "AI leaderboards: who ChatGPT recommends in each category",
+  description:
+    "Leaderboards of the brands ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews recommend in each category, with every question asked and every page cited.",
+  path: "/ai-leaderboard",
+});
 
 async function IndexInner() {
   await io();

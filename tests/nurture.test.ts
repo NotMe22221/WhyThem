@@ -37,7 +37,7 @@ describe("follow-up timing", () => {
   it("writes honest deadline copy with the real dates and prices", () => {
     const e = leadEmail("deadline2", { id: "r", domain: "us.com", accessToken: "t", metrics: { site: { brandName: "Us" } } }, DEADLINE_2 + 1);
     expect(e.subject).toContain("$99");
-    expect(e.text).toContain("Jan 15");
+    expect(e.text).toContain("January 15, 2027");
     expect(e.text).toContain("$149");
   });
 });

@@ -10,14 +10,14 @@ export function AgencyTrialForm() {
   const [error, setError] = useState<{ msg: string; signin?: boolean } | null>(null);
   if (state === "done")
     return (
-      <div className="card mt-12 p-6" role="status">
+      <div className="card mt-4 p-6" role="status">
         <p className="font-medium">Check your inbox</p>
         <p className="mt-1 text-sm text-muted">We sent you a sign-in link. Your free white-label report is waiting in your agency dashboard: run it on a prospect you&apos;re pitching.</p>
       </div>
     );
   return (
     <form
-      className="card mt-12 flex flex-col gap-4 p-6 md:flex-row md:items-end"
+      className="card mt-4 flex flex-col gap-4 p-6 md:flex-row md:items-end"
       onSubmit={async (e) => {
         e.preventDefault();
         setState("busy");

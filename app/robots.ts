@@ -1,10 +1,24 @@
 import type { MetadataRoute } from "next";
-import { appUrl } from "@/lib/env";
+import { SITE_URL } from "@/lib/seo";
 
-/** Public marketing pages are open to search and AI crawlers; reports, accounts and APIs are not. */
+const PRIVATE = ["/r/", "/p/", "/admin", "/agency", "/api/", "/checkout"];
+
+/**
+ * Public pages are open to search and AI crawlers. Private report pages are also marked noindex by header,
+ * so Google and Bing may fetch them to see that; everyone else is kept out.
+ * Link-preview bots may read free-check pages (/t/) so shared results show a proper card.
+ */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: "*", allow: ["/", "/t/*/opengraph-image"], disallow: ["/r/", "/t/", "/p/", "/admin", "/agency", "/api/", "/checkout"] }],
-    sitemap: `${appUrl}/sitemap.xml`,
+    rules: [
+      { userAgent: "*", allow: ["/", "/t/*/opengraph-image"], disallow: [...PRIVATE, "/t/"] },
+      { userAgent: ["Googlebot", "Bingbot"], allow: ["/"], disallow: ["/admin", "/agency", "/api/", "/checkout"] },
+      {
+        userAgent: ["Twitterbot", "LinkedInBot", "facebookexternalhit", "Slackbot-LinkExpanding", "Discordbot", "WhatsApp", "TelegramBot"],
+        allow: ["/"],
+        disallow: PRIVATE,
+      },
+    ],
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }

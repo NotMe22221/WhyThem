@@ -1,8 +1,13 @@
+import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { GUARANTEE } from "@/lib/guarantee";
 import { SUPPORT_EMAIL } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Refund policy" };
+export const metadata: Metadata = pageMeta({
+  title: "Refund policy: 7-day money-back guarantee",
+  description: "Email us within 7 days of purchase for a full refund on any WhyThem report, no questions asked. Done-for-you and agency-pack refund terms included.",
+  path: "/legal/refunds",
+});
 
 export default function Refunds() {
   return (

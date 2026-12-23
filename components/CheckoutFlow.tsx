@@ -18,7 +18,7 @@ const LIST: Record<Tier, number> = { snapshot: 49, pro: 149 };
 const INCLUDED: Record<Tier, string[]> = {
   snapshot: ["30 buyer questions × 5 AI engines", "Competitor share of voice and leaderboard", "Map of the pages AI cites", "Technical checks", "30/60/90-day fix plan"],
   pro: [
-    "50 buyer questions × 6 engines, 3 runs each",
+    "50 buyer questions × 6 engines (ChatGPT, Gemini and Perplexity asked 3 times each)",
     "Outreach list: the cited pages that leave you out",
     "Fact-check of what AI says about you",
     "Fix kit: FAQ, comparison page, pitch emails",
@@ -283,7 +283,7 @@ export function CheckoutFlow(props: {
               <div className="rounded-xl border border-accent/40 bg-emerald-50/60 p-4 text-sm">
                 <p className="font-medium">Get the Pro Report instead for ${PRICE.pro - PRICE.snapshot} more</p>
                 <p className="mt-1 text-xs text-muted">
-                  50 questions (we&apos;ll add 20 to yours), a 6th engine and 3 runs each, the named pages to get onto with drafted pitches, a fact-check of what AI says
+                  50 questions (we&apos;ll add 20 to yours), a 6th engine, ChatGPT, Gemini and Perplexity asked 3 times each, the named pages to get onto with drafted pitches, a fact-check of what AI says
                   about you, the fix kit, and a free re-run.
                 </p>
                 <button type="button" className="btn-ghost mt-3" onClick={() => setTier("pro")}>

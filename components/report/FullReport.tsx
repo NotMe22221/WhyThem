@@ -101,7 +101,7 @@ export function FullReport({
         </div>
         {shareUrl && (
           <div className="mx-auto max-w-6xl px-5 pb-4">
-            <ShareBar url={shareUrl} title={`${brand}: AI visibility report`} text={`Our AI visibility report for ${brand}: who ChatGPT, Gemini and Perplexity recommend, and what to fix.`} />
+            <ShareBar url={shareUrl} title={`${brand}: AI visibility report`} text={`Our AI visibility report for ${brand}${wl ? "" : " from WhyThem"}: who ChatGPT, Gemini and Perplexity recommend, and what to fix.`} />
           </div>
         )}
         <nav className="no-print mx-auto flex max-w-6xl gap-4 overflow-x-auto px-5 pb-3 text-sm text-muted">

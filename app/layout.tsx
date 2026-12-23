@@ -6,6 +6,7 @@ import { FooterExtras, LeaderboardFooterLink } from "@/components/FooterExtras";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { appUrl } from "@/lib/env";
+import { INDEPENDENCE } from "@/lib/seo";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -30,8 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col font-sans">
         <header className="site-chrome no-print border-b border-line/70 bg-background/80 backdrop-blur sticky top-0 z-30">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-foreground text-[13px] text-white">W?</span>
+            <Link href="/" aria-label="WhyThem home" className="flex items-center gap-2 font-semibold tracking-tight">
+              {/* Drawn with CSS so text extractors read the brand as "WhyThem", not "W?WhyThem". */}
+              <span aria-hidden="true" data-mark="W?" className="grid h-7 w-7 place-items-center rounded-lg bg-foreground text-[13px] text-white before:content-[attr(data-mark)]" />
               WhyThem
             </Link>
             <nav className="flex items-center gap-4 text-sm text-muted sm:gap-5" aria-label="Main">
@@ -43,22 +45,25 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <RefCapture />
-        <main className="flex-1">
-          <Suspense fallback={<div className="mx-auto max-w-6xl px-5 py-24 text-sm text-muted">Loading…</div>}>{children}</Suspense>
-        </main>
+        {/* No Suspense here: static page content must be in the HTML itself, so crawlers that don't run JavaScript can read it.
+            Pages that read request-time data wrap that part in their own Suspense. */}
+        <main className="flex-1">{children}</main>
         <footer className="site-chrome no-print border-t border-line/70 py-10 text-sm text-muted">
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p>© 2026 WhyThem. One-time AI search visibility reports.</p>
+              <p className="mt-1 text-xs">{INDEPENDENCE} ChatGPT, Gemini, Claude, Perplexity and Google are trademarks of their owners.</p>
               <FooterExtras />
             </div>
             <div className="flex flex-wrap gap-5">
+              <Link href="/pricing">Pricing</Link>
               <Link href="/agencies">Agencies</Link>
               <Link href="/sample">Sample report</Link>
               <Suspense fallback={null}>
                 <LeaderboardFooterLink />
               </Suspense>
               <Link href="/methodology">Methodology</Link>
+              <Link href="/about">About</Link>
               <Link href="/legal/terms">Terms</Link>
               <Link href="/legal/privacy">Privacy</Link>
               <Link href="/legal/refunds">Refunds</Link>

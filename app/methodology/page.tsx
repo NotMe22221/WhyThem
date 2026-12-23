@@ -1,11 +1,14 @@
+import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { EVIDENCE } from "@/lib/analysis/recommendations";
 
-export const metadata: Metadata = {
-  title: "Methodology: how we measure AI search visibility",
-  description: "Which AI engines we query, how answers are collected and scored, and the caveats you should know.",
-};
+export const metadata: Metadata = pageMeta({
+  title: "How we measure AI search visibility (methodology)",
+  description:
+    "Buyer questions asked live in ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews, up to 3 runs each, with 95% confidence ranges, caveats and sources.",
+  path: "/methodology",
+});
 
 export default function Methodology() {
   return (
@@ -40,6 +43,10 @@ export default function Methodology() {
           <b>Live web answer</b> (Pro) — a grounded answer built from fresh web results by Context.dev.
         </li>
       </ul>
+      <p>
+        <b>How many times we ask.</b> Pro Report: ChatGPT, Gemini and Perplexity answer every question 3 times; Claude and Google AI Overviews once; live web answers
+        cover the top 10 questions. Snapshot: ChatGPT and Gemini twice, the other engines once. Free check: 5 questions, once each on ChatGPT and Perplexity.
+      </p>
       <p>Each report labels exactly how each engine was collected. If an engine fails, we show it as unavailable and re-run it free — we never fill gaps with guesses.</p>
 
       <h2>3. Reading the answers</h2>
@@ -87,7 +94,14 @@ export default function Methodology() {
         <li>No one can guarantee AI will recommend you. We show where you stand and what the evidence says to do.</li>
       </ul>
 
+      <h2>Independence and coverage</h2>
+      <p>
+        WhyThem is independent and not affiliated with OpenAI, Google, Anthropic, Perplexity or any other AI provider. Every question is asked in English from a US
+        location; results for buyers in other countries or languages may differ. Microsoft Copilot, Meta AI, Grok and DeepSeek are not covered yet.
+      </p>
+
       <h2>Sources</h2>
+      <p>Sources checked: December 23, 2026.</p>
       <ul>
         {Object.values(EVIDENCE).map((e) => (
           <li key={e.url}>

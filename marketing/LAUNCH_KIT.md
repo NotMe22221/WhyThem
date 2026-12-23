@@ -153,7 +153,7 @@ Use the drafts generated in `/admin/prospects` after **Create outreach drafts** 
 >
 > Your free check showed [brand] in [X] of [Y] AI answers ([leader]: [Z]). The free version only asks ChatGPT and Perplexity 5 questions.
 >
-> The Pro Report asks 50 across 6 engines (3 runs each) and lists the exact pages AI reads before it picks [leader], with drafted pitches to get you onto them. It's $99 until Jan 15 (then $149), one-time, with a 7-day money-back guarantee and a free re-run to prove the fixes worked.
+> The Pro Report asks 50 across 6 engines (ChatGPT, Gemini and Perplexity 3 times each) and lists the exact pages AI reads before it picks [leader], with drafted pitches to get you onto them. It's $99 until Jan 15 (then $149), one-time, with a 7-day money-back guarantee and a free re-run to prove the fixes worked.
 >
 > [checkout link from their results page]
 >

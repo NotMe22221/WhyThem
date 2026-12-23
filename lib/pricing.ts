@@ -7,7 +7,7 @@ export const LAUNCH = {
   proCents: 9900,
   // Jan 15 2027, 23:59:59 Pacific (PST = UTC-8)
   endsAt: Date.parse("2027-01-16T07:59:59Z"),
-  label: "Jan 15",
+  label: "January 15, 2027",
 };
 export const launchActive = (now: number) => now < LAUNCH.endsAt;
 export const proPriceCents = (now: number) => (launchActive(now) ? LAUNCH.proCents : PRO_LIST_CENTS);

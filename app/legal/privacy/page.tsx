@@ -1,7 +1,12 @@
+import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { POSTAL_ADDRESS, SUPPORT_EMAIL } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Privacy policy" };
+export const metadata: Metadata = pageMeta({
+  title: "Privacy policy",
+  description: "What WhyThem collects to build your AI visibility report (your domain, optional email, the AI answers we collect), who processes it, and how to delete it.",
+  path: "/legal/privacy",
+});
 
 export default function Privacy() {
   return (

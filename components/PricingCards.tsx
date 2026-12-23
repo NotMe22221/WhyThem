@@ -29,8 +29,8 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         note={<LaunchNote className="mt-1 text-xs font-medium text-accent" />}
         tagline="Everything you need to win the answer."
         items={[
-          "50 buyer questions × 5 engines, 3 runs each",
-          "+ a 6th engine: live web-search answers (Context.dev)",
+          "50 buyer questions × 5 engines (ChatGPT, Gemini and Perplexity asked 3 times each)",
+          "+ a 6th engine on your top 10 questions: live web-search answers",
           "Outreach list: the pages to get onto",
           "Fact-check of what AI says about you",
           "Fix kit: FAQ, comparison page, pitch emails",
@@ -49,7 +49,11 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         cta="See agency packs"
       />
       <p className="text-sm text-muted lg:col-span-3">
-        AI monitoring tools charge $29–$699 a month. This is a one-time report: pay once, keep it. Every number links to the raw AI answers behind it. Secure payment by Stripe.{" "}
+        AI monitoring tools are monthly subscriptions (Peec AI lists $95 to $495 a month,{" "}
+        <a href="https://peec.ai/pricing" target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          December 2026
+        </a>
+        ). This is a one-time report: pay once, keep it. Every number links to the raw AI answers behind it. Secure payment by Stripe.{" "}
         <Link href="/sample" className="underline underline-offset-4">
           See a sample report
         </Link>

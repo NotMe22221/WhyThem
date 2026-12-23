@@ -1,8 +1,13 @@
+import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { env } from "@/lib/env";
 import { POSTAL_ADDRESS, SUPPORT_EMAIL } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Terms of service" };
+export const metadata: Metadata = pageMeta({
+  title: "Terms of service",
+  description: "Terms for WhyThem's one-time AI search visibility reports: what we deliver, what we don't promise, agency and referral terms, payments and refunds.",
+  path: "/legal/terms",
+});
 
 export default function Terms() {
   return (

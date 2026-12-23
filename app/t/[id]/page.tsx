@@ -99,7 +99,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
               </p>
               <p className="mt-1 text-sm text-muted">
                 Locked in this quick check: {Math.max(0, m.brands.length - 1 - rivals.length) > 0 ? `${m.brands.length - 1 - rivals.length} more competitors, ` : ""}
-                {lockedPages} cited pages, {Math.max(0, v.fixes.length - 3)} more fixes. The Pro Report asks 50 questions across 6 engines, 3 times each.
+                {lockedPages} cited pages, {Math.max(0, v.fixes.length - 3)} more fixes. The Pro Report asks 50 questions across 6 engines, with ChatGPT, Gemini and Perplexity asked 3 times each.
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
@@ -194,8 +194,8 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
               title={`${brand}: AI visibility check`}
               text={
                 rivals[0]
-                  ? `ChatGPT & Perplexity mentioned ${brand} in ${mentioned} of ${asked} answers. ${rivals[0].name} came up in ${Math.round(rivals[0].mentionRate * asked)}.`
-                  : `How ChatGPT & Perplexity see ${brand}:`
+                  ? `ChatGPT & Perplexity mentioned ${brand} in ${mentioned} of ${asked} answers. ${rivals[0].name} came up in ${Math.round(rivals[0].mentionRate * asked)}.${v.whiteLabel ? "" : " Checked free with WhyThem (whythem.dev)."}`
+                  : `How ChatGPT & Perplexity see ${brand}${v.whiteLabel ? "" : " (free check by WhyThem, whythem.dev)"}:`
               }
             />
           </div>

@@ -3,6 +3,17 @@ import { TeaserForm } from "@/components/TeaserForm";
 import { PricingCards } from "@/components/PricingCards";
 import { LaunchBanner } from "@/components/ProPrice";
 import { env } from "@/lib/env";
+import { JsonLd } from "@/components/JsonLd";
+import { INDEPENDENCE, ONE_LINER, faqLd, organizationLd, pageMeta, abs, ORG_ID } from "@/lib/seo";
+import { SUPPORT_EMAIL } from "@/lib/site";
+
+export const metadata = pageMeta({
+  title: "Free AI visibility check: who does ChatGPT recommend? · WhyThem",
+  absoluteTitle: true,
+  description:
+    "See who ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews recommend instead of you, the pages they cite, and what to fix. Free 60-second check.",
+  path: "/",
+});
 
 const ENGINES = ["ChatGPT", "Perplexity", "Gemini", "Claude", "Google AI Overviews"];
 
@@ -17,8 +28,9 @@ export default function Home() {
             See who ChatGPT recommends <span className="text-accent">instead of you.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
-            We ask ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your buyers ask, then show who they recommend, which pages
-            they trust, and what to fix. Free check in about 60 seconds.
+            WhyThem is an independent AI search visibility tool. We ask ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your
+            buyers ask, then show who they recommend instead of you, which pages they trust, and what to fix. Free check in about 60 seconds; full reports from
+            $49, paid once.
           </p>
         </div>
         <div className="card mt-10 max-w-3xl p-5 shadow-sm">
@@ -37,6 +49,7 @@ export default function Home() {
           ))}
         </div>
         <p className="mt-2 text-xs text-muted">Live answers with web search on, not training data. Every answer is saved so you can check it.</p>
+        <p className="mt-1 text-xs text-muted">{INDEPENDENCE}</p>
       </section>
 
       {/* Problem */}
@@ -48,9 +61,9 @@ export default function Home() {
           </div>
           <div className="grid gap-6 sm:grid-cols-2 md:col-span-2">
             <Stat n="51%" text="of B2B software buyers now start their research in an AI chatbot more often than in Google." src="G2 AI Search Insight Report, 2026" href="https://learn.g2.com/g2-2026-ai-search-insight-report" />
-            <Stat n="693%" text="growth in AI-referred traffic to US retail sites last holiday season, converting 31% better than other traffic." src="Adobe, 2026" />
-            <Stat n="<1%" text="chance that an AI assistant gives the same list of brands twice. One manual check tells you almost nothing." src="SparkToro / Gumshoe study" />
-            <Stat n="66%" text="of agencies say AI search is the #1 new service clients are asking for." src="AgencyAnalytics 2026 benchmarks" />
+            <Stat n="693%" text="more AI-referred visits to US retail sites in the 2025 holiday season than in 2024." src="Adobe Analytics, January 2026" href="https://news.adobe.com/news/2026/01/adobe-holiday-shopping-season" />
+            <Stat n="<1%" text="of the time, ChatGPT and Google's AI gave the same list of brands twice for the same question. One manual check tells you almost nothing." src="SparkToro & Gumshoe, January 2026" href="https://sparktoro.com/blog/new-research-ais-are-highly-inconsistent-when-recommending-brands-or-products-marketers-should-take-care-when-tracking-ai-visibility/" />
+            <Stat n="66%" text="of agencies say AI search optimization is the #1 new service clients are asking for." src="AgencyAnalytics 2026 benchmarks (494 agencies)" href="https://agencyanalytics.com/blog/agency-benchmarks-2026-ai-search" />
           </div>
         </div>
       </section>
@@ -82,12 +95,12 @@ export default function Home() {
       {/* How it works */}
       <section className="border-y border-line/70 bg-white">
         <div className="mx-auto max-w-6xl px-5 py-20">
-          <p className="eyebrow">How it works</p>
+          <h2 className="eyebrow">How it works</h2>
           <ol className="mt-8 grid gap-6 md:grid-cols-4">
             {[
               ["Enter your domain", "We read your site and work out your category, buyers and competitors."],
               ["Review the questions", "See the buyer questions we'll ask. Edit, add or remove any of them."],
-              ["We ask 5 AI engines", "Each question, several times per engine, because answers change from run to run."],
+              ["We ask 5 AI engines", "ChatGPT, Gemini and Perplexity up to 3 times per question, because answers change from run to run."],
               ["Get your report", "A hosted report you can share, and a fix plan. The full report is usually ready in about 10 minutes."],
             ].map(([t, d], i) => (
               <li key={t}>
@@ -108,7 +121,7 @@ export default function Home() {
       {/* Founder note: honest proof for a new product (no fake reviews, counters or timers). */}
       <section className="mx-auto max-w-3xl px-5 pt-20">
         <figure className="card p-7">
-          <p className="eyebrow">Why we built this</p>
+          <h2 className="eyebrow">Why we built this</h2>
           <blockquote className="mt-3 space-y-3 text-[15px] leading-relaxed">
             <p>
               Founders kept pasting a single ChatGPT screenshot and either panicking or celebrating. One answer tells you almost nothing: ask again and you get a
@@ -133,6 +146,14 @@ export default function Home() {
           <PricingCards />
         </div>
       </section>
+
+      <JsonLd
+        data={[
+          organizationLd(SUPPORT_EMAIL),
+          { "@type": "WebSite", "@id": `${abs("/")}#website`, name: "WhyThem", url: abs("/"), description: ONE_LINER, publisher: { "@id": ORG_ID }, inLanguage: "en" },
+          faqLd(FAQ),
+        ]}
+      />
 
       {/* FAQ */}
       <section className="border-t border-line/70 bg-white">
@@ -166,6 +187,11 @@ const FAQ: [string, string][] = [
   ["How is this different from free AI graders?", "Many free graders give you a single score, sometimes from the model's training data. We ask the engines live with web search on, several times per question, name the competitors who win your buyers' questions, show the exact pages they cite and every raw answer, and give you a ranked fix plan."],
   ["Do you work with agencies?", "Yes: white-label reports under your own brand, from $39.90 a report (3 for $129, 10 for $399, 25 for $999), one free trial report, and a 30% referral programme for every agency account."],
   ["What if the report isn't useful?", "Reply within 7 days of purchase and we'll refund you in full, no questions asked. And if an engine fails during your run, we re-run it free."],
+  ["How many times do you ask each question?", "On the Pro Report, ChatGPT, Gemini and Perplexity answer every question 3 times; Claude and Google AI Overviews answer once; live web-search answers cover your top 10 questions. The Snapshot asks ChatGPT and Gemini twice and the other engines once. The free check asks 5 questions once each on ChatGPT and Perplexity."],
+  ["How precise are the numbers?", "Every mention rate comes with a 95% confidence range, because AI answers vary from run to run. The free check is a small sample and is labelled as one."],
+  ["Which countries and languages do you cover?", "Every question is asked in English from a US location (Google AI Overviews are US results). If most of your buyers search in another country or language, your results there may differ. Email us before you buy and we'll tell you honestly whether a report is useful for you."],
+  ["How is WhyThem different from Profound, Peec AI or Otterly?", "Those are monitoring tools: monthly subscriptions that track a set of prompts over time. WhyThem is a one-time report: where you stand today, who wins your buyers' questions, which pages the engines cite, and what to fix, for $49 to $149 with no subscription. If you need weekly tracking of hundreds of prompts, a monitoring tool fits better."],
+  ["Which AI assistants don't you check?", "Microsoft Copilot, Meta AI, Grok and DeepSeek aren't included yet."],
   ["Do you store my data?", "Only what's needed to deliver your report: your email, domain and the AI answers we collected. See our privacy policy."],
 ];
 
