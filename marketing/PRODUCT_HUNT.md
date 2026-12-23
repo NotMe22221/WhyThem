@@ -12,7 +12,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 - [ ] **Product Hunt account** (personal, your real name and photo). New accounts must wait **one week** before posting, so create it by **Dec 28** at the latest. Subscribing to the newsletter at sign-up removes the wait.
 - [ ] Be a normal member for a few days: upvote and comment on launches you genuinely like.
 - [ ] **Schedule the launch** (scheduling opens 1–30 days ahead): Tue Jan 5, 12:01 AM PT.
-- [ ] **YouTube:** upload `videos/whythem-launch-film-16x9.mp4` (public or unlisted) with captions from `videos/whythem-launch-film.srt`. Paste the link into Product Hunt's video field.
+- [ ] **YouTube:** upload `videos/whythem-launch-film-evergreen-16x9.mp4` (public or unlisted) with captions from `videos/whythem-launch-film-evergreen.srt`. Paste the link into Product Hunt's video field.
 - [ ] **New sample report:** `/admin` → "Create the public sample report" (about $6). The current sample was run while two engines were down.
 - [ ] **3–5 AI leaderboards published** (`/admin/leaderboards`, about $5 each), so the first comment can link real data. If none are published, delete the leaderboard line from the first comment.
 - [ ] **Run one free check** on the live site the day before. It confirms the engines are answering.
@@ -45,7 +45,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 5. `05-action-plan.png`: the action plan you can tick off and share
 6. `06-raw-answers.png`: every raw answer, so the numbers can be checked
 
-**Video:** the YouTube link to `whythem-launch-film-16x9.mp4` (64 s, voiceover, captions). Use the evergreen cut `whythem-launch-film-evergreen-16x9.mp4` (no fixed-price line), since prices now move with sales.
+**Video:** the YouTube link to `whythem-launch-film-evergreen-16x9.mp4` (61 s, voiceover, captions). Use the evergreen cut `whythem-launch-film-evergreen-16x9.mp4` (no fixed-price line), since prices now move with sales.
 
 ## First comment (post it the moment the launch goes live)
 
@@ -68,7 +68,7 @@ Edit this into your own voice. People will reply to you, so it has to sound like
 | Time | Do |
 |---|---|
 | **12:01 AM** | Launch goes live. Post the first comment straight away. |
-| **6–8 AM** | Post on LinkedIn and X: "We're live on Product Hunt today. I'd love your feedback." Use `videos/whythem-cut30-1x1-captioned.mp4`, with the Product Hunt link in the first comment, not the post. Message the people you lined up, one by one, with the same wording. |
+| **6–8 AM** | Post on LinkedIn and X: "We're live on Product Hunt today. I'd love your feedback." Use `videos/whythem-cut30-evergreen-1x1-captioned.mp4`, with the Product Hunt link in the first comment, not the post. Message the people you lined up, one by one, with the same wording. |
 | **All day** | Reply to every comment within about 30 minutes. Be specific and honest; say "good point, adding it" when it's true. |
 | **Midday** | A short update comment: one thing you learned from the morning's feedback. |
 | **Evening** | Thank-you post on LinkedIn with real numbers (free checks run, feedback themes). Never invent numbers. |

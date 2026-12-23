@@ -59,7 +59,9 @@ const qs = new URLSearchParams(location.search);
 const AR = qs.get('ar') || '16x9', TALL = AR === '9x16', SQ = AR === '1x1', TOUCH = TALL || SQ;
 // ?cut=30|15 plays a cut-down timeline (launch/timings.py); the 15 s cut is always the evergreen offer.
 const CUT = ['30', '15'].includes(qs.get('cut')) ? qs.get('cut') : null, FULL = !CUT;
-const OFFER = CUT === '15' ? 'evergreen' : qs.get('offer') === 'evergreen' ? 'evergreen' : 'launch';
+// Evergreen is the default. The 'launch' offer (vo8a: "$99 until January 15") is retired since the pricing change;
+// it stays reachable only with an explicit ?offer=launch for reference.
+const OFFER = CUT !== '15' && qs.get('offer') === 'launch' ? 'launch' : 'evergreen';
 const CAPS = qs.get('captions') === '1';   // burned-in captions
 const W = TALL || SQ ? 1080 : 1920, H = TALL ? 1920 : 1080;
 const TL = window.TIMINGS[CUT === '30' ? `cut30_${OFFER}` : CUT === '15' ? 'cut15' : OFFER];

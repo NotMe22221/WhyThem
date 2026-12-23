@@ -7,12 +7,12 @@ A quiet "it's live" before the Product Hunt launch on **Tue Jan 5**:
 Edit each post into your own voice and fill the **[brackets]**. Don't invent numbers, users or results.
 
 Videos are in `marketing/videos/`:
-- LinkedIn and X: square `whythem-cut30-1x1-captioned.mp4`
-- Instagram, TikTok and Shorts: vertical `whythem-cut30-9x16-captioned.mp4`
+- LinkedIn and X: square `whythem-cut30-evergreen-1x1-captioned.mp4`
+- Instagram, TikTok and Shorts: vertical `whythem-cut30-evergreen-9x16-captioned.mp4`
 
 ---
 
-## 1. LinkedIn (attach `whythem-cut30-1x1-captioned.mp4`)
+## 1. LinkedIn (attach `whythem-cut30-evergreen-1x1-captioned.mp4`)
 
 > I just shipped something I've wanted for a while: a way to see who ChatGPT recommends instead of you.
 >
@@ -38,7 +38,7 @@ Videos are in `marketing/videos/`:
 
 ## 2. X (single post + video, then a reply with the link)
 
-**Post** (attach `whythem-cut30-1x1-captioned.mp4`):
+**Post** (attach `whythem-cut30-evergreen-1x1-captioned.mp4`):
 > Asked ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions buyers ask, several times each.
 >
 > The same few brands win almost every answer, and most companies have no idea they're missing.

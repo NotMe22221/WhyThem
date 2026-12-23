@@ -8,9 +8,10 @@
 # Needs: node + playwright (global), ffmpeg/ffprobe, python3. Audio is reused from launch/audio (no new generations).
 #
 # Outputs (marketing/videos/):
-#   whythem-launch-film[-evergreen]-16x9.mp4              full film, clean
-#   whythem-launch-film[-evergreen]-{9x16,1x1}-captioned.mp4   full film, burned-in captions
-#   whythem-cut30[-evergreen]-16x9.mp4 / -{9x16,1x1}-captioned.mp4   ~30 s cut (launch | evergreen offer)
+#   (evergreen offer only: the launch-offer versions quoted "$99 until January 15" and were retired with the pricing change)
+#   whythem-launch-film-evergreen-16x9.mp4                full film, clean
+#   whythem-launch-film-evergreen-{9x16,1x1}-captioned.mp4   full film, burned-in captions
+#   whythem-cut30-evergreen-16x9.mp4 / -{9x16,1x1}-captioned.mp4   ~29 s cut
 #   whythem-cut15-16x9.mp4 / whythem-cut15-{9x16,1x1}-captioned.mp4  ~16 s cut (evergreen offer)
 #   whythem-explainer.mp4 (+ -poster.jpg, .vtt)           homepage explainer: evergreen 16:9, no burned captions,
 #                                                         1280x720 H.264 crf 24 faststart; also copied to public/video/
@@ -31,16 +32,16 @@ python3 launch/timings.py >/dev/null
 JOBLIST="$TMP/jobs.txt"; : > "$JOBLIST"
 job() { echo "$*" >> "$JOBLIST"; }
 if want full; then
-  for o in launch evergreen; do
-    sfx=$([ $o = launch ] && echo "" || echo "-evergreen")
+  for o in evergreen; do   # launch offer retired (vo8a quotes the old $99-until-Jan-15 price)
+    sfx="-evergreen"
     job "$o whythem-launch-film$sfx-16x9.mp4 --ar 16x9 --offer $o"
     job "$o whythem-launch-film$sfx-9x16-captioned.mp4 --ar 9x16 --offer $o --captions"
     job "$o whythem-launch-film$sfx-1x1-captioned.mp4 --ar 1x1 --offer $o --captions"
   done
 fi
 if want cut30; then
-  for o in launch evergreen; do
-    sfx=$([ $o = launch ] && echo "" || echo "-evergreen")
+  for o in evergreen; do   # launch offer retired
+    sfx="-evergreen"
     job "cut30_$o whythem-cut30$sfx-16x9.mp4 --ar 16x9 --cut 30 --offer $o"
     job "cut30_$o whythem-cut30$sfx-9x16-captioned.mp4 --ar 9x16 --cut 30 --offer $o --captions"
     job "cut30_$o whythem-cut30$sfx-1x1-captioned.mp4 --ar 1x1 --cut 30 --offer $o --captions"

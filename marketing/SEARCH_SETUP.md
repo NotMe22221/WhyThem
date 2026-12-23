@@ -27,7 +27,7 @@ AI answers lean heavily on third-party pages: "best X" lists, review sites, Redd
 - AlternativeTo: suggest WhyThem as an alternative on the Profound, Otterly.AI, Peec AI and HubSpot AI Search Grader pages
 - SaaSHub: https://www.saashub.com/services/submit
 - Crunchbase: https://www.crunchbase.com/add-new
-- YouTube: upload `whythem-launch-film-16x9.mp4` with its `.srt` captions. Use a question-style title, e.g. "Who does ChatGPT recommend instead of you? (60-second free check)". Start the description with the one-line description below.
+- YouTube: upload `whythem-launch-film-evergreen-16x9.mp4` with its `.srt` captions. Use a question-style title, e.g. "Who does ChatGPT recommend instead of you? (60-second free check)". Start the description with the one-line description below.
 
 Use this one-line description everywhere, word for word:
 > WhyThem is an independent AI search visibility tool: it asks ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews the questions a company's buyers ask, live with web search on, and shows which brands they recommend instead, which pages they cite, and what to fix.

@@ -44,7 +44,7 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 >
 > [One sentence about why you care / who you are.]
 
-Attach `videos/whythem-cut30-1x1-captioned.mp4` (square, captioned). Post it natively, not as a YouTube link.
+Attach `videos/whythem-cut30-evergreen-1x1-captioned.mp4` (square, captioned). Post it natively, not as a YouTube link.
 
 ## 2. X thread
 
@@ -173,22 +173,17 @@ Send only to people who gave their email for the check, one follow-up, with an e
 
 | Video | Best for | Caption angle |
 |---|---|---|
-| **`whythem-launch-film-16x9.mp4`** | **Product Hunt (via YouTube), homepage, YouTube, X, LinkedIn** | **The flagship: 64s with voiceover and music. Captions: `whythem-launch-film.srt`** |
-| **`whythem-launch-film-9x16-captioned.mp4`** | **Reels, TikTok, Shorts** | **Same film on the real mobile site, with burned-in captions for muted autoplay** |
-| `whythem-launch-film-1x1-captioned.mp4` | LinkedIn and X feed, Instagram feed | Square version, captioned |
-| `whythem-cut30-{16x9,9x16-captioned,1x1-captioned}.mp4` | Ads, LinkedIn, X | 32-second cut: problem → who wins → fix plan → offer (`-evergreen` versions after Jan 15) |
+| **`whythem-launch-film-evergreen-16x9.mp4`** | **Product Hunt (via YouTube), homepage, YouTube, X, LinkedIn** | **The flagship: 64s with voiceover and music. Captions: `whythem-launch-film.srt`** |
+| **`whythem-launch-film-evergreen-9x16-captioned.mp4`** | **Reels, TikTok, Shorts** | **Same film on the real mobile site, with burned-in captions for muted autoplay** |
+| `whythem-launch-film-evergreen-1x1-captioned.mp4` | LinkedIn and X feed, Instagram feed | Square version, captioned |
+| `whythem-cut30-evergreen-{16x9,9x16-captioned,1x1-captioned}.mp4` | Ads, LinkedIn, X | 32-second cut: problem → who wins → fix plan → offer (`-evergreen` versions after Jan 15) |
 | `whythem-cut15-{16x9,9x16-captioned,1x1-captioned}.mp4` | Stories, short ads, bumpers | 16-second cut: problem → who wins → free check |
 | `whythem-explainer.mp4` | Homepage (already embedded), email, README | 61-second evergreen explainer, web-optimised, captions in `whythem-explainer.vtt` |
 | `whythem-launch-film-evergreen-*.mp4` | Everywhere (use these: prices now move with sales) | Same film without the $99 line (61s; captions `whythem-launch-film-evergreen.srt`) |
-| `whythem-demo-16x9.mp4` | Product Hunt gallery, website, X, LinkedIn | the product in 32s: type a domain → who wins → sources → plan → price |
-| `whythem-demo-9x16.mp4` | Reels, TikTok, Shorts | same walkthrough on the real mobile site |
-| `whythem-hook-9x16.mp4` | TikTok, Reels, Shorts | "Type your company name. Not on the list?" |
-| `whythem-hook-4x5.mp4` | LinkedIn feed | same |
 | `whythem-promo-9x16` / `-16x9` | Reels/Shorts; X/LinkedIn | the full story |
 | `whythem-agency-9x16` / `-4x5` | LinkedIn to agencies, DMs | white-label, from $39.90 a report, first one free |
 | `whythem-plan-*` | LinkedIn | "your fix plan, run as a team" |
 | `whythem-rerun-*` | LinkedIn, X | "did your fixes work? prove it" |
-| `whythem-launch-*` | retired | says "$99 until Jan 15", no longer true |
 
 Post one video a day, rotating, with a different hook each time. Put captions in the post text too.
 

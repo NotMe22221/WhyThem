@@ -2,8 +2,8 @@
 //   MODE=desktop|mobile REPORT=/r/<id>?t=<token> [TEASER=/t/<id>?t=<token>] node capture.cjs
 // Without TEASER a fresh free check for zenlead.com is created through /api/teaser (rate-limited per IP; a random
 // x-forwarded-for is sent). Writes launch/<m->*.png and meta.js / meta-m.js (element boxes in page CSS px).
-// Evergreen variants (home-eg, pricing-eg) are the same pages with the dated launch-offer lines hidden; the
-// evergreen and explainer timelines use them, the launch timelines keep the banner.
+// Evergreen variants (home-eg, pricing-eg) are the same pages with the changing-price lines hidden (early-buyer slot
+// line and "N left at $X" notes); the evergreen and explainer timelines use them.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const OUT = __dirname + '/';
@@ -20,10 +20,12 @@ async function shot(p, name, y0, y1) {
   for (let y = y0, k = 0; y < y1; y += CH, k++) { const h = Math.min(CH, y1 - y), src = PFX + name + (k ? '-' + k : '') + '.png'; await p.screenshot({ path: OUT + src, fullPage: true, clip: { x: 0, y, width: PW, height: h } }); parts.push({ src, y, h }); }
   return { y0, h: y1 - y0, parts };
 }
-// Hide the dated launch-offer lines (badge line on home, "Launch price until …" notes) for the evergreen captures.
+// Hide the lines that quote a price which will change (home "Early-buyer pricing: the Pro Report is $49 for the next
+// 10 buyers…" badge line, the "10 left at $49, then $79" slot notes on the cards; older "Launch offer" / "Launch price
+// until …" lines too) for the evergreen captures. The card prices themselves stay: they are the real current prices.
 const HIDE_LAUNCH = `(() => { let n = 0;
-  document.querySelectorAll('.badge-accent').forEach(b => { if (/Launch offer/.test(b.textContent)) { b.parentElement.style.display = 'none'; n++; } });
-  document.querySelectorAll('p').forEach(e => { if (/^Launch price until/.test(e.textContent.trim())) { e.style.display = 'none'; n++; } });
+  document.querySelectorAll('.badge-accent').forEach(b => { if (/Launch offer|Early-buyer pricing/.test(b.textContent)) { b.parentElement.style.display = 'none'; n++; } });
+  document.querySelectorAll('p').forEach(e => { if (/^(Launch price until|\\d+ left at \\$)/.test(e.textContent.trim())) { e.style.display = 'none'; n++; } });
   return n; })()`;
 
 (async () => {
