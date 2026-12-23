@@ -24,7 +24,7 @@ export function ProgressView({ id, token, initial, title, estimate, emailed = tr
     const tick = async () => {
       try {
         const res = await fetch(`/api/report/${id}?t=${encodeURIComponent(token)}`, { cache: "no-store" });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
         if (stop) return;
         setP(data.progress);
         setStatus(data.status);

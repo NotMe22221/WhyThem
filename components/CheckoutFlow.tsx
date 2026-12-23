@@ -63,7 +63,7 @@ export function CheckoutFlow(props: {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ tier, domain, email: email || undefined, teaserId: props.teaserId, teaserToken: props.teaserToken, upgradeFrom: props.upgrade?.id, upgradeToken: props.upgrade?.token }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
       setDraft(data);
       setPrompts(data.prompts);
@@ -98,7 +98,7 @@ export function CheckoutFlow(props: {
           competitors: competitors.filter((c) => c.name.trim()),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
       if (!res.ok || !data.url) throw new Error(data.error ?? "Couldn't start checkout.");
       window.location.href = data.url;
     } catch (err) {

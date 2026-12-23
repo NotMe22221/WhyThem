@@ -5,7 +5,7 @@ import { getDb, schema } from "@/lib/db";
 import { appUrl, has, isProd } from "@/lib/env";
 import { getReport, kickoff, tokenOk, track } from "@/lib/reports";
 import { PRESETS, TIERS } from "@/lib/pipeline/presets";
-import { lineItem, stripe } from "@/lib/stripe";
+import { describeStripeError, lineItem, stripe } from "@/lib/stripe";
 import { normalizeDomain } from "@/lib/domains";
 import { slugKey } from "@/lib/analysis/matcher";
 import { fulfillAgency } from "@/lib/fulfill";
@@ -65,7 +65,9 @@ export async function POST(req: NextRequest) {
       const url = await fulfillAgency(order.id, { email: p.data.email, agencyDomain: domain, devMode: true });
       return Response.json({ url });
     }
-    const session = await s.checkout.sessions.create({
+    let session;
+    try {
+      session = await s.checkout.sessions.create({
       mode: "payment",
       line_items: [lineItem(`WhyThem ${tier.name}`, tier.priceCents, `${tier.credits} white-label AI visibility reports. No subscription.`)],
       customer_email: p.data.email,
@@ -75,7 +77,12 @@ export async function POST(req: NextRequest) {
       ...sessionExtras(),
       success_url: `${appUrl}/agency/welcome?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/agencies`,
-    });
+      });
+    } catch (err) {
+      const e = describeStripeError(err);
+      // The order stays "pending" (never paid, never counted).
+      return Response.json({ error: e.message, code: e.type }, { status: 502 });
+    }
     await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
     await track("checkout_started", { tier: p.data.tier });
     return Response.json({ url: session.url });
@@ -133,7 +140,9 @@ export async function POST(req: NextRequest) {
       ? [lineItem(`WhyThem Done-for-you — ${r.domain}`, baseCents, "Pro Report plus implementation: comparison and FAQ pages written, pitches to the top 5 pages AI cites, walkthrough video. Delivered within 7 days.")]
       : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, baseCents, "One-time AI search visibility report. No subscription.")];
   if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
-  const session = await s.checkout.sessions.create({
+  let session;
+  try {
+    session = await s.checkout.sessions.create({
     mode: "payment",
     line_items: items,
     customer_email: p.data.email,
@@ -144,7 +153,12 @@ export async function POST(req: NextRequest) {
     ...sessionExtras(),
     success_url: `${appUrl}/r/${r.id}?t=${r.accessToken}&paid=1`,
     cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}`,
-  });
+    });
+  } catch (err) {
+    const e = describeStripeError(err);
+    // The order stays "pending" (never counted) and the draft stays payable, so Pay can simply be pressed again.
+    return Response.json({ error: e.message, code: e.type }, { status: 502 });
+  }
   await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
   await track("checkout_started", { tier: p.data.tier, domain: r.domain }, r.id);
   return Response.json({ url: session.url });
