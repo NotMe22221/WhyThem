@@ -21,6 +21,8 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   PERPLEXITY_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  /** Gemini model for the API engine (an alias that tracks Google's current Flash model). */
+  GEMINI_MODEL: z.string().default("gemini-flash-latest"),
   DATAFORSEO_LOGIN: z.string().optional(),
   DATAFORSEO_PASSWORD: z.string().optional(),
   SERPAPI_API_KEY: z.string().optional(),

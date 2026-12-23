@@ -20,6 +20,7 @@ function rng(seedStr: string) {
 const ENGINE_BIAS: Record<EngineId, number> = {
   chatgpt_app: 0.22,
   chatgpt_api: 0.3,
+  gemini_api: 0.35,
   gemini_app: 0.35,
   perplexity_api: 0.4,
   claude_api: 0.33,

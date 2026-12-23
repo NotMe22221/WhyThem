@@ -261,7 +261,7 @@ async function execute(report: Report, deadline: number) {
       for (let attempt = 1; attempt <= 2 && !res.ok && !res.noResult && spent <= preset.budgetUsd * 2; attempt++) {
         spent += res.costUsd;
         if (res.costUsd > 0 && j.engine !== "web_answer") {
-          await logCost({ reportId, provider: providerOf(eng.adapter.id), operation: `engine_${eng.adapter.id}_retry`, costUsd: res.costUsd });
+          await logCost({ reportId, provider: providerOf(res.via ?? eng.adapter.id, res.model), operation: `engine_${res.via ?? eng.adapter.id}_retry`, costUsd: res.costUsd });
         }
         console.warn(`[engine] ${eng.adapter.id} failed (${res.error ?? "unknown"}), retry ${attempt}`);
         await new Promise((r) => setTimeout(r, 1500 * attempt));
@@ -269,7 +269,7 @@ async function execute(report: Report, deadline: number) {
       }
       spent += res.costUsd;
       if (res.costUsd > 0 && j.engine !== "web_answer") {
-        await logCost({ reportId, provider: providerOf(eng.adapter.id), operation: `engine_${eng.adapter.id}`, costUsd: res.costUsd });
+        await logCost({ reportId, provider: providerOf(res.via ?? eng.adapter.id, res.model), operation: `engine_${res.via ?? eng.adapter.id}`, costUsd: res.costUsd });
       }
       await db
         .insert(schema.engineRuns)
@@ -283,7 +283,7 @@ async function execute(report: Report, deadline: number) {
           answerText: res.answerText.slice(0, 20000),
           citations: res.citations.slice(0, 40),
           model: res.model,
-          collectedVia: eng.demo ? "demo" : eng.adapter.id !== j.engine ? `fallback:${eng.adapter.id}` : res.collectedVia,
+          collectedVia: eng.demo ? "demo" : res.via && res.via !== j.engine ? `fallback:${res.via}` : eng.adapter.id !== j.engine ? `fallback:${eng.adapter.id}` : res.collectedVia,
           latencyMs: res.latencyMs,
           costUsd: res.costUsd.toFixed(6),
           error: res.error?.slice(0, 500),
@@ -456,7 +456,7 @@ async function execute(report: Report, deadline: number) {
     .set({
       status: "complete",
       score: metrics.score,
-      metrics: { ...metrics, prompts: promptRows, quotes, factErrors, outreach, site: siteSummary(site), engineVia: Object.fromEntries(resolved.map((x) => [x.e, x.r!.demo ? "demo" : x.r!.adapter.id])) },
+      metrics: { ...metrics, prompts: promptRows, quotes, factErrors, outreach, site: siteSummary(site), engineVia: engineViaFromRuns(resolved.map((x) => ({ e: x.e, demo: x.r!.demo, id: x.r!.adapter.id })), runs) },
       recommendations: fixes,
       fixkit,
       summary,
@@ -472,8 +472,26 @@ async function execute(report: Report, deadline: number) {
   if (report.email && kind !== "leaderboard") await sendReportReady(reportId).catch((e) => console.error("[email]", e));
 }
 
-function providerOf(id: EngineId) {
-  return ({ chatgpt_app: "dataforseo", gemini_app: "dataforseo", google_aio: "dataforseo", perplexity_api: "perplexity", claude_api: "anthropic", chatgpt_api: "openai", web_answer: "contextdev" } as const)[id];
+/** How each engine's answers were actually collected: the most common source among its successful runs (fallbacks included). */
+function engineViaFromRuns(resolved: { e: EngineId; demo: boolean; id: EngineId }[], runs: { engine: string; ok: boolean; collectedVia: string | null; model: string | null }[]) {
+  return Object.fromEntries(
+    resolved.map(({ e, demo, id }) => {
+      if (demo) return [e, "demo"];
+      const counts = new Map<string, number>();
+      for (const r of runs) {
+        if (r.engine !== e || !r.ok) continue;
+        const key = r.collectedVia?.startsWith("fallback:") ? r.collectedVia.slice(9) : r.model === "serpapi" ? "Google results page, collected via SerpApi" : id;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      return [e, top ?? id];
+    }),
+  );
+}
+
+function providerOf(id: EngineId, via?: string) {
+  if (via === "serpapi") return "serpapi" as const;
+  return ({ chatgpt_app: "dataforseo", gemini_app: "dataforseo", google_aio: "dataforseo", perplexity_api: "perplexity", claude_api: "anthropic", chatgpt_api: "openai", gemini_api: "google", web_answer: "contextdev" } as const)[id];
 }
 
 async function reportCost(reportId: string) {

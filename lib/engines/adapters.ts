@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import "server-only";
-import { env, has } from "@/lib/env";
+import { env, has, isProd } from "@/lib/env";
 import { fetchJson, withSlot } from "@/lib/http";
 import { PRICES } from "@/lib/costs";
 import { domainOfUrl } from "@/lib/domains";
@@ -375,6 +375,126 @@ const chatgptApi: EngineAdapter = {
   },
 };
 
+/* ---------------- Gemini API + Google Search grounding ---------------- */
+
+type GeminiResp = {
+  modelVersion?: string;
+  candidates?: {
+    finishReason?: string;
+    content?: { parts?: { text?: string; thought?: boolean }[] };
+    groundingMetadata?: { webSearchQueries?: string[]; groundingChunks?: { web?: { uri?: string; title?: string; domain?: string } }[] };
+  }[];
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+};
+
+const DOMAIN_RE = /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i;
+
+const geminiApi: EngineAdapter = {
+  id: "gemini_api",
+  label: ENGINE_LABELS.gemini_api.label,
+  shortLabel: ENGINE_LABELS.gemini_api.short,
+  maxConcurrency: 6,
+  available: () => has.gemini,
+  async run(prompt) {
+    const t0 = Date.now();
+    const res = await withSlot("gemini", 6, () =>
+      fetchJson<GeminiResp>(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": env.GEMINI_API_KEY!, "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }),
+        timeoutMs: 90_000,
+      }),
+    );
+    if (!res.ok || !res.data) return fail(res.error ?? "Gemini API error", t0, "api");
+    const c = res.data.candidates?.[0];
+    const text = (c?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
+    // Grounding links are Google redirect URLs; the title (or domain) names the site that was read.
+    const cites = (c?.groundingMetadata?.groundingChunks ?? []).flatMap((ch) => {
+      const w = ch.web;
+      if (!w) return [];
+      const dom = w.domain ?? (w.title && DOMAIN_RE.test(w.title) ? w.title : undefined);
+      const redirect = !w.uri || /vertexaisearch\.cloud\.google\.com|grounding-api-redirect/.test(w.uri);
+      const url = redirect ? (dom ? `https://${dom.replace(/^www\./, "")}/` : undefined) : w.uri;
+      return url ? [{ url, title: w.title }] : [];
+    });
+    const grounded = (c?.groundingMetadata?.webSearchQueries?.length ?? 0) > 0;
+    const u = res.data.usageMetadata ?? {};
+    const cost =
+      (u.promptTokenCount ?? 0) * PRICES.geminiFlash.in +
+      ((u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)) * PRICES.geminiFlash.out +
+      (grounded ? PRICES.geminiFlash.grounding : 0);
+    return {
+      ok: !!text,
+      answerText: text,
+      citations: dedupeCitations(cites),
+      model: res.data.modelVersion ?? env.GEMINI_MODEL,
+      collectedVia: "api",
+      latencyMs: Date.now() - t0,
+      costUsd: cost,
+      error: text ? undefined : `empty answer${c?.finishReason ? ` (${c.finishReason})` : ""}`,
+    };
+  },
+};
+
+/* ---------------- Google AI Overviews via SerpApi (when DataForSEO is not available) ---------------- */
+
+type SerpApiAio = {
+  page_token?: string;
+  error?: string;
+  text_blocks?: { type?: string; snippet?: string; title?: string; list?: { title?: string; snippet?: string }[] }[];
+  references?: { title?: string; link?: string; source?: string }[];
+};
+type SerpApiResp = { error?: string; ai_overview?: SerpApiAio };
+
+function aioText(a: SerpApiAio) {
+  return (a.text_blocks ?? [])
+    .map((b) =>
+      b.type === "list"
+        ? (b.list ?? []).map((i) => `- ${[i.title, i.snippet].filter(Boolean).join(": ")}`).join("\n")
+        : [b.title, b.snippet].filter(Boolean).join("\n"),
+    )
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
+}
+
+const serpapiAio: EngineAdapter = {
+  id: "google_aio",
+  label: ENGINE_LABELS.google_aio.label,
+  shortLabel: ENGINE_LABELS.google_aio.short,
+  maxConcurrency: 5,
+  available: () => has.serpapi,
+  async run(prompt, opts) {
+    const t0 = Date.now();
+    const q = new URLSearchParams({ engine: "google", q: prompt, gl: (opts.countryCode ?? "US").toLowerCase(), hl: opts.languageCode ?? "en", location: "United States" });
+    q.set("api_key", env.SERPAPI_API_KEY!);
+    const first = await withSlot("serpapi", 5, () => fetchJson<SerpApiResp>(`https://serpapi.com/search.json?${q}`, { timeoutMs: 90_000 }));
+    if (!first.ok || !first.data || first.data.error) return fail(first.data?.error ?? first.error ?? "SerpApi error", t0, "serp");
+    let aio = first.data.ai_overview;
+    let searches = 1;
+    // Some overviews load separately and need a second request with the page token.
+    if (aio?.page_token && !aio.text_blocks?.length) {
+      const q2 = new URLSearchParams({ engine: "google_ai_overview", page_token: aio.page_token });
+      q2.set("api_key", env.SERPAPI_API_KEY!);
+      const second = await withSlot("serpapi", 5, () => fetchJson<SerpApiResp>(`https://serpapi.com/search.json?${q2}`, { timeoutMs: 90_000 }));
+      searches++;
+      if (second.ok && second.data?.ai_overview) aio = second.data.ai_overview;
+    }
+    const cost = searches * PRICES.serpapiPerSearch;
+    const text = aio ? aioText(aio) : "";
+    if (!text) return { ok: true, noResult: true, answerText: "", citations: [], model: "serpapi", collectedVia: "serp", latencyMs: Date.now() - t0, costUsd: cost };
+    return {
+      ok: true,
+      answerText: text,
+      citations: dedupeCitations((aio?.references ?? []).map((r) => ({ url: r.link, title: r.title }))),
+      model: "serpapi",
+      collectedVia: "serp",
+      latencyMs: Date.now() - t0,
+      costUsd: cost,
+    };
+  },
+};
+
 /* ---------------- Context.dev Answers ("live web answer") ---------------- */
 
 const contextAnswer: EngineAdapter = {
@@ -415,21 +535,66 @@ const REAL: Record<EngineId, EngineAdapter> = {
   perplexity_api: perplexity,
   claude_api: claude,
   chatgpt_api: chatgptApi,
+  gemini_api: geminiApi,
   web_answer: contextAnswer,
 };
 
-/** Fallbacks when the primary collection method has no key configured. */
-const FALLBACK: Partial<Record<EngineId, EngineId>> = { chatgpt_app: "chatgpt_api" };
+/**
+ * Fallbacks, used both when the primary has no key and when it fails at run time
+ * (e.g. the DataForSEO balance runs out mid-report). AI Overviews can come from SerpApi instead.
+ */
+const FALLBACK: Partial<Record<EngineId, EngineAdapter>> = { chatgpt_app: chatgptApi, gemini_app: geminiApi, google_aio: serpapiAio };
+
+/** Errors that mean "this provider won't work for a while": skip it for 15 minutes instead of paying for retries. */
+const HARD_FAIL = /balance|fund|payment|credit|insufficient|quota|40[123]\b|40200|unauthori[sz]ed|forbidden|invalid api key/i;
+const breaker = new Map<string, number>();
+
+function withRuntimeFallback(primary: EngineAdapter, backup: EngineAdapter): EngineAdapter {
+  return {
+    ...primary,
+    async run(prompt, opts) {
+      const skip = (breaker.get(primary.id) ?? 0) > Date.now();
+      if (!skip) {
+        const r = await primary.run(prompt, opts);
+        if (r.ok) return r;
+        if (r.error && HARD_FAIL.test(r.error)) {
+          breaker.set(primary.id, Date.now() + 15 * 60_000);
+          console.error(`[engine] ${primary.id} disabled for 15 min, using ${backup.id}: ${r.error}`);
+        }
+        const b = await backup.run(prompt, opts);
+        return { ...b, via: backup.id === primary.id ? undefined : backup.id, costUsd: b.costUsd + r.costUsd };
+      }
+      const b = await backup.run(prompt, opts);
+      return { ...b, via: backup.id === primary.id ? undefined : backup.id };
+    },
+  };
+}
+
+/** In production an engine without any provider is reported as unavailable (free re-run), never faked with demo data. */
+function unavailableAdapter(id: EngineId): EngineAdapter {
+  return {
+    id,
+    label: ENGINE_LABELS[id].label,
+    shortLabel: ENGINE_LABELS[id].short,
+    maxConcurrency: 10,
+    available: () => true,
+    async run() {
+      return fail("Engine temporarily unavailable (no data provider configured)", Date.now(), "api");
+    },
+  };
+}
 
 export type ResolvedEngine = { requested: EngineId; adapter: EngineAdapter; demo: boolean };
 
 export function resolveEngine(id: EngineId): ResolvedEngine | null {
   if (env.DEMO_MODE !== "force") {
     const a = REAL[id];
-    if (a.available()) return { requested: id, adapter: a, demo: false };
     const fb = FALLBACK[id];
-    if (fb && REAL[fb].available()) return { requested: id, adapter: REAL[fb], demo: false };
+    const fbOk = !!fb && fb.available();
+    if (a.available()) return { requested: id, adapter: fbOk && fb !== a ? withRuntimeFallback(a, fb!) : a, demo: false };
+    if (fbOk) return { requested: id, adapter: fb!, demo: false };
     if (env.DEMO_MODE === "off") return null;
+    if (isProd) return { requested: id, adapter: unavailableAdapter(id), demo: false };
   }
   return { requested: id, adapter: demoAdapter(id), demo: true };
 }

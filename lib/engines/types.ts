@@ -5,6 +5,7 @@ export type EngineId =
   | "claude_api" // Anthropic Messages API, claude-haiku-5-5 + web_search
   | "google_aio" // Google AI Overviews via DataForSEO SERP (or SerpApi)
   | "chatgpt_api" // OpenAI Responses API + web_search (fallback / API label)
+  | "gemini_api" // Gemini API + Google Search grounding (fallback for gemini_app)
   | "web_answer"; // Context.dev /web/answers (fast)
 
 export interface EngineCitation {
@@ -21,6 +22,8 @@ export interface EngineResult {
   citations: EngineCitation[];
   model?: string;
   collectedVia: "app_scraper" | "api" | "serp" | "demo";
+  /** Set when a fallback adapter produced this answer (the primary failed at run time). */
+  via?: EngineId;
   latencyMs: number;
   costUsd: number;
   error?: string;
@@ -56,5 +59,6 @@ export const ENGINE_LABELS: Record<EngineId, { label: string; short: string; via
   claude_api: { label: "Claude (API)", short: "Claude", via: "Anthropic API, Claude Haiku + web search" },
   google_aio: { label: "Google AI Overviews", short: "AI Overviews", via: "Google results page, collected via DataForSEO" },
   chatgpt_api: { label: "ChatGPT (API)", short: "ChatGPT", via: "OpenAI Responses API + web search" },
+  gemini_api: { label: "Gemini (API)", short: "Gemini", via: "Google Gemini API with Google Search grounding" },
   web_answer: { label: "Live web answer (Context.dev)", short: "Web answer", via: "Context.dev Answers API" },
 };
