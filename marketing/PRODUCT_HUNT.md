@@ -35,8 +35,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 3. `04-sources.png`: the pages AI reads, with what to do about each
 4. `02-scorecard.png`: the scorecard
 5. `05-action-plan.png`: the shareable action plan
-6. `07-leaderboard.png`: a public AI leaderboard
-7. `06-raw-answers.png`: every raw answer, so it can be checked
+6. `06-raw-answers.png`: every raw answer, so it can be checked
 
 **Video:** Product Hunt takes video as a YouTube link.
 - Upload `marketing/videos/whythem-launch-film-16x9.mp4` (the 64-second launch film with voiceover) to YouTube, public or unlisted, and paste the link.

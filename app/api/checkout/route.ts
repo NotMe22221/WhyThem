@@ -15,10 +15,10 @@ import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
 
 /** Shared Checkout settings: 2h expiry + Stripe's recovery link (emailed only to people who opted in), guarantee on the pay page. */
-const sessionExtras = () => ({
+const sessionExtras = (terms: string = GUARANTEE.long) => ({
   expires_at: Math.floor(Date.now() / 1000) + 2 * 3600,
   after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } },
-  custom_text: { submit: { message: `${GUARANTEE.long} One-time payment, no subscription.` } },
+  custom_text: { submit: { message: `${terms} One-time payment, no subscription.` } },
 });
 
 const ReportBody = z.object({
@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       customer_creation: "always",
       allow_promotion_codes: true,
       metadata: { orderId: order.id, tier: p.data.tier },
-      ...sessionExtras(),
+      ...sessionExtras(GUARANTEE.agency),
       success_url: `${appUrl}/agency/welcome?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/agencies`,
       });
@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
     allow_promotion_codes: true,
     metadata: { orderId: order.id, reportId: r.id, tier: dfy ? "dfy" : p.data.tier },
     payment_intent_data: { metadata: { orderId: order.id, reportId: r.id } },
-    ...sessionExtras(),
+    ...sessionExtras(dfy ? GUARANTEE.dfy : GUARANTEE.long),
     success_url: `${appUrl}/r/${r.id}?t=${r.accessToken}&paid=1`,
     cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}`,
     });

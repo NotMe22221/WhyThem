@@ -28,7 +28,7 @@ ${SUPPORT_EMAIL ? `- Contact: ${SUPPORT_EMAIL}\n` : ""}- Coverage: questions are
 - ${TIERS.pro.name}: ${pro} (50 questions, 6 engines; ChatGPT, Gemini and Perplexity asked 3 times each; free re-run)
 - Done-for-you: ${dollars(TIERS.dfy.priceCents)} (Pro Report plus written pages and pitches within 7 days)
 - Agency packs: 3 reports ${dollars(TIERS.agency3.priceCents)}, 10 reports ${dollars(TIERS.agency10.priceCents)}, 25 reports ${dollars(TIERS.agency25.priceCents)}
-- 7-day money-back guarantee on every paid report
+- 7-day money-back guarantee on Snapshot and Pro reports
 
 ## Pages
 

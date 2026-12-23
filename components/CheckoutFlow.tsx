@@ -306,7 +306,7 @@ export function CheckoutFlow(props: {
               <li>🔒 Secure payment by Stripe. We never see your card details.</li>
               <li>One-time payment, no subscription.</li>
               <li>
-                {GUARANTEE.long}{" "}
+                {withDfy ? GUARANTEE.dfy : GUARANTEE.long}{" "}
                 <a href="/legal/refunds" className="underline" target="_blank">
                   Refund policy
                 </a>

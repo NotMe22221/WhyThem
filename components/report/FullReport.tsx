@@ -34,7 +34,10 @@ export function FullReport({
   answersHref,
   upgradeLabel,
   pdfHref,
+  sample,
 }: {
+  /** Public sample: prospects see a buy card instead of customer-only instructions. */
+  sample?: { proPrice: string; checkoutHref: string };
   r: ViewReport;
   upgradeHref?: string;
   planHref?: string;
@@ -151,7 +154,11 @@ export function FullReport({
                     </>
                   ) : (
                     <p className="mt-2 text-sm text-muted">
-                      {em.noResultCount > 0 && em.answers === 0 ? "No AI Overview shown for these questions." : "Temporarily unavailable — included in your re-run."}
+                      {em.noResultCount > 0 && em.answers === 0
+                        ? "No AI Overview shown for these questions."
+                        : sample
+                          ? "Not collected in this run (the engine was unavailable)."
+                          : "Temporarily unavailable — included in your re-run."}
                     </p>
                   )}
                 </div>
@@ -594,6 +601,23 @@ export function FullReport({
             <a href={wl.bookingUrl} className="btn-primary">
               Book a call
             </a>
+          </div>
+        ) : sample ? (
+          <div className="no-print card mb-16 flex flex-col items-start justify-between gap-5 p-7 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight">Get this report for your company</h2>
+              <p className="mt-1 text-sm text-muted">
+                Your buyers&apos; questions, your competitors, the same sections and every raw answer. {sample.proPrice} one-time, 7-day money-back guarantee.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-3">
+              <Link href="/#check" className="btn-ghost">
+                Run the free check first
+              </Link>
+              <Link href={sample.checkoutHref} className="btn-primary">
+                Get my Pro Report · {sample.proPrice}
+              </Link>
+            </div>
           </div>
         ) : !wl ? (
           <div className="no-print card mb-16 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">

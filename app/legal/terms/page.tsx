@@ -37,7 +37,7 @@ export default function Terms() {
       </p>
       <h2>Payment and refunds</h2>
       <p>
-        Prices are shown in USD before checkout. Payments are processed by Stripe. Every report comes with a 7-day money-back guarantee: see our{" "}
+        Prices are shown in USD before checkout. Payments are processed by Stripe. Snapshot and Pro reports, upgrades and add-ons come with a 7-day money-back guarantee; done-for-you and agency packs have their own terms. See our{" "}
         <a href="/legal/refunds">refund policy</a>.
       </p>
       <h2>Liability</h2>

@@ -52,7 +52,7 @@ export default function AgenciesPage() {
         <AgencyBuyForm tier="agency25" name="25-report pack" price="$999" note="25 Snapshot + 5 Pro reports + 50 quick checks · under $40 per report" />
       </div>
       <p className="mt-4 text-sm text-muted">
-        Unused credits are refundable within 14 days. Each report you run carries the same {GUARANTEE.short.toLowerCase()} for your client. Productised AI-search audits sell for $440 to
+        {GUARANTEE.agency} Productised AI-search audits sell for $440 to
         $1,500 and consultant audits for $1,500 to $5,000 (
         <a href="https://www.gtm8020.com/blog/geo-audit-cost" target="_blank" rel="noreferrer" className="underline underline-offset-2">
           GTM 80/20 price survey, October 2026

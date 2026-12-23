@@ -47,6 +47,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         items={["Client reports with your logo and colours", "Free prospect checks for your outreach", "Client-ready share links", "10 for $399 · 25 + 5 Pro for $999", "Try one free on a prospect"]}
         href="/agencies"
         cta="See agency packs"
+        guarantee={GUARANTEE.agency}
       />
       <p className="text-sm text-muted lg:col-span-3">
         AI monitoring tools are monthly subscriptions (Peec AI lists $95 to $495 a month,{" "}
@@ -63,7 +64,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
   );
 }
 
-function Card(props: { name: string; price: React.ReactNode; priceNote?: string; note?: React.ReactNode; tagline: string; items: string[]; href: string; cta: string; featured?: boolean }) {
+function Card(props: { guarantee?: string; name: string; price: React.ReactNode; priceNote?: string; note?: React.ReactNode; tagline: string; items: string[]; href: string; cta: string; featured?: boolean }) {
   return (
     <div className={`card flex flex-col p-7 ${props.featured ? "border-foreground ring-1 ring-foreground" : ""}`}>
       <div className="flex items-center justify-between">
@@ -87,7 +88,7 @@ function Card(props: { name: string; price: React.ReactNode; priceNote?: string;
       <Link href={props.href} className={`${props.featured ? "btn-primary" : "btn-ghost"} mt-7`}>
         {props.cta}
       </Link>
-      <p className="mt-3 text-center text-xs text-muted">{GUARANTEE.short}</p>
+      <p className="mt-3 text-center text-xs text-muted">{props.guarantee ?? GUARANTEE.short}</p>
     </div>
   );
 }

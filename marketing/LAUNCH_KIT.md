@@ -206,7 +206,7 @@ Each line's character count is checked to fit its limit.
 - **Long (≤500):** Half of B2B software buyers now start their search in an AI chatbot. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the third-party pages the engines cite, and turns the gaps into a ranked, evidence-backed fix plan with a free re-run to prove it worked. Free check in 60 seconds; one-time reports from $49.
 - **Assets (marketing/assets/):**
   - `logo-512.png`, `logo-240.png`, `logo-128.png`, `wordmark-1200x400.png`
-  - Screenshots `01-home.png` … `07-leaderboard.png` (1270×760 @2x, marked "Example data")
+  - Screenshots `01-home.png` … `06-raw-answers.png` (1270×760 @2x, marked "Example data")
   - Videos in `marketing/videos/`
 
 

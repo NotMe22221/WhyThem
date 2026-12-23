@@ -55,7 +55,7 @@ async function AnswerFirst() {
   return (
     <p className="mt-3 max-w-2xl text-muted">
       WhyThem reports are paid once: the Snapshot costs $49 and the {proLine(now)}. The 60-second check is free, agencies buy
-      white-label reports in packs of 3 for $129, 10 for $399 or 25 for $999, and every paid report has a 7-day money-back guarantee.
+      white-label reports in packs of 3 for $129, 10 for $399 or 25 for $999, and Snapshot and Pro reports have a 7-day money-back guarantee.
     </p>
   );
 }

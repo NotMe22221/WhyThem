@@ -49,7 +49,7 @@ export default function About() {
       <h2>How we make money</h2>
       <p>
         One-time reports, a done-for-you service and agency packs. No ads, no affiliate fees, no subscriptions, and nothing in a report or a leaderboard can be paid for.
-        Every paid report has a 7-day money-back guarantee.
+        Snapshot and Pro reports have a 7-day money-back guarantee.
       </p>
 
       <h2>Independence</h2>
