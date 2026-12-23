@@ -173,7 +173,10 @@ Send only to people who gave their email for the check, one follow-up, with an e
 
 | Video | Best for | Caption angle |
 |---|---|---|
-| `whythem-demo-16x9.mp4` | Product Hunt (via YouTube), website, X, LinkedIn | the product in 32s: type a domain → who wins → sources → plan → price |
+| **`whythem-launch-film-16x9.mp4`** | **Product Hunt (via YouTube), homepage, YouTube, X, LinkedIn** | **The flagship: 64s with voiceover and music. Captions: `whythem-launch-film.srt`** |
+| **`whythem-launch-film-9x16.mp4`** | **Reels, TikTok, Shorts** | **Same film on the real mobile site; burned-in headlines carry it when muted** |
+| `whythem-launch-film-evergreen-*.mp4` | Everywhere after Jan 15 | Same film without the $99 line (61s; captions `whythem-launch-film-evergreen.srt`) |
+| `whythem-demo-16x9.mp4` | Product Hunt gallery, website, X, LinkedIn | the product in 32s: type a domain → who wins → sources → plan → price |
 | `whythem-demo-9x16.mp4` | Reels, TikTok, Shorts | same walkthrough on the real mobile site |
 | `whythem-hook-9x16.mp4` | TikTok, Reels, Shorts | "Type your company name. Not on the list?" |
 | `whythem-hook-4x5.mp4` | LinkedIn feed | same |

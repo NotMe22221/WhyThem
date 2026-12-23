@@ -38,7 +38,11 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 6. `07-leaderboard.png`: a public AI leaderboard
 7. `06-raw-answers.png`: every raw answer, so it can be checked
 
-**Video:** Product Hunt takes video as a YouTube link. Upload `whythem-demo-16x9.mp4` (the 32-second product walkthrough on the real site) to YouTube, public or unlisted, and paste the link.
+**Video:** Product Hunt takes video as a YouTube link.
+- Upload `marketing/videos/whythem-launch-film-16x9.mp4` (the 64-second launch film with voiceover) to YouTube, public or unlisted, and paste the link.
+- Add `whythem-launch-film.srt` as the YouTube captions.
+- After Jan 15, swap in `whythem-launch-film-evergreen-16x9.mp4`, which has no $99 line.
+- The 32-second silent walkthrough (`whythem-demo-16x9.mp4`) works as a second gallery item.
 
 ## First comment (post it the moment the launch goes live)
 
