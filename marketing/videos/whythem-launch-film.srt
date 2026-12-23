@@ -1,0 +1,112 @@
+1
+00:00:00,654 --> 00:00:02,942
+Your buyers have stopped Googling.
+
+2
+00:00:02,962 --> 00:00:04,804
+They ask AI who to buy.
+
+3
+00:00:04,919 --> 00:00:09,207
+In fact, 51% of B2B software buyers now start
+
+4
+00:00:09,227 --> 00:00:12,130
+their research in an AI chatbot more often than
+
+5
+00:00:12,150 --> 00:00:13,361
+in Google.
+
+6
+00:00:13,381 --> 00:00:14,669
+So when they ask…
+
+7
+00:00:14,689 --> 00:00:16,377
+is your company on the list?
+
+8
+00:00:16,497 --> 00:00:18,647
+And one screenshot won't tell you.
+
+9
+00:00:18,882 --> 00:00:20,016
+Ask again…
+
+10
+00:00:20,036 --> 00:00:21,724
+and you get a different answer.
+
+11
+00:00:21,921 --> 00:00:24,901
+WhyThem asks the questions your buyers ask,
+
+12
+00:00:24,921 --> 00:00:29,017
+many times, across ChatGPT, Gemini, Perplexity,
+
+13
+00:00:29,037 --> 00:00:31,764
+Claude, and Google's AI Overviews.
+
+14
+00:00:31,866 --> 00:00:34,846
+You see who AI recommends instead of you, how
+
+15
+00:00:34,866 --> 00:00:37,693
+often, and the exact pages it reads before it
+
+16
+00:00:37,713 --> 00:00:38,709
+decides.
+
+17
+00:00:38,823 --> 00:00:41,533
+Then you get a ranked fix plan, drafted pages
+
+18
+00:00:41,553 --> 00:00:42,803
+and pitches…
+
+19
+00:00:42,823 --> 00:00:45,050
+and a re-run to prove it worked.
+
+20
+00:00:45,151 --> 00:00:47,592
+Every number links to the raw answer behind
+
+21
+00:00:47,612 --> 00:00:47,993
+it.
+
+22
+00:00:48,305 --> 00:00:49,224
+One payment.
+
+23
+00:00:49,459 --> 00:00:50,762
+No subscription.
+
+24
+00:00:50,953 --> 00:00:53,510
+Start with a free check in 60 seconds.
+
+25
+00:00:53,530 --> 00:00:57,257
+The Pro Report is $99 until January 15.
+
+26
+00:00:57,609 --> 00:00:58,836
+WhyThem.
+
+27
+00:00:58,917 --> 00:01:01,298
+See who AI recommends instead of you…
+
+28
+00:01:01,378 --> 00:01:02,913
+and what to fix.
+

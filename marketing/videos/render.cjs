@@ -6,10 +6,10 @@ const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const [html, out] = args;
-const ar = opt('--ar', '9x16'), stills = opt('--stills'), ep = opt('--ep');
+const ar = opt('--ar', '9x16'), stills = opt('--stills'), ep = opt('--ep'), offer = opt('--offer');
 (async () => {
   const b = await chromium.launch();
-  const url = 'file://' + path.resolve(html) + `?render=1&ar=${ar}${ep ? `&ep=${ep}` : ''}`;
+  const url = 'file://' + path.resolve(html) + `?render=1&ar=${ar}${ep ? `&ep=${ep}` : ''}${offer ? `&offer=${offer}` : ''}`;
   const probe = await b.newPage(); await probe.goto(url);
   await probe.waitForFunction('window.__film && window.__film.ready', null, { timeout: 30000 });
   const film = await probe.evaluate('({W: window.__film.W, H: window.__film.H, d: window.__film.duration, f: window.__film.fps})');
