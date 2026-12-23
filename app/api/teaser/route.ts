@@ -2,6 +2,7 @@ import { sendReportReady } from "@/lib/email";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { normalizeDomain } from "@/lib/domains";
+import { AT_CAPACITY, clientKey, freeSpendCapReached } from "@/lib/guards";
 import { cloneTeaser, createReport, kickoff, rateLimit, recentTeaser, teaserCapReached, teasersToday, track } from "@/lib/reports";
 
 export const maxDuration = 300;
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
   const domain = normalizeDomain(parsed.data.domain);
   if (!domain) return Response.json({ error: "That doesn't look like a valid website." }, { status: 400 });
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = clientKey(req);
   const [okIp, okEmail] = await Promise.all([
     rateLimit(`teaser:ip:${ip}`, 3, 864e5),
     email ? rateLimit(`teaser:email:${email.toLowerCase()}`, 5, 864e5) : Promise.resolve(true),
@@ -43,9 +44,13 @@ export async function POST(req: NextRequest) {
     if (email) await sendReportReady(copy.id).catch((e) => console.error("[email]", e));
     return Response.json({ id: copy.id, token: copy.accessToken, reused: true });
   }
-  const queued = teaserCapReached(await teasersToday());
+  // Hard caps: the result page polls and would start a queued check anyway, so refuse instead of queueing.
+  if (teaserCapReached(await teasersToday()) || (await freeSpendCapReached())) {
+    await track("teaser_capacity", { domain, source });
+    return Response.json({ error: AT_CAPACITY }, { status: 503 });
+  }
   const r = await createReport({ kind: "teaser", domain, email, source: source ?? "organic", marketingConsent: consent });
-  await track("teaser_started", { domain, source, queued }, r.id);
-  if (!queued) await kickoff(r.id);
-  return Response.json({ id: r.id, token: r.accessToken, queued });
+  await track("teaser_started", { domain, source }, r.id);
+  await kickoff(r.id);
+  return Response.json({ id: r.id, token: r.accessToken });
 }

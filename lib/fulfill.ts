@@ -91,8 +91,25 @@ export async function fulfillAgency(orderId: string, args: { email: string; agen
   const tier = order?.tier === "agency25" ? "agency25" : order?.tier === "agency3" ? "agency3" : "agency10";
   const credits = TIERS[tier].credits;
   const pro = tier === "agency25" ? 5 : 0;
-  // Already have an account (e.g. from the free trial)? Top it up instead of creating a second one.
-  const [existing] = args.agencyDomain ? await db.select().from(schema.agencies).where(eq(schema.agencies.domain, args.agencyDomain)).limit(1) : [];
+  // Already have an account (e.g. from the free trial)? Top it up instead of creating a second one, but ONLY when the
+  // buyer provably belongs to that agency: the same contact email, or an email at the agency's own domain (the sign-in
+  // link goes to that inbox). Anyone else typing an existing agency's website gets a separate account of their own,
+  // never a sign-in link to someone else's (that was an account-takeover hole).
+  const [existingByDomain] = args.agencyDomain ? await db.select().from(schema.agencies).where(eq(schema.agencies.domain, args.agencyDomain)).limit(1) : [];
+  const buyer = args.email.trim().toLowerCase();
+  const buyerDomain = buyer.split("@")[1] ?? "";
+  const ownsIt =
+    !!existingByDomain &&
+    (existingByDomain.contactEmail?.trim().toLowerCase() === buyer ||
+      buyerDomain === args.agencyDomain ||
+      buyerDomain.endsWith(`.${args.agencyDomain}`));
+  const existing = ownsIt ? existingByDomain : undefined;
+  if (existingByDomain && !ownsIt) {
+    await sendAdminAlert(
+      `Agency pack bought for an existing agency's domain: ${args.agencyDomain}`,
+      `${args.email} bought an agency pack for ${args.agencyDomain}, which already has an account (contact ${existingByDomain.contactEmail ?? "unknown"}).\n\nThey were given a NEW separate account, not access to the existing one. If they really are the same agency, merge the credits by hand in the database.\n\nAdmin: ${appUrl}/admin`,
+    ).catch((e) => console.error("[agency alert]", e));
+  }
   if (existing) {
     await db
       .update(schema.agencies)

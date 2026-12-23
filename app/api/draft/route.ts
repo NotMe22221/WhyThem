@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { clientKey, freeSpendCapReached } from "@/lib/guards";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { normalizeDomain } from "@/lib/domains";
@@ -26,8 +27,9 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return Response.json({ error: "Invalid request" }, { status: 400 });
   const domain = normalizeDomain(parsed.data.domain);
   if (!domain) return Response.json({ error: "That doesn't look like a valid website." }, { status: 400 });
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = clientKey(req);
   if (!(await rateLimit(`draft:ip:${ip}`, 12, 864e5))) return Response.json({ error: "Too many previews today." }, { status: 429 });
+  if (await freeSpendCapReached()) return Response.json({ error: "We're very busy right now. Please try again in a little while, or email us and we'll set up your report." }, { status: 503 });
 
   // Reuse competitors found by the teaser (saves cost, keeps results consistent).
   let competitors: Competitor[] | null = null;

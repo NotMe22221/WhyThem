@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { clientKey, freeSpendCapReached } from "@/lib/guards";
 import { z } from "zod";
 import { eq, gte, sql, and } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
   if (emailDomain !== domain && !emailDomain.endsWith(`.${domain}`)) {
     return Response.json({ error: `Please use your email at ${domain} (we check it's your agency).` }, { status: 400 });
   }
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = clientKey(req);
   if (!(await rateLimit(`trial:ip:${ip}`, 2, 864e5))) return Response.json({ error: "Too many requests today." }, { status: 429 });
 
   const db = await getDb();
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
     .where(and(eq(schema.events.name, "agency_trial"), gte(schema.events.createdAt, new Date(Date.now() - 864e5))));
   if (n >= TRIALS_PER_DAY) return Response.json({ error: "Today's free trials are taken. Try again tomorrow, or start with the $129 starter pack." }, { status: 429 });
 
+  if (await freeSpendCapReached()) return Response.json({ error: "Today's free trials are taken. Try again tomorrow, or start with the $129 starter pack." }, { status: 429 });
   await createTrialAgency(email, domain);
   await track("agency_trial", { domain });
   return Response.json({ ok: true });
