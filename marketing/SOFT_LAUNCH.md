@@ -1,8 +1,8 @@
 # Soft launch: posts for today (Dec 23)
 
-A quiet "it's live" before the Product Hunt launch on **Tue Jan 5**:
+A quiet "it's live" before the Product Hunt launch on **Tue Dec 29**:
 - Real people try it and you catch rough edges.
-- Every sale before Jan 5 counts in the contest.
+- Every sale before launch day counts in the contest.
 
 Edit each post into your own voice and fill the **[brackets]**. Don't invent numbers, users or results.
 
