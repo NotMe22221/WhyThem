@@ -82,7 +82,15 @@ function put(e, { x = 0, y = 0, s = 1, o = 1, blur = 0, top = false }) { e.style
 /* ---- timeline lookups (all from the real voiceover) ---- */
 const LN = Object.fromEntries(TL.lines.map(l => [l.role, l]));
 const S = r => LN[r].start, END = r => LN[r].end;
-const wd = (r, prefix, which = 1) => { const w = LN[r].words.find(x => x[0].toLowerCase().startsWith(prefix.toLowerCase())); if (!w) throw new Error(`word ${prefix} not in ${r}`); return w[which]; };
+// Exact word match (punctuation ignored), nth occurrence; prefix match only as a fallback ("51" -> "51%").
+// A plain prefix match is wrong here: "So" would hit "software", "you" would hit the opening "You".
+const norm = w => w.toLowerCase().replace(/[^a-z0-9$%'-]/g, '');
+const wd = (r, word, which = 1, nth = 0) => {
+  const ws = LN[r].words, k = norm(word);
+  const hits = ws.filter(x => norm(x[0]) === k);
+  const w = hits[nth] ?? ws.filter(x => norm(x[0]).startsWith(k))[nth];
+  if (!w) throw new Error(`word ${word} not in ${r}`); return w[which];
+};
 const CLICKS = TL.clicks;
 
 /* ===================== layout ===================== */
@@ -401,7 +409,7 @@ function render(t) {
     const q = E.outCubic(stagger(t, tRec - 0.2, tRec + 1.0, i, barWipes.length, .45)), L = r.track.x - 4, R2 = r.row.x + r.row.w + 4;
     im.style.clipPath = `inset(${r.row.y - 6}px ${PWC - (L + q * (R2 - L))}px ${M.check.shot.h - (r.row.y + r.row.h + 6)}px ${L}px)`;
   });
-  olCheck.style.strokeDashoffset = olCheck.per * (1 - E.inOutCubic(range(t, wd('vo5', 'you', 1), wd('vo5', 'you', 1) + 0.5)));
+  olCheck.style.strokeDashoffset = olCheck.per * (1 - E.inOutCubic(range(t, wd('vo5', 'you', 1, 1), wd('vo5', 'you', 1, 1) + 0.5)));
   srcMarks.forEach((m, i) => { const q = stagger(t, tExact + 0.3, tExact + 1.3, i, 3, .5); m.tint.style.opacity = E.outCubic(q); m.bar.style.transform = `scaleY(${spring(q)})`; });
   planImgs.forEach((ims, k) => { const o = k === 0 ? 1 : E.outCubic(range(t, CLICKS[k - 1] + .02, CLICKS[k - 1] + .16)); ims.forEach(im => im.style.opacity = o); });
   ripChecks.forEach((r, i) => { const q = range(t, CLICKS[i], CLICKS[i] + .45); r.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; r.style.transform = `scale(${.2 + E.outCubic(q) * .9})`; });
