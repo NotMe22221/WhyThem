@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Mix the launch film soundtrack and mux it onto a rendered (silent) video.
 
-  python3 mix.py <launch|evergreen> <silent.mp4> <out.mp4>
+  python3 mix.py <timeline> <silent.mp4> <out.mp4>
+  timeline: launch | evergreen | cut30_launch | cut30_evergreen | cut15   (keys of timings.json, from timings.py)
 
 - Voiceover lines placed at their timeline starts (same TEMPO as timings.py), so picture and words line up.
 - Music bed trimmed to the film, faded in/out, sitting ~19 dB under the voice and ducked further while she speaks.
@@ -13,6 +14,8 @@ import json, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 variant, video_in, video_out = sys.argv[1], sys.argv[2], sys.argv[3]
 T = json.load(open(os.path.join(HERE, "timings.json")))
+if variant not in T or variant == "tempo":
+    sys.exit(f"unknown timeline {variant!r}; one of: {', '.join(k for k in T if k != 'tempo')}")
 tl, tempo = T[variant], T["tempo"]
 D = tl["duration"]
 MUSIC_DB = -16.5          # bed level relative to the raw files (VO ~ -24 LUFS, music ~ -14.4 LUFS)

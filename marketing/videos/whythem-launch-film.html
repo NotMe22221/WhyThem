@@ -56,10 +56,15 @@
 <script>
 /* ===================== engine ===================== */
 const qs = new URLSearchParams(location.search);
-const AR = qs.get('ar') || '16x9', TALL = AR === '9x16';
-const OFFER = qs.get('offer') === 'evergreen' ? 'evergreen' : 'launch';
-const W = TALL ? 1080 : 1920, H = TALL ? 1920 : 1080;
-const TL = window.TIMINGS[OFFER];
+const AR = qs.get('ar') || '16x9', TALL = AR === '9x16', SQ = AR === '1x1', TOUCH = TALL || SQ;
+// ?cut=30|15 plays a cut-down timeline (launch/timings.py); the 15 s cut is always the evergreen offer.
+const CUT = ['30', '15'].includes(qs.get('cut')) ? qs.get('cut') : null, FULL = !CUT;
+const OFFER = CUT === '15' ? 'evergreen' : qs.get('offer') === 'evergreen' ? 'evergreen' : 'launch';
+const CAPS = qs.get('captions') === '1';   // burned-in captions
+const W = TALL || SQ ? 1080 : 1920, H = TALL ? 1920 : 1080;
+const TL = window.TIMINGS[CUT === '30' ? `cut30_${OFFER}` : CUT === '15' ? 'cut15' : OFFER];
+/** per-format value: 16:9, 9:16, 1:1 */
+const pick = (wide, tall, sq) => SQ ? sq : TALL ? tall : wide;
 const FILM = { duration: TL.duration, fps: 30, loop: false, W, H };
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, p) => a + (b - a) * p;
@@ -81,7 +86,8 @@ function put(e, { x = 0, y = 0, s = 1, o = 1, blur = 0, top = false }) { e.style
 
 /* ---- timeline lookups (all from the real voiceover) ---- */
 const LN = Object.fromEntries(TL.lines.map(l => [l.role, l]));
-const S = r => LN[r].start, END = r => LN[r].end;
+const S = r => LN[r].start, END = r => LN[r].end, HAS = r => !!LN[r];
+const FAR = 1e4;   // "never" for scenes a cut leaves out
 // Exact word match (punctuation ignored), nth occurrence; prefix match only as a fallback ("51" -> "51%").
 // A plain prefix match is wrong here: "So" would hit "software", "you" would hit the opening "You".
 const norm = w => w.toLowerCase().replace(/[^a-z0-9$%'-]/g, '');
@@ -92,14 +98,20 @@ const wd = (r, word, which = 1, nth = 0) => {
   if (!w) throw new Error(`word ${word} not in ${r}`); return w[which];
 };
 const CLICKS = TL.clicks;
+const PCL = HAS('vo6') ? CLICKS.slice(0, 3) : [FAR, FAR + 1, FAR + 2];   // plan ticks
+const BCL = CLICKS[CLICKS.length - 1];                                     // free-check button press
 
 /* ===================== layout ===================== */
-const K = TALL ? 1.18 : 1;
-const BIG = TALL ? 104 : 112;
-const PANEL_W = TALL ? 940 : 1000;
-const RH = TALL ? 104 : 84;          // answer-list row height
-const HDR = TALL ? 190 : 150;        // panel header (the question) height
-const PANEL_TOP_A = TALL ? 900 : 470, PANEL_TOP_B = TALL ? 330 : 118;
+const K = pick(1, 1.18, 1.08);
+const BIG = pick(112, 104, 100);
+const PANEL_W = pick(1000, 940, 960);
+const RH = pick(84, 104, 88);          // answer-list row height
+const HDR = pick(150, 190, 162);       // panel header (the question) height
+const PANEL_TOP_A = pick(470, 900, 410), PANEL_TOP_B = pick(118, 330, 96);
+// burned-in captions: one line on a dark pill, in each format's safe zone
+// (9:16 stays above the bottom 18% and left of the right-hand app buttons; 16:9 sits in the lower third)
+const CAP_X = pick(W / 2, 520, W / 2), CAP_Y = pick(962, 1490, 952), CAP_FS = pick(44, 50, 44), CAP_MAXW = pick(1300, 780, 900);
+const CAP_H = CAP_FS * 1.25 + 2 * pick(14, 16, 14);
 
 /* ===================== S1–S3: the answer list ===================== */
 function bigWords(text, size) {
@@ -107,7 +119,7 @@ function bigWords(text, size) {
   e.innerHTML = text.split(/(<br>)/).map(seg => seg === '<br>' ? seg : seg.split(' ').map(w => `<span style="display:inline-block;margin:0 .12em">${w}</span>`).join('')).join('');
   return { e, words: [...e.querySelectorAll('span')] };
 }
-const line1 = bigWords(TALL ? 'Your buyers<br>stopped Googling.' : 'Your buyers stopped Googling.', BIG);
+const line1 = bigWords(TOUCH ? 'Your buyers<br>stopped Googling.' : 'Your buyers stopped Googling.', BIG);
 const line1Times = [wd('vo1', 'Your', 1), wd('vo1', 'buyers', 1), wd('vo1', 'stopped', 1), wd('vo1', 'Googling', 1)];
 
 const panel = el('div', 'panel', '', dom, `width:${PANEL_W}px;height:${HDR}px`);
@@ -129,37 +141,39 @@ const rowEls = Object.fromEntries(BRANDS.map(b => {
 const youRow = el('div', 'row', `<span style="font:500 ${20 * K}px var(--mono);color:var(--miss);width:${54 * K}px">?</span><span style="position:relative;font-size:${40 * K}px;font-weight:600;color:var(--miss);letter-spacing:-.02em">Your company<span class="strike" style="position:absolute;left:-4px;top:52%;height:${4 * K}px;background:var(--miss);border-radius:4px;width:0"></span></span>`, rowsBox, `height:${RH}px;transform:translateY(${RH * 3}px)`);
 const strike = youRow.querySelector('.strike');
 
-const stat = el('div', 't', '', dom, `text-align:center;width:${TALL ? 940 : 1300}px`);
-stat.innerHTML = `<div class="n" style="font-size:${TALL ? 260 : 230}px;font-weight:600;letter-spacing:-.05em;line-height:1">0%</div><div style="font-size:${TALL ? 50 : 46}px;font-weight:600;letter-spacing:-.02em;line-height:1.15;margin-top:${TALL ? 20 : 10}px">${TALL ? 'of B2B software buyers start<br>their research in an AI chatbot<br>more often than in Google.' : 'of B2B software buyers start their research<br>in an AI chatbot more often than in Google.'}</div><div style="font:500 ${TALL ? 22 : 20}px var(--mono);color:var(--faint);margin-top:${TALL ? 26 : 22}px">G2 AI Search Insight Report, 2026</div>`;
+const stat = el('div', 't', '', dom, `text-align:center;width:${pick(1300, 940, 980)}px`);
+stat.innerHTML = `<div class="n" style="font-size:${pick(230, 260, 190)}px;font-weight:600;letter-spacing:-.05em;line-height:1">0%</div><div style="font-size:${pick(46, 50, 42)}px;font-weight:600;letter-spacing:-.02em;line-height:1.15;margin-top:${pick(10, 20, 12)}px">${TOUCH ? 'of B2B software buyers start<br>their research in an AI chatbot<br>more often than in Google.' : 'of B2B software buyers start their research<br>in an AI chatbot more often than in Google.'}</div><div style="font:500 ${pick(20, 22, 20)}px var(--mono);color:var(--faint);margin-top:${pick(22, 26, 20)}px">G2 AI Search Insight Report, 2026</div>`;
 const statN = stat.querySelector('.n');
 
-const s3cap = el('div', 'cap', TALL ? 'Same question.<br>A different list each time.' : 'Same question. A different list each time.', dom, `font-size:${TALL ? 58 : 52}px;white-space:${TALL ? 'normal' : 'nowrap'};width:${TALL ? 900 : 1600}px`);
-const s3foot = el('div', 't', TALL ? 'AI repeats the same list less than<br>1% of the time · SparkToro, 2026' : 'AI repeats the same list less than 1% of the time · SparkToro, 2026', dom, `font:500 ${TALL ? 24 : 20}px var(--mono);color:var(--muted);white-space:nowrap;letter-spacing:.02em;text-align:center;line-height:1.5`);
+const s3cap = el('div', 'cap', TOUCH ? 'Same question.<br>A different list each time.' : 'Same question. A different list each time.', dom, `font-size:${pick(52, 58, 50)}px;white-space:${TOUCH ? 'normal' : 'nowrap'};width:${pick(1600, 900, 960)}px`);
+const s3foot = el('div', 't', TOUCH ? 'AI repeats the same list less than<br>1% of the time · SparkToro, 2026' : 'AI repeats the same list less than 1% of the time · SparkToro, 2026', dom, `font:500 ${pick(20, 24, 20)}px var(--mono);color:var(--muted);white-space:nowrap;letter-spacing:.02em;text-align:center;line-height:1.5`);
 
 /* ===================== S4: WhyThem ===================== */
 const logo = el('div', 't', `<div style="display:flex;align-items:center;gap:${24 * K}px"><div style="width:${104 * K}px;height:${104 * K}px;border-radius:${24 * K}px;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 ${48 * K}px var(--font);letter-spacing:-.04em">W?</div><div style="font:700 ${84 * K}px var(--font);letter-spacing:-.045em">WhyThem</div></div>`);
-const pills = ['50 buyer questions', '× 3 runs each'].map(t => el('div', 'chip', t, dom, `font-size:${TALL ? 40 : 38}px;padding:${TALL ? '14px 30px' : '12px 28px'};background:var(--ink);color:#fff;border-color:var(--ink)`));
+const pills = ['50 buyer questions', '× 3 runs each'].map(t => el('div', 'chip', t, dom, `font-size:${pick(38, 40, 36)}px;padding:${pick('12px 28px', '14px 30px', '12px 26px')};background:var(--ink);color:#fff;border-color:var(--ink)`));
 const ENGINES = [['ChatGPT', 'ChatGPT'], ['Gemini', 'Gemini'], ['Perplexity', 'Perplexity'], ['Claude', 'Claude'], ['Google AI Overviews', "Google's"], ['+ live web answers', null]];
-const chips = ENGINES.map(([t]) => el('div', 'chip', t, dom, `font-size:${TALL ? 40 : 40}px;padding:${TALL ? '16px 30px' : '14px 30px'}`));
-const s4fine = el('div', 't', TALL ? 'Live answers with web search on<br>Independent tool, not affiliated with any AI provider' : 'Live answers with web search on · Independent tool, not affiliated with any AI provider', dom, `font:500 ${TALL ? 22 : 19}px var(--mono);color:var(--muted);white-space:nowrap;letter-spacing:.02em;text-align:center;line-height:1.5`);
+const chips = ENGINES.map(([t]) => el('div', 'chip', t, dom, `font-size:${pick(40, 40, 36)}px;padding:${pick('14px 30px', '16px 30px', '13px 28px')}`));
+const s4fine = el('div', 't', TOUCH ? 'Live answers with web search on<br>Independent tool, not affiliated with any AI provider' : 'Live answers with web search on · Independent tool, not affiliated with any AI provider', dom, `font:500 ${pick(19, 22, 19)}px var(--mono);color:var(--muted);white-space:nowrap;letter-spacing:.02em;text-align:center;line-height:1.5`);
 
 /* ===================== S5–S8: the real product ===================== */
-const M = TALL ? window.META_M : window.META, PWC = M.pw;
+const M = TOUCH ? window.META_M : window.META, PWC = M.pw;
 const U = (...rs) => { const x = Math.min(...rs.map(r => r.x)), y = Math.min(...rs.map(r => r.y)); return { x, y, w: Math.max(...rs.map(r => r.x + r.w)) - x, h: Math.max(...rs.map(r => r.y + r.h)) - y }; };
 const C = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const R = (x, y, w, h) => ({ x, y, w, h });
 const yr = (r, pad = 40) => R(0, r.y - pad, PWC, r.h + 2 * pad);
-const WIN = TALL ? { x: 110, y: 470, w: 860, h: 1380, bar: 86, r: 56 } : { x: 150, y: 176, w: 1620, h: 1000, bar: 56, r: 18 };
+const WIN = pick({ x: 150, y: 176, w: 1620, h: 1000, bar: 56, r: 18 }, { x: 110, y: 470, w: 860, h: 1380, bar: 86, r: 56 }, { x: 190, y: 236, w: 700, h: 900, bar: 72, r: 44 });
 const VW = WIN.w, VH = Math.min(WIN.h - WIN.bar, H - WIN.y - WIN.bar);
-const ZMIN = TALL ? VW / PWC : 1.0, ZMAX = TALL ? VW / PWC : 2.0, DRIFT = 1.02;
+const ZMIN = TOUCH ? VW / PWC : 1.0, ZMAX = TOUCH ? VW / PWC : 2.0, DRIFT = 1.02;
+// With captions on, the camera frames its target above the caption pill (RES = view pixels hidden under it).
+const RES = CAPS ? Math.max(0, WIN.y + WIN.bar + VH - (CAP_Y - CAP_H / 2 - 16)) : 0, VHS = VH - RES;
 
-const head = el('div', 'cap', '', dom, `font-size:${TALL ? 66 : 54}px;width:${TALL ? 1000 : 1700}px;white-space:nowrap`);
+const head = el('div', 'cap', '', dom, `font-size:${pick(54, 66, 58)}px;width:${pick(1700, 1000, 1000)}px;white-space:nowrap`);
 const win = el('div', '', '', dom, `left:${WIN.x}px;top:${WIN.y}px;width:${WIN.w}px;height:${WIN.h}px;--r:${WIN.r}px`); win.id = 'win';
 const bar = el('div', '', '', win, `height:${WIN.bar}px`); bar.id = 'bar';
-if (!TALL) for (let i = 0; i < 3; i++) el('div', 'dot', '', bar, i === 0 ? 'margin-left:22px' : '');
-const url = el('div', '', `<svg width="${14 * K}" height="${16 * K}" viewBox="0 0 14 16"><rect x="1.5" y="7" width="11" height="8" rx="2" fill="#8A877F"/><path d="M4 7V5a3 3 0 0 1 6 0v2" stroke="#8A877F" stroke-width="1.6" fill="none"/></svg><span></span>`, bar, `font-size:${TALL ? 22 : 18}px;padding:${8 * K}px ${22 * K}px;min-width:${TALL ? 470 : 560}px;justify-content:center;${TALL ? 'left:44%' : ''}`); url.id = 'url';
+if (!TOUCH) for (let i = 0; i < 3; i++) el('div', 'dot', '', bar, i === 0 ? 'margin-left:22px' : '');
+const url = el('div', '', `<svg width="${14 * K}" height="${16 * K}" viewBox="0 0 14 16"><rect x="1.5" y="7" width="11" height="8" rx="2" fill="#8A877F"/><path d="M4 7V5a3 3 0 0 1 6 0v2" stroke="#8A877F" stroke-width="1.6" fill="none"/></svg><span></span>`, bar, `font-size:${pick(18, 22, 20)}px;padding:${8 * K}px ${22 * K}px;min-width:${pick(560, 470, 400)}px;justify-content:center;${TOUCH ? 'left:44%' : ''}`); url.id = 'url';
 const urlText = url.querySelector('span');
-const echip = el('div', '', 'Example data', bar, TALL ? 'right:26px;font-size:15px;padding:7px 12px' : 'right:18px;font-size:13px;padding:6px 12px'); echip.id = 'echip';
+const echip = el('div', '', 'Example data', bar, TOUCH ? 'right:26px;font-size:15px;padding:7px 12px' : 'right:18px;font-size:13px;padding:6px 12px'); echip.id = 'echip';
 const view = el('div', '', '', win, `top:${WIN.bar}px`); view.id = 'view';
 
 const imgs = [];
@@ -177,9 +191,11 @@ function outline(p, r, color, rx = 10, sw = 3) {
 }
 function ripple(p, pt) { return box(p, { x: pt.x - 30, y: pt.y - 30, w: 60, h: 60 }, 'border:3px solid var(--accent);border-radius:50%;opacity:0'); }
 
-const T5 = S('vo5'), T6 = S('vo6'), T7 = S('vo7'), T8 = S('vo8'), T9 = S('vo9');
-const tExact = wd('vo5', 'exact', 1) - 0.15, tOne = wd('vo7', 'One', 1) - 0.15;
-const WIN_IN = T5 - 0.6, WIN_OUT = T9 - 0.15;
+// A cut leaves scenes out: their times become FAR, so their pages and overlays never show.
+const T5 = S('vo5'), T6 = HAS('vo6') ? S('vo6') : FAR, T7 = HAS('vo7') ? S('vo7') : FAR, T8 = S('vo8'), T9 = HAS('vo9') ? S('vo9') : FAR;
+const tExact = wd('vo5', 'exact', 1) - 0.15, tOne = HAS('vo7') ? wd('vo7', 'One', 1) - 0.15 : FAR;
+const REP_END = HAS('vo6') ? T6 : T8, PLAN_END = HAS('vo7') ? T7 : T8;   // where the report / plan scenes hand over
+const WIN_IN = FULL ? T5 - 0.6 : T5 - 0.25, WIN_OUT = HAS('vo9') ? T9 - 0.15 : BCL + 0.4;
 
 // check result: bars wipe in (real empty -> real filled capture), "you" outlined
 const pCheck = page('check', WIN_IN, tExact, 'whythem.dev/t/3f9c2a'); img(pCheck, M.check.empty);
@@ -187,54 +203,65 @@ const barWipes = M.check.rows.map(r => ({ r, im: img(pCheck, M.check.shot)[0] })
 const youCheck = M.check.rows.find(r => r.you).row;
 const olCheck = outline(pCheck, { x: youCheck.x - 12, y: youCheck.y - 8, w: youCheck.w + 24, h: youCheck.h + 16 }, '#C62828', 8);
 // report: the pages AI reads
-const pRep = page('report', tExact, T6, 'whythem.dev/r/a539a0'); img(pRep, M.report.shot);
+const pRep = page('report', tExact, REP_END, 'whythem.dev/r/a539a0'); img(pRep, M.report.shot);
 const srcMarks = M.report.srcRows.slice(0, 3).map(fitW).map(r => ({ tint: box(pRep, r, 'background:rgba(15,118,110,.08);opacity:0'), bar: box(pRep, { x: r.x, y: r.y + 8, w: 4, h: r.h - 16 }, 'background:var(--accent);border-radius:4px;transform-origin:50% 0') }));
 // plan: tick three tasks (real captures of each state)
-const pPlan = page('plan', T6, T7, 'whythem.dev/p/a539a0'); const planImgs = M.plan.states.map(st => img(pPlan, st));
+const pPlan = page('plan', T6, PLAN_END, 'whythem.dev/p/a539a0'); const planImgs = M.plan.states.map(st => img(pPlan, st));
 const ripChecks = M.plan.checks.slice(0, 3).map(c => ripple(pPlan, C(c)));
 // raw answers
 const pAns = page('answers', T7, tOne, 'whythem.dev/r/a539a0/answers'); img(pAns, M.answers.shot);
 // pricing
-const pPrice = page('pricing', tOne, T8, 'whythem.dev/pricing'); img(pPrice, M.pricing.shot);
-const proCard = M.pricing.cards.find(c => c.t.includes('Pro'));
+// evergreen timelines use the captures with the dated launch-offer lines hidden (capture.cjs: home-eg, pricing-eg)
+const EG = OFFER === 'evergreen';
+const SHOT_PRICE = EG && M.pricing.shotEg ? M.pricing.shotEg : M.pricing.shot, CARDS = EG && M.pricing.cardsEg ? M.pricing.cardsEg : M.pricing.cards;
+const SHOT_HOME = EG && M.home.shotEg ? M.home.shotEg : M.home.shot;
+const pPrice = page('pricing', tOne, T8, 'whythem.dev/pricing'); img(pPrice, SHOT_PRICE);
+const proCard = CARDS.find(c => c.t.includes('Pro'));
 const olPro = outline(pPrice, { x: proCard.x - 6, y: proCard.y - 6, w: proCard.w + 12, h: proCard.h + 12 }, '#0F766E', 20, 3.5);
 // home: type a domain and run the free check
-const pHome = page('home', T8, WIN_OUT, 'whythem.dev'); img(pHome, M.home.shot);
+const pHome = page('home', T8, WIN_OUT, 'whythem.dev'); img(pHome, SHOT_HOME);
 const dm = M.home.domain, btn = M.home.button;
 const cover = box(pHome, { x: dm.x + 2, y: dm.y + 2, w: dm.w - 4, h: dm.h - 4 }, 'background:#fff;border-radius:10px;opacity:0');
-const typedBox = box(pHome, { x: dm.x + 16, y: dm.y, w: dm.w - 20, h: dm.h }, `font:400 14px var(--font);line-height:${dm.h}px;color:var(--ink);white-space:nowrap`);
+const FPL = parseFloat(M.home.font?.pl) || 16, FSZ = parseFloat(M.home.font?.size) || 14;
+const typedBox = box(pHome, { x: dm.x + FPL, y: dm.y, w: dm.w - FPL - 4, h: dm.h }, `font:400 ${FSZ}px var(--font);line-height:${dm.h}px;color:var(--ink);white-space:nowrap`);
 const typed = el('span', '', '', typedBox);
-const caret = box(pHome, { x: 0, y: dm.y + 14, w: 1.5, h: 18 }, 'background:var(--ink)');
+const caret = box(pHome, { x: 0, y: dm.y + (dm.h - FSZ * 1.3) / 2, w: 1.5, h: FSZ * 1.3 }, 'background:var(--ink)');
 const press = box(pHome, btn, 'background:rgba(0,0,0,.22);border-radius:10px;opacity:0');
 const ripBtn = ripple(pHome, C(btn));
 const DOMAIN = 'yourcompany.com';
 
 // camera keyframes per page (page CSS px); 9:16 shows the real mobile site at a fixed zoom
 const MC = M.check, MP = M.plan, MR = M.report;
-const CAM = TALL ? {
-  check: [{ t: WIN_IN, r: yr(U(MC.dial, MC.card), 50) }],
+const CAM = TOUCH ? {
+  check: [{ t: WIN_IN, r: yr(U(MC.dial, MC.card), 50), al: SQ || CAPS ? 'bottom' : undefined }],
   report: [{ t: tExact, r: yr(U(...MR.srcRows.slice(0, 3))) }],
-  plan: [{ t: T6, r: yr(U(MP.checks[0], MP.checks[2]), 60) }],
+  // with less room (1:1, or captions on) the camera follows the ticks: first two, then glide down to the third
+  plan: SQ || CAPS ? [{ t: T6, r: yr(U(MP.checks[0], MP.checks[1]), 50) }, { t: PCL[1] + 0.12, d: 0.6, r: yr(U(MP.checks[1], MP.checks[2]), 50) }]
+    : [{ t: T6, r: yr(U(MP.checks[0], MP.checks[2]), 60) }],
   answers: [{ t: T7, r: R(0, 0, PWC, 700) }, { t: T7 + 0.8, d: 2.6, r: R(0, 500, PWC, 700) }],
-  pricing: [{ t: tOne, r: yr(proCard, 20) }],
+  pricing: [{ t: tOne, r: yr(proCard, 20), al: SQ || CAPS ? 'top' : undefined }],
   home: [{ t: T8, r: yr(U(M.home.domain, M.home.button), 60) }],
 } : {
-  check: [{ t: WIN_IN, r: R(200, 120, 1040, U(MC.card, MC.h1).y + U(MC.card, MC.h1).h - 60) }],
+  check: [{ t: WIN_IN, r: R(200, 120, 1040, U(MC.card, MC.h1).y + U(MC.card, MC.h1).h - 60), al: CAPS ? 'bottom' : undefined }],
   report: [{ t: tExact, r: R(150, MR.srcRows[0].y - 90, 1140, MR.srcRows[2].y + MR.srcRows[2].h - MR.srcRows[0].y + 140) }],
-  plan: [{ t: T6, r: R(330, MP.h1.y - 30, 780, MP.checks[2].y + 90 - MP.h1.y) }],
+  plan: [{ t: T6, r: R(330, MP.checks[0].y - 150, 780, MP.checks[2].y + 110 - (MP.checks[0].y - 150)) }],
   answers: [{ t: T7, r: R(220, 100, 1000, 640) }, { t: T7 + 0.8, d: 2.6, r: R(220, 420, 1000, 640) }],
-  pricing: [{ t: tOne, r: U(...M.pricing.cards.slice(0, 3).map(c => R(c.x - 20, c.y - 120, c.w + 40, Math.min(c.h, 520) + 140))) }],
-  home: [{ t: T8, r: R(150, dm.y - 120, 800, 300) }],
+  pricing: [{ t: tOne, r: U(...CARDS.slice(0, 3).map(c => R(c.x - 20, c.y - 120, c.w + 40, Math.min(c.h, 520) + 140))) }],
+  home: [{ t: T8, r: R(150, dm.y - 60, 1140, 280) }],   // the form plus the hero's example-data illustration
 };
-function fit(r, pg) {
-  const z = clamp(Math.min(VW / r.w, VH / r.h), ZMIN, ZMAX), hw = VW / 2 / z, hh = VH / 2 / z;
+// Frame r in the view (in the part above the captions when they are on); al 'bottom' keeps the bottom of a target
+// that is too tall to fit ('top' its top), instead of its middle.
+function fit(r, pg, al) {
+  const z = clamp(Math.min(VW / r.w, VHS / r.h), ZMIN, ZMAX), hw = VW / 2 / z, hh = VH / 2 / z, hs = VHS / 2 / z;
   const cx = PWC <= 2 * hw ? PWC / 2 : clamp(r.x + r.w / 2, hw, PWC - hw);
   const y0 = pg.y0 ?? 0, ph = pg.h ?? 99999;
-  const cy = clamp(r.y + r.h / 2, y0 + hh, Math.max(y0 + hh, y0 + ph - hh));
+  const tall = r.h * z > VHS;
+  const ty = (tall && al === 'bottom' ? r.y + r.h - hs : tall && al === 'top' ? r.y + hs : r.y + r.h / 2) + (hh - hs);
+  const cy = clamp(ty, y0 + hh, Math.max(y0 + hh, y0 + ph - hh));
   return { cx, cy, z };
 }
-const PGH = { check: M.check.empty, report: M.report.shot, plan: M.plan.shot, answers: M.answers.shot, pricing: M.pricing.shot, home: M.home.shot };
-for (const k in CAM) CAM[k].forEach(f => f.S = fit(f.r, PGH[k]));
+const PGH = { check: M.check.empty, report: M.report.shot, plan: M.plan.shot, answers: M.answers.shot, pricing: SHOT_PRICE, home: SHOT_HOME };
+for (const k in CAM) CAM[k].forEach(f => f.S = fit(f.r, PGH[k], f.al));
 function cam(key, t) {
   const ks = CAM[key]; let i = 0; while (i + 1 < ks.length && ks[i + 1].t <= t) i++;
   const k = ks[i]; let st;
@@ -247,8 +274,8 @@ function cam(key, t) {
 const toStage = (key, pt, t) => { const c = cam(key, t); return { x: WIN.x + VW / 2 + (pt.x - c.cx) * c.z, y: WIN.y + WIN.bar + VH / 2 + (pt.y - c.cy) * c.z }; };
 
 // overlays during the plan scene: drafted assets, then the re-run result (example)
-const tDraft = wd('vo6', 'drafted', 1), tRerun = wd('vo6', 're-run', 1);
-const docW = TALL ? 520 : 440;
+const tDraft = HAS('vo6') ? wd('vo6', 'drafted', 1) : FAR, tRerun = HAS('vo6') ? wd('vo6', 're-run', 1) : FAR;
+const docW = pick(440, 520, 470);
 function docCard(title, sub, lines) {
   const d = el('div', 'doc', `<div class="mono" style="font-size:${13 * K}px;color:var(--accent)">${sub}</div><div style="font-size:${26 * K}px;font-weight:600;letter-spacing:-.01em;margin-top:${6 * K}px">${title}</div>${lines.map(w => `<div class="sk" style="width:${w}%"></div>`).join('')}`, dom, `width:${docW}px;padding:${24 * K}px ${26 * K}px ${28 * K}px`);
   return d;
@@ -257,25 +284,26 @@ const docs = [docCard('Zenlead vs Northwind', 'Drafted · comparison page', [92,
 const scoreCard = el('div', 'doc', `<div class="mono" style="font-size:${13 * K}px;color:var(--muted)">Re-run · same questions, same engines · example</div><div style="display:flex;align-items:baseline;gap:${18 * K}px;margin-top:${10 * K}px"><span style="font-size:${30 * K}px;font-weight:600">AI Visibility Score</span><span style="font-size:${54 * K}px;font-weight:600;letter-spacing:-.03em">18 <span style="color:var(--faint)">→</span> <span style="color:var(--accent)">41</span></span></div>`, dom, `padding:${24 * K}px ${30 * K}px;white-space:nowrap`);
 
 // cursor (16:9) / tap marker (9:16)
-const CS = 42;
-const cursor = el('div', '', TALL ? `<div style="width:76px;height:76px;border-radius:50%;background:rgba(20,22,26,.16);border:3px solid rgba(20,22,26,.45)"></div>` : `<svg width="${CS}" height="${CS}" viewBox="0 0 24 24"><path d="M4.5 2.5v17l4.6-4.2 3 6.6 2.7-1.2-3-6.5h6.3z" fill="#14161A" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>`); cursor.id = 'cursor';
+const CS = 42, TAP = pick(76, 76, 64);
+const cursor = el('div', '', TOUCH ? `<div style="width:${TAP}px;height:${TAP}px;border-radius:50%;background:rgba(20,22,26,.16);border:3px solid rgba(20,22,26,.45)"></div>` : `<svg width="${CS}" height="${CS}" viewBox="0 0 24 24"><path d="M4.5 2.5v17l4.6-4.2 3 6.6 2.7-1.2-3-6.5h6.3z" fill="#14161A" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>`); cursor.id = 'cursor';
 const OFF = { off: true };
 const P = (key, pt) => ({ key, pt });
 const chk = i => P('plan', C(M.plan.checks[i]));
 const tType0 = wd('vo8', 'free', 1), tType1 = wd('vo8', 'check', 2);
 const MOVES = [
-  [CLICKS[0] - 0.55, CLICKS[0] - 0.05, OFF, chk(0)],
-  [CLICKS[0] + 0.12, CLICKS[1] - 0.05, chk(0), chk(1)],
-  [CLICKS[1] + 0.12, CLICKS[2] - 0.05, chk(1), chk(2)],
+  [PCL[0] - 0.55, PCL[0] - 0.05, OFF, chk(0)],
+  [PCL[0] + 0.12, PCL[1] - 0.05, chk(0), chk(1)],
+  [PCL[1] + 0.12, PCL[2] - 0.05, chk(1), chk(2)],
   [T8 - 0.05, tType0 - 0.1, OFF, P('home', { x: dm.x + 60, y: dm.y + 23 })],
-  [tType1 + 0.15, CLICKS[3] - 0.08, P('home', { x: dm.x + 60, y: dm.y + 23 }), P('home', { x: btn.x + btn.w * .55, y: btn.y + btn.h * .6 })],
+  [tType1 + 0.15, BCL - 0.08, P('home', { x: dm.x + 60, y: dm.y + 23 }), P('home', { x: btn.x + btn.w * .55, y: btn.y + btn.h * .6 })],
 ];
-const VIS = [[CLICKS[0] - 0.55, T7 - 0.05], [T8 - 0.05, WIN_OUT]];
-const where = (w, t) => w.off ? { x: W + 80, y: H * (TALL ? .85 : .9) } : toStage(w.key, w.pt, t);
+// (new formats/cuts lift the tap marker once the last tick has landed, so it never sits on the re-run card)
+const VIS = [[PCL[0] - 0.55, SQ || CAPS || CUT ? Math.min(PLAN_END - 0.05, tRerun - 0.1) : PLAN_END - 0.05], [T8 - 0.05, WIN_OUT]];
+const where = (w, t) => w.off ? { x: W + 80, y: H * pick(.9, .85, .85) } : toStage(w.key, w.pt, t);
 function cursorAt(t) {
   let m = null; for (const mv of MOVES) if (mv[0] <= t) m = mv;
   if (!m) return where(OFF, t);
-  if (TALL && m[2].off) return { ...where(m[3], t), pop: spring(range(t, m[1] - .35, m[1])) };
+  if (TOUCH && m[2].off) return { ...where(m[3], t), pop: spring(range(t, m[1] - .35, m[1])) };
   const p = E.inOutCubic(range(t, m[0], m[1])), a = where(m[2], t), b = where(m[3], t);
   const arc = Math.sin(p * Math.PI) * (m[2].off ? 0 : 22);
   return { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p) - arc };
@@ -283,50 +311,70 @@ function cursorAt(t) {
 
 /* ===================== S9: end card ===================== */
 const endLogo = el('div', 't', logo.innerHTML);
-const endLine = el('div', 'cap', TALL ? 'See who AI recommends<br><em>instead of you.</em>' : 'See who AI recommends <em>instead of you.</em>', dom, `font-size:${TALL ? 76 : 68}px;white-space:nowrap`);
-const endUrl = el('div', 't', 'whythem.dev', dom, `font:500 ${TALL ? 54 : 46}px var(--mono);background:#fff;border:2px solid var(--ink);border-radius:${16 * K}px;padding:${14 * K}px ${30 * K}px`);
-const endSub = el('div', 't', OFFER === 'launch' ? 'Free check in 60 seconds · Pro $99 until Jan 15, then $149' : 'Free check in 60 seconds · no sign-up', dom, `font:500 ${TALL ? 32 : 28}px var(--font);color:var(--muted);white-space:nowrap`);
-const fine = el('div', 't', 'Example data. Independent tool, not affiliated with any AI provider.', dom, `font:500 ${TALL ? 22 : 19}px var(--mono);color:var(--faint);white-space:nowrap`);
+const endLine = el('div', 'cap', TOUCH ? 'See who AI recommends<br><em>instead of you.</em>' : 'See who AI recommends <em>instead of you.</em>', dom, `font-size:${pick(68, 76, 66)}px;white-space:nowrap`);
+const endUrl = el('div', 't', 'whythem.dev', dom, `font:500 ${pick(46, 54, 46)}px var(--mono);background:#fff;border:2px solid var(--ink);border-radius:${16 * K}px;padding:${14 * K}px ${30 * K}px`);
+const endSub = el('div', 't', OFFER === 'launch' ? 'Free check in 60 seconds · Pro $99 until Jan 15, then $149' : 'Free check in 60 seconds · no sign-up', dom, `font:500 ${pick(28, 32, 28)}px var(--font);color:var(--muted);white-space:nowrap`);
+const fine = el('div', 't', 'Example data. Independent tool, not affiliated with any AI provider.', dom, `font:500 ${pick(19, 22, 18)}px var(--mono);color:var(--faint);white-space:nowrap`);
 
 /* ===================== headlines over the product ===================== */
 const HEADS = [
-  [T5 - 0.3, tExact, 'Who AI recommends|<b>instead of you.</b>'],
-  [tExact, T6, 'And the exact pages|<em>it reads.</em>'],
-  [T6, tRerun - 0.1, 'A ranked fix plan,|<em>drafted for you.</em>'],
-  [tRerun - 0.1, T7, 'Then a re-run|to <em>prove it worked.</em>'],
-  [T7, tOne, 'Every number links|to <em>the raw answer.</em>'],
-  [tOne, T8, 'One payment.|<em>No subscription.</em>'],
+  [FULL ? T5 - 0.3 : T5 - 0.02, tExact, 'Who AI recommends|<b>instead of you.</b>'],
+  [tExact, REP_END, 'And the exact pages|<em>it reads.</em>'],
+  ...(HAS('vo6') ? [[T6, tRerun - 0.1, 'A ranked fix plan,|<em>drafted for you.</em>'], [tRerun - 0.1, PLAN_END, 'Then a re-run|to <em>prove it worked.</em>']] : []),
+  ...(HAS('vo7') ? [[T7, tOne, 'Every number links|to <em>the raw answer.</em>'], [tOne, T8, 'One payment.|<em>No subscription.</em>']] : []),
   ...(OFFER === 'launch'
     ? [[T8, wd('vo8', 'Pro', 1) - 0.1, 'Free check in|<em>60 seconds.</em>'], [wd('vo8', 'Pro', 1) - 0.1, WIN_OUT, 'Pro Report <em>$99</em>|until Jan 15.']]
     : [[T8, WIN_OUT, 'Free check in|<em>60 seconds.</em>']]),
 ];
 
+/* ===================== burned-in captions (?captions=1) ===================== */
+const CAPL = TL.caps || [];
+const capEl = el('div', 't', '', dom, `display:${CAPS ? 'block' : 'none'};background:rgba(20,22,26,.9);color:#fff;font:600 ${CAP_FS}px/1.25 var(--font);letter-spacing:-.01em;white-space:nowrap;padding:${pick(14, 16, 14)}px ${pick(28, 32, 28)}px;border-radius:${pick(18, 22, 18)}px;box-shadow:0 10px 30px -12px rgba(0,0,0,.45)`);
+let lastCap = -2, capSpans = [], capFit = 1;
+function renderCaps(t) {
+  const i = CAPL.findIndex(c => t >= c.a && t < c.b);
+  if (i !== lastCap) {
+    lastCap = i; capEl.textContent = '';
+    capSpans = i < 0 ? [] : CAPL[i].w.map((w, k) => { if (k) capEl.appendChild(document.createTextNode(' ')); return el('span', '', null, capEl); });
+    if (i >= 0) { capSpans.forEach((sp, k) => sp.textContent = CAPL[i].w[k][0]); capFit = Math.min(1, CAP_MAXW / capEl.offsetWidth); }
+  }
+  if (i < 0) { put(capEl, { o: 0 }); return; }
+  const c = CAPL[i], ws = c.w;
+  capSpans.forEach((sp, k) => { const on = t >= ws[k][1] - 0.04 && (k + 1 < ws.length ? t < ws[k + 1][1] - 0.04 : t < ws[k][2] + 0.25); sp.style.color = on ? '#7FE3D6' : '#fff'; });
+  // fade only at the edges of a run of captions; phrase to phrase is a straight cut
+  const fin = i > 0 && CAPL[i - 1].b >= c.a - 0.01 ? 1 : E.outCubic(range(t, c.a, c.a + 0.15));
+  const fout = i + 1 < CAPL.length && CAPL[i + 1].a <= c.b + 0.01 ? 0 : range(t, c.b - 0.15, c.b);
+  put(capEl, { x: CAP_X, y: CAP_Y, o: fin * (1 - fout), s: capFit * lerp(.97, 1, E.outCubic(range(t, c.a, c.a + 0.12))) });
+}
+
 /* ===================== frame ===================== */
 let lastHead = -1, lastUrl = '';
 function render(t) {
   t = clamp(t, 0, FILM.duration);
-  const T2 = S('vo2'), T3 = S('vo3'), T4 = S('vo4');
   const tThey = wd('vo1', 'They', 1);
+  // a cut goes straight from the opener to the product: S1 clears just before the window rises
+  const T2 = FULL ? S('vo2') : FAR, T4 = FULL ? S('vo4') : FAR, s1Out = FULL ? 0 : range(t, T5 - 0.55, T5 - 0.12);
 
   // ---- S1: kinetic line, then the buyer's question
   const up = E.inOutCubic(range(t, tThey - 0.15, tThey + 0.45));
-  const l1out = range(t, T2 - 0.05, T2 + 0.35);
+  const l1out = FULL ? range(t, T2 - 0.05, T2 + 0.35) : s1Out;
   line1.words.forEach((w, i) => { const p = range(t, line1Times[i] - 0.06, line1Times[i] + 0.34); w.style.opacity = E.outCubic(p); w.style.transform = `translateY(${(1 - E.outQuint(p)) * 46}px)`; w.style.filter = p < 1 ? `blur(${(1 - p) * 10}px)` : ''; });
-  put(line1.e, { x: W / 2, y: lerp(H * (TALL ? .44 : .45), TALL ? 300 : 210, up), s: lerp(1, TALL ? .62 : .6, up), o: 1 - E.inCubic(l1out), blur: l1out * 8 });
+  put(line1.e, { x: W / 2, y: lerp(H * pick(.45, .44, .46), pick(210, 300, 250), up), s: lerp(1, pick(.6, .62, .62), up), o: 1 - E.inCubic(l1out), blur: l1out * 8 });
 
   // ---- the question/answer panel (S1–S3)
   const pin = E.outQuint(range(t, tThey - 0.05, tThey + 0.55));
   const toTop = E.inOutCubic(range(t, T2 - 0.1, T2 + 0.6));
-  const pOut = range(t, T4 - 0.25, T4 + 0.3);
-  const listIn = E.outCubic(range(t, wd('vo2', 'So', 1) - 0.1, wd('vo2', 'So', 1) + 0.45));
-  panel.style.height = (HDR + listIn * (RH * 4 + (TALL ? 90 : 76))) + 'px';
+  const pOut = FULL ? range(t, T4 - 0.25, T4 + 0.3) : s1Out;
+  const listIn = FULL ? E.outCubic(range(t, wd('vo2', 'So', 1) - 0.1, wd('vo2', 'So', 1) + 0.45)) : 0;
+  panel.style.height = (HDR + listIn * (RH * 4 + pick(76, 90, 80))) + 'px';
   listArea.style.opacity = listIn;
   put(panel, { x: W / 2, y: lerp(PANEL_TOP_A, PANEL_TOP_B, toTop) + (1 - pin) * 60, o: pin * (1 - E.inCubic(pOut)), s: 1 - pOut * .06, blur: pOut * 8, top: true });
-  const nType = Math.round(QUESTION.length * range(t, tThey + 0.1, END('vo1') + 0.2));
+  const nType = Math.round(QUESTION.length * (FULL ? range(t, tThey + 0.1, END('vo1') + 0.2) : range(t, tThey + 0.05, END('vo1') - 0.4)));
   qText.textContent = QUESTION.slice(0, nType);
   qCaret.style.left = (36 * K + qText.offsetWidth + 4) + 'px';
-  qCaret.style.opacity = t < T2 + 0.4 && (nType < QUESTION.length || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0;
+  qCaret.style.opacity = t < (FULL ? T2 + 0.4 : T5) && (nType < QUESTION.length || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0;
 
+  if (FULL) {
   // runs: tabs + reordering list
   const tR2 = wd('vo3', 'again', 1), tR3 = wd('vo3', 'different', 1);
   const runIdx = t < tR2 ? 0 : t < tR3 ? 1 : 2, runAt = [S('vo3'), tR2, tR3][runIdx];
@@ -359,22 +407,22 @@ function render(t) {
   const so = wd('vo2', 'So', 1);
   const sl = life(t, tStat - 0.15, so + 0.1, .45, .35);
   statN.textContent = Math.round(51 * E.outCubic(range(t, tStat - 0.1, tStat + 0.7))) + '%';
-  put(stat, { x: W / 2, y: TALL ? 1180 : 700, o: sl, blur: (1 - sl) * 8, s: lerp(.96, 1, sl) });
+  put(stat, { x: W / 2, y: pick(700, 1180, 610), o: sl, blur: (1 - sl) * 8, s: lerp(.96, 1, sl) });
 
   // S3 caption + source
   const c3 = life(t, wd('vo3', 'Ask', 1) - 0.1, T4 - 0.05, .4, .3);
-  put(s3cap, { x: W / 2, y: TALL ? 1150 : 860, o: c3, blur: (1 - c3) * 8 });
+  put(s3cap, { x: W / 2, y: pick(CAPS ? 770 : 860, 1150, 775), o: c3, blur: (1 - c3) * 8 });
   const f3 = life(t, tR3 - 0.1, T4 - 0.05, .4, .3);
-  put(s3foot, { x: W / 2, y: TALL ? 1300 : 940, o: f3 });
+  put(s3foot, { x: W / 2, y: pick(CAPS ? 840 : 940, 1300, 868), o: f3 });
 
   // ---- S4: WhyThem + engines
   const s4out = range(t, T5 - 0.95, T5 - 0.45);
   const lg = E.outCubic(range(t, wd('vo4', 'WhyThem', 1) - 0.05, wd('vo4', 'WhyThem', 1) + 0.4)) * (1 - E.inCubic(s4out));
-  put(logo, { x: W / 2, y: TALL ? 560 : 250, o: lg, s: lerp(.9, 1, spring(range(t, wd('vo4', 'WhyThem', 1) - 0.05, wd('vo4', 'WhyThem', 1) + 0.6))), blur: s4out * 8 });
+  put(logo, { x: W / 2, y: pick(250, 560, 215), o: lg, s: lerp(.9, 1, spring(range(t, wd('vo4', 'WhyThem', 1) - 0.05, wd('vo4', 'WhyThem', 1) + 0.6))), blur: s4out * 8 });
   const pillT = [wd('vo4', 'questions', 1), wd('vo4', 'many', 1)];
-  pills.forEach((e, i) => { const q = range(t, pillT[i] - 0.1, pillT[i] + 0.35); put(e, { x: TALL ? W / 2 : W / 2 + (i ? 220 : -200), y: TALL ? 760 + i * 110 : 420, o: E.outCubic(q) * (1 - E.inCubic(s4out)), s: lerp(.85, 1, spring(q)), blur: s4out * 8 }); });
+  pills.forEach((e, i) => { const q = range(t, pillT[i] - 0.1, pillT[i] + 0.35); put(e, { x: pick(W / 2 + (i ? 220 : -200), W / 2, W / 2 + (i ? 215 : -170)), y: pick(420, 760 + i * 110, 385), o: E.outCubic(q) * (1 - E.inCubic(s4out)), s: lerp(.85, 1, spring(q)), blur: s4out * 8 }); });
   const chipT = ENGINES.map(([, w]) => w ? wd('vo4', w, 1) : END('vo4') - 0.25);
-  const cols = TALL ? 2 : 3, cw = TALL ? 470 : 520, ch = TALL ? 116 : 104, cy0 = TALL ? 1060 : 590;
+  const cols = pick(3, 2, 2), cw = pick(520, 470, 480), ch = pick(104, 116, 98), cy0 = pick(590, 1060, 540);
   chips.forEach((e, i) => {
     const q = range(t, chipT[i] - 0.1, chipT[i] + 0.3);
     const col = i % cols, row = Math.floor(i / cols);
@@ -382,7 +430,11 @@ function render(t) {
     e.style.background = i === 5 ? 'var(--accent)' : '#fff'; e.style.color = i === 5 ? '#fff' : 'var(--ink)'; e.style.borderColor = i === 5 ? 'var(--accent)' : 'var(--ink)';
   });
   const f4 = life(t, chipT[4] + 0.2, T5 - 0.45, .4, .3);
-  put(s4fine, { x: W / 2, y: TALL ? 1440 : 860, o: f4 });
+  put(s4fine, { x: W / 2, y: pick(860, CAPS ? 1395 : 1440, 850), o: f4 });
+  } else {
+    tabs.style.opacity = 0;
+    [stat, s3cap, s3foot, logo, ...pills, ...chips, s4fine].forEach(e => put(e, { o: 0 }));
+  }
 
   // ---- S5–S8: product window
   const wi = E.outQuint(range(t, WIN_IN, WIN_IN + 0.8)), wo = range(t, WIN_OUT, WIN_OUT + 0.5);
@@ -411,50 +463,54 @@ function render(t) {
   });
   olCheck.style.strokeDashoffset = olCheck.per * (1 - E.inOutCubic(range(t, wd('vo5', 'you', 1, 1), wd('vo5', 'you', 1, 1) + 0.5)));
   srcMarks.forEach((m, i) => { const q = stagger(t, tExact + 0.3, tExact + 1.3, i, 3, .5); m.tint.style.opacity = E.outCubic(q); m.bar.style.transform = `scaleY(${spring(q)})`; });
-  planImgs.forEach((ims, k) => { const o = k === 0 ? 1 : E.outCubic(range(t, CLICKS[k - 1] + .02, CLICKS[k - 1] + .16)); ims.forEach(im => im.style.opacity = o); });
-  ripChecks.forEach((r, i) => { const q = range(t, CLICKS[i], CLICKS[i] + .45); r.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; r.style.transform = `scale(${.2 + E.outCubic(q) * .9})`; });
+  planImgs.forEach((ims, k) => { const o = k === 0 ? 1 : E.outCubic(range(t, PCL[k - 1] + .02, PCL[k - 1] + .16)); ims.forEach(im => im.style.opacity = o); });
+  ripChecks.forEach((r, i) => { const q = range(t, PCL[i], PCL[i] + .45); r.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; r.style.transform = `scale(${.2 + E.outCubic(q) * .9})`; });
   olPro.style.strokeDashoffset = olPro.per * (1 - E.inOutCubic(range(t, tOne + 0.3, tOne + 0.9)));
   // home: type + press
   const n = Math.round(DOMAIN.length * range(t, tType0, tType1));
   typed.textContent = DOMAIN.slice(0, n); cover.style.opacity = n > 0 ? 1 : 0;
-  caret.style.left = (dm.x + 16 + typed.offsetWidth + 1) + 'px';
-  caret.style.opacity = t > tType0 - 0.1 && t < CLICKS[3] && (t < tType1 || Math.floor(t * 2.6) % 2 === 0) ? 1 : 0;
-  press.style.opacity = bump(t, CLICKS[3] - 0.02, .22);
-  { const q = range(t, CLICKS[3], CLICKS[3] + .5); ripBtn.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; ripBtn.style.transform = `scale(${.3 + E.outCubic(q) * 1.3})`; }
+  caret.style.left = (dm.x + FPL + typed.offsetWidth + 1) + 'px';
+  caret.style.opacity = t > tType0 - 0.1 && t < BCL && (t < tType1 || Math.floor(t * 2.6) % 2 === 0) ? 1 : 0;
+  press.style.opacity = bump(t, BCL - 0.02, .22);
+  { const q = range(t, BCL, BCL + .5); ripBtn.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; ripBtn.style.transform = `scale(${.3 + E.outCubic(q) * 1.3})`; }
 
   // drafted docs + re-run score over the plan
   docs.forEach((d, i) => {
     const q = life(t, tDraft + i * 0.35, tRerun - 0.05, .5, .3);
-    const x = TALL ? W / 2 + (i ? 60 : -60) : W - 360 - i * 60, y = TALL ? 1180 + i * 250 : 470 + i * 230;
+    const x = TOUCH ? W / 2 + (i ? 60 : -60) : W - 360 - i * 60, y = pick(470 + i * 230, CAPS ? 1080 + i * 230 : 1180 + i * 250, 560 + i * 195);
     put(d, { x: x + (1 - E.outQuint(range(t, tDraft + i * 0.35, tDraft + i * 0.35 + 0.5))) * 120, y, o: q, blur: (1 - q) * 6 });
     d.style.transform += ` rotate(${i ? 2 : -2}deg)`;
   });
-  const sq = life(t, tRerun - 0.05, T7 - 0.05, .45, .3);
-  put(scoreCard, { x: W / 2 + (TALL ? 0 : 300), y: TALL ? 1350 : 560, o: sq, s: lerp(.9, 1, spring(range(t, tRerun - 0.05, tRerun + 0.6))), blur: (1 - sq) * 6 });
+  const sq = life(t, tRerun - 0.05, PLAN_END - 0.05, .45, .3);
+  put(scoreCard, { x: W / 2 + pick(300, 0, 0), y: pick(560, CAPS ? 1320 : 1350, 700), o: sq, s: lerp(.9, 1, spring(range(t, tRerun - 0.05, tRerun + 0.6))), blur: (1 - sq) * 6 });
 
   // headline above the window
   const hi = HEADS.findIndex(([a, b]) => t >= a - .02 && t < b);
-  if (hi !== lastHead) { head.innerHTML = hi >= 0 ? HEADS[hi][2].replace('|', TALL ? '<br>' : ' ') : ''; lastHead = hi; }
-  if (hi >= 0) { const [a, b] = HEADS[hi], pin2 = range(t, a, a + .4), pout = range(t, b - .18, b); put(head, { x: W / 2, y: (TALL ? 260 : 92) + (1 - E.outQuint(pin2)) * 26 - pout * 14, o: E.outCubic(pin2) * (1 - pout), blur: (1 - pin2) * 8 + pout * 6 }); }
+  if (hi !== lastHead) { head.innerHTML = hi >= 0 ? HEADS[hi][2].replace('|', TOUCH ? '<br>' : ' ') : ''; lastHead = hi; }
+  if (hi >= 0) { const [a, b] = HEADS[hi], pin2 = range(t, a, a + .4), pout = range(t, b - .18, b); put(head, { x: W / 2, y: pick(92, 260, 128) + (1 - E.outQuint(pin2)) * 26 - pout * 14, o: E.outCubic(pin2) * (1 - pout), blur: (1 - pin2) * 8 + pout * 6 }); }
   else put(head, { o: 0 });
 
   // cursor
   const vis = Math.max(...VIS.map(([a, b]) => range(t, a, a + .01) * (1 - range(t, b - .15, b))));
   const cp = cursorAt(t), pr = Math.max(...CLICKS.map(a => bump(t, a - .04, .18)));
-  const ox = TALL ? 38 : CS * 4.5 / 24, oy = TALL ? 38 : CS * 2.5 / 24, pop = cp.pop ?? 1;
-  cursor.style.transform = `translate(${cp.x - ox}px,${cp.y - oy}px) scale(${(1 - pr * (TALL ? .25 : .16)) * (TALL ? lerp(.6, 1, pop) : 1)})`;
+  const ox = TOUCH ? TAP / 2 : CS * 4.5 / 24, oy = TOUCH ? TAP / 2 : CS * 2.5 / 24, pop = cp.pop ?? 1;
+  cursor.style.transform = `translate(${cp.x - ox}px,${cp.y - oy}px) scale(${(1 - pr * (TOUCH ? .25 : .16)) * (TOUCH ? lerp(.6, 1, pop) : 1)})`;
   cursor.style.transformOrigin = `${ox}px ${oy}px`;
-  const vo = vis * (TALL ? clamp(pop * 1.4) : 1); cursor.style.opacity = vo; cursor.style.visibility = vo < .01 ? 'hidden' : '';
+  const vo = vis * (TOUCH ? clamp(pop * 1.4) : 1); cursor.style.opacity = vo; cursor.style.visibility = vo < .01 ? 'hidden' : '';
 
   // ---- S9: end card (each element lands on its word)
-  const eT = [wd('vo9', 'WhyThem', 1) - 0.05, wd('vo9', 'See', 1) - 0.05, wd('vo9', 'what', 1) - 0.1, wd('vo9', 'fix', 1), END('vo9') - 0.2];
+  // the 15 s cut has no sign-off line: the card builds right after the button press, during "It takes 60 seconds"
+  const eT = HAS('vo9') ? [wd('vo9', 'WhyThem', 1) - 0.05, wd('vo9', 'See', 1) - 0.05, wd('vo9', 'what', 1) - 0.1, wd('vo9', 'fix', 1), END('vo9') - 0.2]
+    : [0, .14, .34, .5, .66].map(d => WIN_OUT + 0.2 + d);
   const ep = i => range(t, eT[i], eT[i] + .55);
   const cy = H / 2;
-  put(endLogo, { x: W / 2, y: cy - (TALL ? 340 : 240) + (1 - E.outQuint(ep(0))) * 40, o: E.outCubic(ep(0)), blur: (1 - ep(0)) * 10, s: lerp(.92, 1, spring(ep(0))) });
-  put(endLine, { x: W / 2, y: cy - (TALL ? 80 : 70) + (1 - E.outQuint(ep(1))) * 40, o: E.outCubic(ep(1)), blur: (1 - ep(1)) * 10 });
-  put(endUrl, { x: W / 2, y: cy + (TALL ? 170 : 95), o: E.outCubic(ep(2)), s: lerp(.9, 1, spring(ep(2))) });
-  put(endSub, { x: W / 2, y: cy + (TALL ? 290 : 190), o: E.outCubic(ep(3)) });
-  put(fine, { x: W / 2, y: H - (TALL ? 120 : 56), o: E.outCubic(ep(4)) * .9 });
+  put(endLogo, { x: W / 2, y: cy - pick(240, 340, 290) + (1 - E.outQuint(ep(0))) * 40, o: E.outCubic(ep(0)), blur: (1 - ep(0)) * 10, s: lerp(.92, 1, spring(ep(0))) });
+  put(endLine, { x: W / 2, y: cy - pick(70, 80, 90) + (1 - E.outQuint(ep(1))) * 40, o: E.outCubic(ep(1)), blur: (1 - ep(1)) * 10 });
+  put(endUrl, { x: W / 2, y: cy + pick(95, 170, 90), o: E.outCubic(ep(2)), s: lerp(.9, 1, spring(ep(2))) });
+  put(endSub, { x: W / 2, y: cy + pick(190, 290, 185), o: E.outCubic(ep(3)) });
+  put(fine, { x: W / 2, y: H - pick(56, 120, 40), o: E.outCubic(ep(4)) * .9 });
+
+  if (CAPS) renderCaps(t);
 }
 
 /* ===================== playback + render hooks ===================== */
@@ -471,7 +527,8 @@ function loop(now) {
     render(cur); scrub.value = cur / FILM.duration * 1000; tc.textContent = cur.toFixed(2) + 's'; }
   requestAnimationFrame(loop);
 }
-window.__film = { ...FILM, seek: t => { cur = t; render(t); } };
+// poster: the check result with "you" outlined under "Who AI recommends instead of you."
+window.__film = { ...FILM, poster: +(wd('vo5', 'you', 1, 1) + 0.9).toFixed(2), seek: t => { cur = t; render(t); } };
 Promise.all([document.fonts.ready, ...imgs.map(i => i.decode().catch(() => {}))]).then(() => { window.__film.ready = true; render(0); requestAnimationFrame(loop); });
 </script>
 </body>
