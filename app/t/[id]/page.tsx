@@ -8,7 +8,8 @@ import { toView } from "@/lib/view-load";
 import { pct } from "@/lib/view";
 import { ProgressView } from "@/components/ProgressView";
 import { ShareBar } from "@/components/ShareBar";
-import { currentProCents, currentlyLaunch, dollars, LAUNCH } from "@/lib/pricing";
+import { dollars, slotLine } from "@/lib/ladder";
+import { getSlots } from "@/lib/slots";
 import { appUrl } from "@/lib/env";
 import { INDEPENDENCE } from "@/lib/seo";
 import { wilson } from "@/lib/analysis/scoring";
@@ -50,6 +51,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
 
   const v = toView(r);
   const m = v.metrics;
+  const slots = await getSlots();
   const brand = m.site.brandName;
   const rivals = m.brands.filter((b) => !b.isTarget).slice(0, 3);
   const me = m.brands.find((b) => b.isTarget);
@@ -162,17 +164,17 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
               </div>
               <div className="md:w-72">
                 <a href={proHref} className="btn-primary btn-lg w-full">
-                  Get my Pro Report · {dollars(currentProCents())}
+                  Get my Pro Report · {dollars(slots.pro.priceCents)}
                 </a>
                 <p className="mt-2 text-center text-xs leading-relaxed text-muted">
-                  {currentlyLaunch() ? `Launch price until ${LAUNCH.label} · ` : ""}One-time · {GUARANTEE.short}
+                  {slotLine(slots.pro) ? `${slotLine(slots.pro)} · ` : ""}One-time · {GUARANTEE.short}
                 </p>
                 <p className="mt-3 text-center text-xs leading-relaxed text-muted">Next: check your questions, pay securely with Stripe, report in about 10 minutes.</p>
               </div>
             </div>
             <div className="flex flex-col gap-x-6 border-t border-line bg-surface-muted px-6 py-1 text-sm sm:flex-row sm:flex-wrap sm:px-7">
               <a href={snapHref} className="inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-foreground">
-                Or start with the $49 Snapshot (it counts toward Pro later)
+                Or start with the {dollars(slots.snapshot.priceCents)} Snapshot (it counts toward Pro later)
               </a>
               <a href={dfyHref} className="inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-foreground">
                 Rather we fix it for you? Done-for-you

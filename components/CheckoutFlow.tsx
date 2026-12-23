@@ -19,7 +19,6 @@ type Draft = {
 /** Prompts carry a stable key so editing or removing one never moves focus or text to another row. */
 type Row = Prompt & { k: number };
 
-const LIST: Record<Tier, number> = { snapshot: 49, pro: 149 };
 const INCLUDED: Record<Tier, string[]> = {
   snapshot: ["30 buyer questions × 5 AI engines", "Competitor share of voice and leaderboard", "Map of the pages AI cites", "Technical checks", "30/60/90-day fix plan"],
   pro: [
@@ -57,8 +56,10 @@ export function CheckoutFlow(props: {
   teaserId?: string;
   teaserToken?: string;
   maxPrompts: Record<Tier, number>;
-  proCents: number;
-  launchLabel?: string;
+  /** Live slot prices in cents (the server re-checks them at payment). */
+  prices: { snapshot: number; pro: number; dfy: number };
+  /** "7 left at $49, then $79" per product, only when true. */
+  slotNotes?: { snapshot?: string | null; pro?: string | null; dfy?: string | null };
 }) {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
@@ -183,10 +184,10 @@ export function CheckoutFlow(props: {
   }
 
   const max = props.maxPrompts[tier];
-  const PRICE: Record<Tier, number> = { snapshot: 49, pro: props.proCents / 100 };
+  const PRICE: Record<Tier, number> = { snapshot: props.prices.snapshot / 100, pro: props.prices.pro / 100 };
   const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
   const withDfy = dfy && tier === "pro" && !props.upgrade;
-  const dfyPrice = (props.dfyCents ?? 49000) / 100;
+  const dfyPrice = props.prices.dfy / 100;
   const total = withDfy ? dfyPrice : PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
   const product = withDfy ? "Done-for-you" : props.upgrade ? "Pro Report upgrade" : tier === "pro" ? "Pro Report" : "Snapshot";
   const canChooseTier = !props.upgrade && !withDfy;
@@ -207,10 +208,9 @@ export function CheckoutFlow(props: {
             <span className="block text-sm font-medium">{t === "pro" ? "Pro Report" : "Snapshot"}</span>
             <span className={`block font-semibold tabular-nums ${compact ? "text-base" : "mt-1 text-2xl"}`}>
               ${PRICE[t]}
-              {PRICE[t] < LIST[t] && <span className="ml-1.5 text-sm font-normal text-muted line-through">${LIST[t]}</span>}
             </span>
             <span className="block text-xs text-muted">{props.maxPrompts[t]} questions</span>
-            {!compact && t === "pro" && props.launchLabel && <span className="mt-1.5 block text-xs font-medium text-accent">Launch price until {props.launchLabel}</span>}
+            {!compact && props.slotNotes?.[t] && <span className="mt-1.5 block text-xs font-medium text-accent">{props.slotNotes[t]}</span>}
           </label>
         ))}
       </div>
@@ -301,11 +301,13 @@ export function CheckoutFlow(props: {
                 <h2 className="text-base font-semibold">{withDfy ? "Done-for-you" : props.upgrade ? "Pro Report" : tier === "pro" ? "Pro Report" : "Snapshot"}</h2>
                 <p className="font-semibold tabular-nums">
                   {withDfy ? `$${dfyPrice}` : props.upgrade ? `$${PRICE.pro - credit}` : `$${PRICE[tier]}`}
-                  {!withDfy && (props.upgrade ? PRICE.pro : LIST[tier]) > (props.upgrade ? PRICE.pro - credit : PRICE[tier]) && (
-                    <span className="ml-1.5 text-sm font-normal text-muted line-through">${props.upgrade ? PRICE.pro : LIST[tier]}</span>
-                  )}
+                  {!withDfy && props.upgrade && credit > 0 && <span className="ml-1.5 text-sm font-normal text-muted line-through">${PRICE.pro}</span>}
                 </p>
               </div>
+              {(() => {
+                const note = withDfy ? props.slotNotes?.dfy : props.upgrade ? null : props.slotNotes?.[tier];
+                return note ? <p className="mt-0.5 text-xs font-medium text-accent">{note}. The price is set when you pay.</p> : null;
+              })()}
               {withDfy && <p className="mt-0.5 text-sm text-muted">Pro Report included · delivered within 7 days</p>}
               <ul className="mt-4 space-y-2.5 text-sm">
                 {included.map((i) => (

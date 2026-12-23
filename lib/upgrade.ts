@@ -4,8 +4,19 @@ import { getDb, schema } from "@/lib/db";
 import { getReport, tokenOk } from "@/lib/reports";
 import { TIERS } from "@/lib/pipeline/presets";
 
-/** What a Snapshot buyer already paid counts toward the Pro Report. */
-export const UPGRADE_CREDIT_CENTS = TIERS.snapshot.priceCents;
+/** An upgrade always charges at least this much, whatever the Snapshot cost (Stripe can't take $0). */
+export const MIN_UPGRADE_CENTS = 1000;
+
+/** What a Snapshot buyer actually paid (minus refunds) counts toward the Pro Report, leaving at least MIN_UPGRADE_CENTS to pay. */
+export async function upgradeCreditCents(snapshot: { orderId: string | null }, proCents: number) {
+  if (!snapshot.orderId) return 0;
+  const db = await getDb();
+  const [o] = await db.select({ amount: schema.orders.amountCents, refunded: schema.orders.refundedCents, addons: schema.orders.addons }).from(schema.orders).where(eq(schema.orders.id, snapshot.orderId));
+  if (!o) return 0;
+  // The re-run add-on isn't part of the report price, so it isn't credited.
+  const paid = o.amount - o.refunded - ((o.addons ?? []).includes("rerun") ? TIERS.rerun.priceCents : 0);
+  return Math.max(0, Math.min(paid, proCents - MIN_UPGRADE_CENTS));
+}
 
 /** A paid, completed Snapshot (not agency) that hasn't been upgraded yet. Returns it, or null. */
 export async function upgradableSnapshot(id: string | null | undefined, token: string | null | undefined) {

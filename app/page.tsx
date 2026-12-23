@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { TeaserForm } from "@/components/TeaserForm";
 import { PricingCards } from "@/components/PricingCards";
-import { LaunchBanner } from "@/components/ProPrice";
+import { Price, SlotBanner } from "@/components/SlotPrice";
 import { env } from "@/lib/env";
 import { JsonLd } from "@/components/JsonLd";
 import { INDEPENDENCE, ONE_LINER, faqLd, organizationLd, pageMeta, abs, ORG_ID } from "@/lib/seo";
@@ -31,13 +31,13 @@ export default function Home() {
             </h1>
             <p className="mt-4 max-w-[60ch] text-base leading-relaxed text-muted sm:mt-6 sm:text-lg">
               WhyThem is an independent AI search visibility tool. We ask ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your
-              buyers ask, then show who they recommend instead of you, which pages they trust, and what to fix. Free check in about 60 seconds; full reports from
-              $49, paid once.
+              buyers ask, then show who they recommend instead of you, which pages they trust, and what to fix. Free check in about 60 seconds; full reports from{" "}
+              <Price tier="snapshot" />, paid once.
             </p>
             <div className="card mt-6 p-4 sm:mt-8 sm:p-5">
               <TeaserForm />
             </div>
-            <LaunchBanner className="mt-5 text-sm" />
+            <SlotBanner className="mt-5 text-sm" />
             <p className="mt-3 text-sm text-muted">
               Want to see what you get first?{" "}
               <Link href="/sample" className="btn-link">
@@ -285,7 +285,7 @@ const FAQ: [string, string][] = [
   ["How many times do you ask each question?", "On the Pro Report, ChatGPT, Gemini and Perplexity answer every question 3 times; Claude and Google AI Overviews answer once; live web-search answers cover your top 10 questions. The Snapshot asks ChatGPT and Gemini twice and the other engines once. The free check asks 5 questions once each on ChatGPT and Perplexity."],
   ["How precise are the numbers?", "Every mention rate comes with a 95% confidence range, because AI answers vary from run to run. The free check is a small sample and is labelled as one."],
   ["Which countries and languages do you cover?", "Every question is asked in English from a US location (Google AI Overviews are US results). If most of your buyers search in another country or language, your results there may differ. Email us before you buy and we'll tell you honestly whether a report is useful for you."],
-  ["How is WhyThem different from Profound, Peec AI or Otterly?", "Those are monitoring tools: monthly subscriptions that track a set of prompts over time. WhyThem is a one-time report: where you stand today, who wins your buyers' questions, which pages the engines cite, and what to fix, for $49 to $149 with no subscription. If you need weekly tracking of hundreds of prompts, a monitoring tool fits better."],
+  ["How is WhyThem different from Profound, Peec AI or Otterly?", "Those are monitoring tools: monthly subscriptions that track a set of prompts over time. WhyThem is a one-time report: where you stand today, who wins your buyers' questions, which pages the engines cite, and what to fix, paid once with no subscription. If you need weekly tracking of hundreds of prompts, a monitoring tool fits better."],
   ["Which AI assistants don't you check?", "Microsoft Copilot, Meta AI, Grok and DeepSeek aren't included yet."],
   ["Do you store my data?", "Only what's needed to deliver your report: your email, domain and the AI answers we collected. See our privacy policy."],
 ];

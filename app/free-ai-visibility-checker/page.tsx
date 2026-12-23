@@ -1,3 +1,4 @@
+import { Price } from "@/components/SlotPrice";
 import Link from "next/link";
 import { Article } from "@/components/Article";
 import { TeaserForm } from "@/components/TeaserForm";
@@ -173,8 +174,12 @@ export default function FreeAiVisibilityChecker() {
             <tr>
               <td>Price</td>
               <td>$0</td>
-              <td>$49 one-time</td>
-              <td>$99 until January 15, 2027, then $149 one-time</td>
+              <td>
+                <Price tier="snapshot" /> one-time (early-buyer price)
+              </td>
+              <td>
+                <Price tier="pro" /> one-time (early-buyer price)
+              </td>
             </tr>
           </tbody>
         </table>

@@ -5,33 +5,35 @@ import { CompareTable } from "@/components/marketing/CompareTable";
 import { CheckIcon, ChevronDownIcon, RefreshIcon, ShieldIcon, WrenchIcon } from "@/components/ui/icons";
 import { GUARANTEE } from "@/lib/guarantee";
 import { JsonLd } from "@/components/JsonLd";
-import { cachedNow } from "@/lib/clock";
-import { LAUNCH, PRO_LIST_CENTS, dollars, launchActive } from "@/lib/pricing";
+import { promo } from "@/lib/promos";
+import { getSlots } from "@/lib/slots";
+import { dollars, LADDER, slotLine, type Slots } from "@/lib/ladder";
+import { Price } from "@/components/SlotPrice";
 import { INDEPENDENCE, ONE_LINER, abs, breadcrumbLd, faqLd, offersLd, pageMeta, ORG_ID } from "@/lib/seo";
 
-function proLine(now: number) {
-  return launchActive(now) ? `Pro Report ${dollars(LAUNCH.proCents)} until ${LAUNCH.label} (then ${dollars(PRO_LIST_CENTS)})` : `Pro Report ${dollars(PRO_LIST_CENTS)}`;
-}
+const priceList = (s: Slots) =>
+  `Snapshot ${dollars(s.snapshot.priceCents)}, Pro Report ${dollars(s.pro.priceCents)}, done-for-you ${dollars(s.dfy.priceCents)}`;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const now = await cachedNow();
+  const s = await getSlots();
   return pageMeta({
-    title: "Pricing: one-time AI visibility report from $49",
-    description: `Free check $0. Snapshot $49. ${proLine(now)}. Done-for-you $490. Pay once, no subscription, 7-day money-back guarantee.`,
+    title: `Pricing: one-time AI visibility report from ${dollars(s.snapshot.priceCents)}`,
+    description: `Free check $0. ${priceList(s)}. Early-buyer pricing: +$30 after every 10 sales. Pay once, no subscription, 7-day money-back guarantee.`,
     path: "/pricing",
   });
 }
 
 const PRICING_FAQ: [string, string][] = [
+  ["Why do prices go up?", "Early-buyer pricing: each report starts low and goes up $30 after every 10 sales, up to $500. The counter only moves on real paid orders, and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
   ["Is there a subscription?", "No. Every report is a one-time payment. You keep the report, and the Pro Report includes one free re-run between day 7 and day 60 so you can see what changed."],
-  ["What's the difference between the Snapshot and the Pro Report?", "The Snapshot ($49) asks 30 buyer questions across 5 AI engines and gives you competitor share of voice, the pages AI cites, technical checks and a 30/60/90-day plan. The Pro Report asks 50 questions, with ChatGPT, Gemini and Perplexity answering each one 3 times, adds live web-search answers, an outreach list of the pages to get onto with drafted pitches, a fact-check of what AI says about you, a fix kit and a free re-run."],
-  ["Can I upgrade from the Snapshot to Pro later?", "Yes. The $49 you paid for the Snapshot counts toward the Pro Report for the same company."],
+  ["What's the difference between the Snapshot and the Pro Report?", "The Snapshot asks 30 buyer questions across 5 AI engines and gives you competitor share of voice, the pages AI cites, technical checks and a 30/60/90-day plan. The Pro Report asks 50 questions, with ChatGPT, Gemini and Perplexity answering each one 3 times, adds live web-search answers, an outreach list of the pages to get onto with drafted pitches, a fact-check of what AI says about you, a fix kit and a free re-run."],
+  ["Can I upgrade from the Snapshot to Pro later?", "Yes. What you paid for the Snapshot counts toward the Pro Report for the same company."],
   ["What if the report isn't useful?", "Email us within 7 days of purchase for a full refund, no questions asked."],
   ["Do you offer agency pricing?", "Yes: white-label reports in packs of 3 for $129, 10 for $399 or 25 for $999, with one free trial report per agency."],
 ];
 
 async function PricingJsonLd() {
-  const now = await cachedNow();
+  const s = await getSlots();
   return (
     <JsonLd
       data={[
@@ -43,7 +45,7 @@ async function PricingJsonLd() {
           brand: { "@type": "Brand", name: "WhyThem" },
           image: abs("/logo-512.png"),
           url: abs("/pricing"),
-          offers: offersLd(now),
+          offers: offersLd(s),
           manufacturer: { "@id": ORG_ID },
         },
         faqLd(PRICING_FAQ),
@@ -54,12 +56,20 @@ async function PricingJsonLd() {
 }
 
 async function AnswerFirst() {
-  const now = await cachedNow();
+  const s = await getSlots();
+  const pro = slotLine(s.pro);
   return (
-    <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-muted">
-      WhyThem reports are paid once: the Snapshot costs $49 and the {proLine(now)}. The 60-second check is free, agencies buy
-      white-label reports in packs of 3 for $129, 10 for $399 or 25 for $999, and Snapshot and Pro reports have a 7-day money-back guarantee.
-    </p>
+    <>
+      <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-muted">
+        WhyThem reports are paid once. Right now: {priceList(s)}. The 60-second check is free, agencies buy white-label reports in packs of 3 for $129, 10 for
+        $399 or 25 for $999, and Snapshot and Pro reports have a 7-day money-back guarantee.
+      </p>
+      <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-muted">
+        <strong className="font-medium text-foreground">Early-buyer pricing.</strong> Each report starts low and goes up $
+        {LADDER.STEP_CENTS / 100} after every {LADDER.PER_SLOT} sales, up to ${LADDER.MAX_CENTS / 100}. Only real paid orders move the price
+        {pro ? ` (Pro Report: ${pro})` : ""}. You pay the price shown when you check out.
+      </p>
+    </>
   );
 }
 
@@ -106,7 +116,7 @@ export default function Pricing() {
           <div className="lg:col-span-5">
             <p className="text-sm font-medium text-teal-300">Done-for-you</p>
             <h2 id="dfy-h" className="mt-2 text-3xl leading-tight font-semibold tracking-tight">
-              Rather we fix it for you? $490.
+              Rather we fix it for you? <Price tier="dfy" />.
             </h2>
             <p className="mt-3 leading-relaxed text-stone-300">The Pro Report, plus the work it recommends, delivered within 7 days.</p>
             <a href="/checkout?tier=pro&dfy=1" className="btn mt-7 bg-white text-foreground hover:bg-stone-200">
@@ -168,6 +178,11 @@ export default function Pricing() {
         </div>
       </section>
       <PricingJsonLd />
+      <script
+        type="text/plain"
+        id="psst"
+        dangerouslySetInnerHTML={{ __html: `psst. You read page source. ${promo("SOURCECODE20").code} takes $20 off any order over $40.` }}
+      />
     </div>
   );
 }

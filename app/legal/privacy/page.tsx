@@ -27,7 +27,7 @@ export default function Privacy() {
         <li>To send you a re-run reminder if you bought one.</li>
         <li>
           Follow-up emails only if you tick the box asking for them: a few tips about your results, a reminder if you leave checkout unfinished, and a reminder before a
-          launch price ends. Every one has a one-click unsubscribe.
+          price goes up. Every one has a one-click unsubscribe.
         </li>
       </ul>
       <h2>Who processes it</h2>

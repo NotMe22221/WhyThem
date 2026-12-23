@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LaunchNote, ProPrice } from "@/components/ProPrice";
+import { Price, SlotNote } from "@/components/SlotPrice";
 import { GUARANTEE } from "@/lib/guarantee";
 import { ArrowRightIcon, CheckIcon, LockIcon } from "@/components/ui/icons";
 
@@ -18,7 +18,8 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
       <div className="grid gap-4 lg:grid-cols-3 lg:items-stretch">
         <Card
           name="Snapshot"
-          price="$49"
+          price={<Price tier="snapshot" />}
+          note={<SlotNote tier="snapshot" className="mt-1.5 text-[13px] font-medium text-accent" />}
           tagline="Where you stand today."
           items={["30 buyer questions × 5 AI engines", "Competitor share of voice", "Map of the pages AI cites", "Technical checks", "30/60/90-day plan"]}
           href={q("snapshot")}
@@ -27,8 +28,8 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         <Card
           featured
           name="Pro Report"
-          price={<ProPrice />}
-          note={<LaunchNote className="mt-1.5 text-[13px] font-medium text-accent" />}
+          price={<Price tier="pro" />}
+          note={<SlotNote tier="pro" className="mt-1.5 text-[13px] font-medium text-accent" />}
           tagline="Everything you need to win the answer."
           items={[
             "50 buyer questions × 5 engines (ChatGPT, Gemini and Perplexity asked 3 times each)",
@@ -43,7 +44,8 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         />
         <Card
           name="Done-for-you"
-          price="$490"
+          price={<Price tier="dfy" />}
+          note={<SlotNote tier="dfy" className="mt-1.5 text-[13px] font-medium text-accent" />}
           tagline="The Pro Report, plus we do the work it recommends."
           items={[
             "Everything in the Pro Report",

@@ -9,9 +9,9 @@ import { createCheckout, describeStripeError, lineItem, stripe } from "@/lib/str
 import { normalizeDomain } from "@/lib/domains";
 import { slugKey } from "@/lib/analysis/matcher";
 import { fulfillAgency } from "@/lib/fulfill";
-import { proPriceCents } from "@/lib/pricing";
+import { liveSlots } from "@/lib/slots";
 import { REF_COOKIE, REF_RE, recordReferral } from "@/lib/referrals";
-import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
+import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
 
 /** Shared Checkout settings: 2h expiry + Stripe's recovery link (emailed only to people who opted in), guarantee on the pay page. */
@@ -114,10 +114,11 @@ export async function POST(req: NextRequest) {
     p.data.tier === "pro" && p.data.upgradeFrom && r.source === "upgrade" && r.parentReportId === p.data.upgradeFrom
       ? await upgradableSnapshot(p.data.upgradeFrom, p.data.upgradeToken)
       : null;
-  const credit = up ? UPGRADE_CREDIT_CENTS : 0;
-  // Launch offer: the server decides the Pro price (never the browser).
+  // Slot pricing: the server reads the live price from real sales at this moment (never the browser's number).
+  const slots = await liveSlots();
+  const credit = up ? await upgradeCreditCents(up, slots.pro.priceCents) : 0;
   const dfy = !!p.data.dfy && p.data.tier === "pro" && !up;
-  const baseCents = dfy ? TIERS.dfy.priceCents : p.data.tier === "pro" ? proPriceCents(Date.now()) : tier.priceCents;
+  const baseCents = dfy ? slots.dfy.priceCents : p.data.tier === "pro" ? slots.pro.priceCents : slots.snapshot.priceCents;
   const amount = baseCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
   const [order] = await db
     .insert(schema.orders)

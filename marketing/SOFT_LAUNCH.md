@@ -26,7 +26,7 @@ Videos are in `marketing/videos/`:
 > → a ranked fix plan, with the raw answers behind every number
 >
 > The check is free and takes about 60 seconds: whythem.dev
-> Full reports are one-time (no subscription). The Pro Report is $99 until January 15.
+> Full reports are one-time (no subscription), with early-buyer pricing: the Pro Report starts at $49 and goes up $30 after every 10 sales.
 >
 > [One line about you: why you built it, or what you saw in your own category.]
 >
@@ -64,7 +64,7 @@ Videos are in `marketing/videos/`:
 > - which third-party pages the engines cite (mostly "best X" lists, review sites, Reddit, YouTube)
 > - a fix plan ranked by published evidence
 >
-> **Business model:** one-time reports ($49, or $99 Pro until Jan 15), plus white-label packs for agencies. No subscription, because most companies need a baseline and a plan, not another dashboard.
+> **Business model:** one-time reports with early-buyer pricing (Pro starts at $49 and rises $30 every 10 sales), plus white-label packs for agencies. No subscription, because most companies need a baseline and a plan, not another dashboard.
 >
 > **Stack:** Next.js on Vercel, Postgres (Neon), Stripe, and the official APIs plus a SERP provider for the engines.
 >

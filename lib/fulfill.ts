@@ -10,6 +10,7 @@ import { TIERS } from "@/lib/pipeline/presets";
 import { brandByDomain, brandLogo, brandPrimaryColor } from "@/lib/contextdev";
 import { hashToken } from "@/lib/session";
 import { recordReferral, reverseReferral } from "@/lib/referrals";
+import { refreshSlots } from "@/lib/slots";
 
 async function upsertCustomer(email: string, stripeCustomerId?: string | null, source?: string | null) {
   const db = await getDb();
@@ -62,6 +63,7 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
     })
     .where(eq(schema.orders.id, order.id));
   await track("order_paid", { tier: order.tier, amount: session.amount_total, livemode: session.livemode }, order.reportId ?? undefined);
+  refreshSlots(); // a slot was taken: pages show the new price at once
   const [paidOrder] = await db.select().from(schema.orders).where(eq(schema.orders.id, order.id));
   if (paidOrder) await recordReferral(paidOrder, email).catch((e) => console.error("[referral]", e));
 
@@ -184,6 +186,7 @@ export async function onRefund(charge: Stripe.Charge) {
     .where(eq(schema.orders.stripePaymentIntentId, piId))
     .returning({ id: schema.orders.id });
   if (status === "refunded") for (const o of updated) await reverseReferral(o.id).catch((e) => console.error("[referral]", e));
+  refreshSlots();
 }
 
 export async function onDispute(dispute: Stripe.Dispute) {

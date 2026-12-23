@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { RefCapture } from "@/components/RefCapture";
+import { ConsoleHello } from "@/components/ConsoleHello";
 import { NavBar, SiteNav } from "@/components/ui/SiteNav";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { BrandMark } from "@/components/marketing/BrandMark";
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <RefCapture />
+        <ConsoleHello />
         {/* No Suspense here: static page content must be in the HTML itself, so crawlers that don't run JavaScript can read it.
             Pages that read request-time data wrap that part in their own Suspense. */}
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">

@@ -6,15 +6,15 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 - Check every number against the live site. The facts below match it as of Dec 23 2026.
 - Never invent testimonials, user counts or results.
 - Name AI products in plain text only: no logos, nothing implying a partnership. Add "Not affiliated with any AI provider" where it fits.
-- The launch deadline is real: Pro is $99 until Jan 15, then $149. Don't extend it quietly, and don't add countdown timers.
+- Prices use early-buyer pricing: Snapshot from $19, Pro from $49, done-for-you from $199; each goes up $30 after every 10 real sales (max $500). The counter only moves on real paid orders. Never invent scarcity, and no countdown timers.
 
 ## Product facts (single source of truth)
 
 | | |
 |---|---|
 | Free check | 5 buyer questions on ChatGPT + Perplexity, about 60 seconds, emailed copy, shareable result card |
-| Snapshot | $49: 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan |
-| Pro Report | **$99 launch price until Jan 15**, then $149. 50 questions × 6 engines (adds a live web answer), 3 runs on the main engines. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
+| Snapshot | From $19 (early-buyer pricing): 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan |
+| Pro Report | **From $49** (early-buyer pricing, +$30 every 10 sales, max $500). 50 questions × 6 engines (adds a live web answer), 3 runs on the main engines. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
 | Every paid report | Action plan checklist (share on WhatsApp or LinkedIn; export to calendar, Notion, Trello or Asana), every raw AI answer with its sources, 7-day money-back guarantee |
 | Agencies | One free white-label trial report; $129 for 3, $399 for 10 ($39.90 each); $999 for 25 Snapshot + 5 Pro. Credits never expire. 30% referral commission on purchases made through your link |
 | Method | Live answers with web search on, up to 3 runs per question (ChatGPT, Gemini, Perplexity), mention *rate* with confidence ranges (not a fake "rank"), fix plan ranked by published evidence |
@@ -40,7 +40,7 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 > → a ranked fix plan, plus a free re-run to prove it worked
 >
 > Free 60-second check: whythem.dev
-> One-time reports, no subscription. Pro is $99 until Jan 15, then $149.
+> One-time reports, no subscription. Early-buyer pricing: Pro starts at $49 and goes up $30 after every 10 sales.
 >
 > [One sentence about why you care / who you are.]
 
@@ -52,7 +52,7 @@ Attach `videos/whythem-cut30-1x1-captioned.mp4` (square, captioned). Post it nat
 2. AI answers vary run to run. One study found the same list of brands repeated in fewer than 1% of runs. So "where do I rank in ChatGPT?" is the wrong question. The right one is "how often am I mentioned?"
 3. And *why* those brands? AI leans on third-party pages: "best of" lists, review sites, YouTube comparisons, a few threads. Get onto those pages and you get into the answers.
 4. I built WhyThem to show exactly that for any company: who AI recommends instead of you, the pages it cites, and a ranked fix plan.
-5. Free check in 60 seconds → whythem.dev (Pro is $99 until Jan 15.)
+5. Free check in 60 seconds → whythem.dev (early buyers pay less: Pro goes up $30 every 10 sales.)
 
 ## 3. Product Hunt
 
@@ -179,7 +179,7 @@ Send only to people who gave their email for the check, one follow-up, with an e
 | `whythem-cut30-{16x9,9x16-captioned,1x1-captioned}.mp4` | Ads, LinkedIn, X | 32-second cut: problem → who wins → fix plan → offer (`-evergreen` versions after Jan 15) |
 | `whythem-cut15-{16x9,9x16-captioned,1x1-captioned}.mp4` | Stories, short ads, bumpers | 16-second cut: problem → who wins → free check |
 | `whythem-explainer.mp4` | Homepage (already embedded), email, README | 61-second evergreen explainer, web-optimised, captions in `whythem-explainer.vtt` |
-| `whythem-launch-film-evergreen-*.mp4` | Everywhere after Jan 15 | Same film without the $99 line (61s; captions `whythem-launch-film-evergreen.srt`) |
+| `whythem-launch-film-evergreen-*.mp4` | Everywhere (use these: prices now move with sales) | Same film without the $99 line (61s; captions `whythem-launch-film-evergreen.srt`) |
 | `whythem-demo-16x9.mp4` | Product Hunt gallery, website, X, LinkedIn | the product in 32s: type a domain → who wins → sources → plan → price |
 | `whythem-demo-9x16.mp4` | Reels, TikTok, Shorts | same walkthrough on the real mobile site |
 | `whythem-hook-9x16.mp4` | TikTok, Reels, Shorts | "Type your company name. Not on the list?" |
@@ -188,7 +188,7 @@ Send only to people who gave their email for the check, one follow-up, with an e
 | `whythem-agency-9x16` / `-4x5` | LinkedIn to agencies, DMs | white-label, from $39.90 a report, first one free |
 | `whythem-plan-*` | LinkedIn | "your fix plan, run as a team" |
 | `whythem-rerun-*` | LinkedIn, X | "did your fixes work? prove it" |
-| `whythem-launch-*` | everywhere, until Jan 15 | "$99 until Jan 15, then $149" |
+| `whythem-launch-*` | retired | says "$99 until Jan 15", no longer true |
 
 Post one video a day, rotating, with a different hook each time. Put captions in the post text too.
 
@@ -228,7 +228,7 @@ Each line's character count is checked to fit its limit.
 | **Wed Jan 6** | Follow-up email to free-check users from launch week (consented only). LinkedIn thank-you post with real numbers. |
 | **Thu Jan 7, ~7pm ET** | Show HN, written by you, not AI (only if you're comfortable with technical scrutiny). |
 | **Jan 7–12** | Peerlist launch. Data pitches with leaderboard links (Search Engine Land news tip, SEOFOMO, Qwoted). Slack promo channels (Superpath #promotion, CRO Growth Hacks #shameless_plug). Agency outreach batch 2. Ask first buyers for a G2 review. |
-| **Fri Jan 15** | "Launch price ends tonight" email to people who ran a free check and consented. One email, true deadline. Then swap the Product Hunt and YouTube videos for the evergreen versions. |
+| **Fri Jan 15** | Share a real milestone ("Pro is now $X after N reports") if true. Then swap the Product Hunt and YouTube videos for the evergreen versions. |
 | **Jan 16–20** | Indie Hackers milestone post with real revenue. Final agency push. |
 
 ### Skip or deprioritise (from the research)

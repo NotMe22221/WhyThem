@@ -1,3 +1,4 @@
+import { Price } from "@/components/SlotPrice";
 import Link from "next/link";
 import { Article } from "@/components/Article";
 import { pageMeta } from "@/lib/seo";
@@ -59,7 +60,7 @@ export default function Compare() {
       lead={
         <p>
           Profound, Peec AI and Otterly.AI are monitoring subscriptions: they re-ask a set of prompts on a schedule and chart how often you appear over time. WhyThem is a
-          one-time report ($49, or $99 for the Pro Report until January 15, 2027, then $149) with every raw AI answer and a ranked fix plan, but no ongoing tracking. Choose
+          one-time report (Snapshot <Price tier="snapshot" />, Pro Report <Price tier="pro" /> at today&apos;s early-buyer prices) with every raw AI answer and a ranked fix plan, but no ongoing tracking. Choose
           a monitoring tool if you need weekly trends across many prompts, markets or clients; choose a one-time report if you want a baseline and a plan to act on.
         </p>
       }
@@ -116,7 +117,9 @@ export default function Compare() {
             <tr>
               <td>WhyThem</td>
               <td>One-time report</td>
-              <td>$49 (Snapshot); Pro $99 until Jan 15, 2027, then $149</td>
+              <td>
+                <Price tier="snapshot" /> (Snapshot); Pro <Price tier="pro" />; early-buyer prices rise $30 every 10 sales
+              </td>
               <td>ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews</td>
               <td>Yes, every answer</td>
               <td>Fix plan ranked by evidence; drafts (FAQ, comparison page, pitch emails) on Pro</td>

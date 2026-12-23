@@ -3,7 +3,7 @@
 Launch: **Tuesday January 5, 2027, 12:01 AM Pacific.**
 - Buyers are back at work and planning the new year.
 - Tuesday is one of the strongest Product Hunt days.
-- 10 days of the real $99 launch price follow, plus two weeks of contest after launch.
+- Early-buyer pricing makes launch day matter: the Pro Report starts at $49 and goes up $30 after every 10 real sales, so the first buyers get the best price. Two weeks of contest follow.
 
 Every file below is in `marketing/assets/` or `marketing/videos/`.
 
@@ -45,7 +45,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 5. `05-action-plan.png`: the action plan you can tick off and share
 6. `06-raw-answers.png`: every raw answer, so the numbers can be checked
 
-**Video:** the YouTube link to `whythem-launch-film-16x9.mp4` (64 s, voiceover, captions). After Jan 15, swap it for `whythem-launch-film-evergreen-16x9.mp4`, which has no $99 line.
+**Video:** the YouTube link to `whythem-launch-film-16x9.mp4` (64 s, voiceover, captions). Use the evergreen cut `whythem-launch-film-evergreen-16x9.mp4` (no fixed-price line), since prices now move with sales.
 
 ## First comment (post it the moment the launch goes live)
 

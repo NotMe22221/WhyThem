@@ -69,7 +69,7 @@ export function TeaserForm({ source = "organic", compact = false }: { source?: s
       {email.trim() && (
         <label className="flex items-start gap-2.5 text-[13px] leading-snug text-muted">
           <input type="checkbox" className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-          <span>Also send me a few tips about my results and a reminder before the launch price ends. Unsubscribe in one click.</span>
+          <span>Also send me a few tips about my results and a heads-up before the price goes up. Unsubscribe in one click.</span>
         </label>
       )}
       {error && (

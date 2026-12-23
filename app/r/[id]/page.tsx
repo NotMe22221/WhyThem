@@ -10,8 +10,9 @@ import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
 import { RerunPanel } from "@/components/report/RerunPanel";
 import { rerunStatus } from "@/lib/rerun";
-import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
-import { currentProCents, dollars } from "@/lib/pricing";
+import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
+import { dollars } from "@/lib/ladder";
+import { liveSlots } from "@/lib/slots";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { privateTitle } from "@/components/report/meta";
 
@@ -52,6 +53,8 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
 
   const view = toView(r);
   const canUpgrade = view.kind === "snapshot" && !view.whiteLabel && !!(await upgradableSnapshot(r.id, t));
+  const upgradeSlots = canUpgrade ? await liveSlots() : null;
+  const upgrade = upgradeSlots ? { pro: upgradeSlots.pro.priceCents, credit: await upgradeCreditCents(r, upgradeSlots.pro.priceCents) } : null;
   const upgradeHref =
     view.kind === "pro" || view.whiteLabel
       ? undefined
@@ -89,7 +92,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       rerun={rerun}
       answersHref={`/r/${r.id}/answers${q}`}
       pdfHref={`/api/report/${r.id}/pdf${q}`}
-      upgradeLabel={canUpgrade ? `Upgrade to Pro for ${dollars(currentProCents() - UPGRADE_CREDIT_CENTS)} (your $49 counts)` : undefined}
+      upgradeLabel={canUpgrade && upgrade ? `Upgrade to Pro for ${dollars(upgrade.pro - upgrade.credit)} (your ${dollars(upgrade.credit)} counts)` : undefined}
     />
   );
 }

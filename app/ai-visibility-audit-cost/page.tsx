@@ -1,3 +1,4 @@
+import { Price } from "@/components/SlotPrice";
 import Link from "next/link";
 import { Article } from "@/components/Article";
 import { pageMeta } from "@/lib/seo";
@@ -28,7 +29,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "What does WhyThem's audit cost?",
-    "The free check is $0. The Snapshot is $49 and the Pro Report is $99 until January 15, 2027, then $149, both one-time with a 7-day money-back guarantee. Done-for-you is $490, and agencies can buy packs of 3, 10 or 25 reports.",
+    "The free check is $0. Snapshot, Pro Report and done-for-you use early-buyer pricing: they start at $19, $49 and $199 and rise $30 after every 10 sales, up to $500 (current prices are on the pricing page). Snapshot and Pro reports have a 7-day money-back guarantee, and agencies can buy packs of 3, 10 or 25 reports.",
   ],
 ];
 
@@ -45,8 +46,8 @@ export default function AuditCost() {
         <p>
           A one-time AI visibility (GEO) audit costs from about $99 to $15,000, and the price mostly tracks who does the work: automated scans $99&ndash;$499, productised
           audits $440&ndash;$1,500, consultant audits $1,500&ndash;$5,000 and agency sprints $5,000&ndash;$15,000 (GTM 80/20, November 2026). Monitoring tools are a different
-          purchase, billed monthly, for example Peec AI at $95&ndash;$495 a month. WhyThem&apos;s one-time reports cost $49, or $99 for the Pro Report until January 15, 2027
-          ($149 after), with every raw AI answer included.
+          purchase, billed monthly, for example Peec AI at $95&ndash;$495 a month. WhyThem&apos;s one-time reports cost <Price tier="snapshot" /> (Snapshot) or{" "}
+          <Price tier="pro" /> (Pro Report) at today&apos;s early-buyer prices, with every raw AI answer included.
         </p>
       }
       sources={[
@@ -259,12 +260,16 @@ export default function AuditCost() {
             </tr>
             <tr>
               <td>Snapshot</td>
-              <td>$49</td>
+              <td>
+                <Price tier="snapshot" />
+              </td>
               <td>30 questions, 5 engines; ChatGPT and Gemini asked twice, the others once</td>
             </tr>
             <tr>
               <td>Pro Report</td>
-              <td>$99 until January 15, 2027, then $149</td>
+              <td>
+                <Price tier="pro" /> (early-buyer price, +$30 every 10 sales)
+              </td>
               <td>
                 50 questions; ChatGPT, Gemini and Perplexity 3 times each, Claude and AI Overviews once, live web answers on the top 10. Adds an outreach list, fact-check,
                 fix kit and one free re-run.
@@ -272,7 +277,9 @@ export default function AuditCost() {
             </tr>
             <tr>
               <td>Done-for-you</td>
-              <td>$490</td>
+              <td>
+                <Price tier="dfy" />
+              </td>
               <td>The Pro Report plus a written comparison page and FAQ page and pitches to the editors of the top 5 pages AI cites, delivered within 7 days</td>
             </tr>
           </tbody>

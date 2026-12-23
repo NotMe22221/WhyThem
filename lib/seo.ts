@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { appUrl } from "@/lib/env";
-import { LAUNCH, PRO_LIST_CENTS } from "@/lib/pricing";
+import type { Slots } from "@/lib/ladder";
 import { TIERS } from "@/lib/pipeline/presets";
 
 /** Absolute site origin (www.whythem.dev in production). Canonicals and JSON-LD resolve against it. */
@@ -42,9 +42,8 @@ export function organizationLd(email?: string | null) {
   };
 }
 
-/** Offers generated from the real price constants, so structured data can never disagree with checkout. */
-export function offersLd(now: number) {
-  const launch = now < LAUNCH.endsAt;
+/** Offers generated from the live slot prices, so structured data can never disagree with checkout. */
+export function offersLd(s: Slots) {
   const offer = (name: string, cents: number, extra: Record<string, unknown> = {}) => ({
     "@type": "Offer",
     name,
@@ -56,11 +55,9 @@ export function offersLd(now: number) {
   });
   return [
     offer("Free AI visibility check", 0),
-    offer(TIERS.snapshot.name, TIERS.snapshot.priceCents),
-    launch
-      ? offer(`${TIERS.pro.name} (launch price)`, LAUNCH.proCents, { priceValidUntil: new Date(LAUNCH.endsAt).toISOString().slice(0, 10) })
-      : offer(TIERS.pro.name, PRO_LIST_CENTS),
-    offer("Done-for-you", TIERS.dfy.priceCents),
+    offer(TIERS.snapshot.name, s.snapshot.priceCents),
+    offer(TIERS.pro.name, s.pro.priceCents),
+    offer("Done-for-you", s.dfy.priceCents),
     offer(TIERS.agency3.name, TIERS.agency3.priceCents),
     offer(TIERS.agency10.name, TIERS.agency10.priceCents),
     offer(TIERS.agency25.name, TIERS.agency25.priceCents),

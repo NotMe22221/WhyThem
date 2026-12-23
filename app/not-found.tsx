@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { promo } from "@/lib/promos";
 
 export const metadata: Metadata = { title: "Page not found", robots: { index: false } };
 
@@ -22,6 +23,9 @@ export default function NotFound() {
           Pricing
         </Link>
       </div>
+      <p className="mt-12 text-sm text-muted">
+        Since you got lost: code <span className="font-mono font-medium text-foreground">{promo("LOST404").code}</span> takes 20% off any report at checkout.
+      </p>
     </div>
   );
 }

@@ -8,7 +8,8 @@ import { getDb, schema } from "@/lib/db";
 import { io } from "next/cache";
 import { toView } from "@/lib/view-load";
 import { FullReport } from "@/components/report/FullReport";
-import { currentProCents, dollars } from "@/lib/pricing";
+import { dollars } from "@/lib/ladder";
+import { getSlots } from "@/lib/slots";
 
 export const metadata: Metadata = pageMeta({
   title: "Sample AI visibility report: a full Pro Report example",
@@ -20,6 +21,7 @@ export const metadata: Metadata = pageMeta({
 /** Shows the latest completed report created with source "sample" (create one with: SOURCE=sample node --conditions=react-server --import tsx scripts/smoke.ts <domain> pro). */
 async function SampleInner() {
   await io();
+  const slots = await getSlots();
   const db = await getDb();
   const [r] = await db
     .select()
@@ -76,11 +78,11 @@ async function SampleInner() {
             Free check
           </Link>
           <Link href="/checkout?tier=pro" className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-stone-900 hover:bg-stone-100">
-            Get yours · {dollars(currentProCents())}
+            Get yours · {dollars(slots.pro.priceCents)}
           </Link>
         </span>
       </div>
-      <FullReport r={toView(r)} sample={{ proPrice: dollars(currentProCents()), checkoutHref: "/checkout?tier=pro" }} />
+      <FullReport r={toView(r)} sample={{ proPrice: dollars(slots.pro.priceCents), checkoutHref: "/checkout?tier=pro" }} />
     </div>
   );
 }

@@ -4,11 +4,12 @@ import { asc, eq } from "drizzle-orm";
 import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
 import { CheckoutFlow } from "@/components/CheckoutFlow";
-import { PRESETS, TIERS } from "@/lib/pipeline/presets";
-import { LAUNCH, currentProCents, currentlyLaunch } from "@/lib/pricing";
+import { PRESETS } from "@/lib/pipeline/presets";
+import { liveSlots } from "@/lib/slots";
+import { slotLine } from "@/lib/ladder";
 import { getReport, tokenOk } from "@/lib/reports";
 import { getDb, schema } from "@/lib/db";
-import { UPGRADE_CREDIT_CENTS, upgradableSnapshot } from "@/lib/upgrade";
+import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
@@ -50,24 +51,24 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
     const t = await getReport(s("teaser"));
     if (t && tokenOk(t.accessToken, s("tt"))) initialEmail = t.email ?? "";
   }
+  const slots = await liveSlots();
   const up = await upgradableSnapshot(s("upgrade"), s("ut"));
   if (up) initialEmail = up.email ?? initialEmail;
   const saved = up ? null : await savedDraft(s("draft"), s("dt"));
   const tier = saved ? saved.kind : s("tier") === "snapshot" && !s("upgrade") ? "snapshot" : "pro";
   return (
     <CheckoutFlow
-      upgrade={up ? { id: up.id, token: s("ut"), creditCents: UPGRADE_CREDIT_CENTS } : undefined}
+      upgrade={up ? { id: up.id, token: s("ut"), creditCents: await upgradeCreditCents(up, slots.pro.priceCents) } : undefined}
       initialTier={tier}
       initialDfy={s("dfy") === "1" && !up}
-      dfyCents={TIERS.dfy.priceCents}
       initialDomain={saved?.domain ?? s("domain")}
       initialEmail={saved?.email || initialEmail}
       initialDraft={saved?.draft}
       teaserId={s("teaser") || undefined}
       teaserToken={s("tt") || undefined}
       maxPrompts={{ snapshot: PRESETS.snapshot.promptCount, pro: PRESETS.pro.promptCount }}
-      proCents={currentProCents()}
-      launchLabel={currentlyLaunch() ? LAUNCH.label : undefined}
+      prices={{ snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents, dfy: slots.dfy.priceCents }}
+      slotNotes={{ snapshot: slotLine(slots.snapshot), pro: slotLine(slots.pro), dfy: slotLine(slots.dfy) }}
     />
   );
 }

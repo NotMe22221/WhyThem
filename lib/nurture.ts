@@ -6,9 +6,10 @@ import { appUrl, env } from "@/lib/env";
 import { stripe } from "@/lib/stripe";
 import { track } from "@/lib/reports";
 import { sendMarketing } from "@/lib/email";
-import { LAUNCH, PRO_LIST_CENTS, dollars, launchActive, proPriceCents } from "@/lib/pricing";
+import { START_SLOTS, dollars, slotLine, type Slots } from "@/lib/ladder";
+import { getSlots } from "@/lib/slots";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
-import { UPGRADE_CREDIT_CENTS } from "@/lib/upgrade";
+import { upgradeCreditCents } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
 
 /*
@@ -19,11 +20,7 @@ import { GUARANTEE } from "@/lib/guarantee";
 
 const H = 3600e3;
 const D = 24 * H;
-/** Deadline reminders, 9am Pacific (PST = UTC-8). */
-export const DEADLINE_1 = Date.parse("2027-01-13T17:00:00Z");
-export const DEADLINE_2 = Date.parse("2027-01-15T17:00:00Z");
-
-export type LeadStep = "tips1" | "tips2" | "deadline1" | "deadline2";
+export type LeadStep = "tips1" | "tips2";
 
 /** Which free-check follow-ups are due now. Pure, so it's unit-tested. */
 export function dueLeadSteps(createdAt: number, now: number, sent: ReadonlySet<string>): LeadStep[] {
@@ -32,10 +29,6 @@ export function dueLeadSteps(createdAt: number, now: number, sent: ReadonlySet<s
   if (age >= D && age < 7 * D && !sent.has("tips1")) out.push("tips1");
   // tips2 waits for tips1 so a backlog never sends both at once.
   if (age >= 3 * D && age < 10 * D && sent.has("tips1") && !sent.has("tips2")) out.push("tips2");
-  if (launchActive(now)) {
-    if (now >= DEADLINE_2 && createdAt < DEADLINE_2 && !sent.has("deadline2")) out.push("deadline2");
-    else if (now >= DEADLINE_1 && now < DEADLINE_2 && createdAt < DEADLINE_1 && !sent.has("deadline1")) out.push("deadline1");
-  }
   // Never more than one email per run per person.
   return out.slice(0, 1);
 }
@@ -75,10 +68,13 @@ type TeaserMetrics = {
 };
 
 const sign = env.FOUNDER_NAME;
-const priceLine = (now: number) =>
-  launchActive(now) ? `${dollars(proPriceCents(now))} one-time (launch price until ${LAUNCH.label}, then ${dollars(PRO_LIST_CENTS)})` : `${dollars(proPriceCents(now))} one-time`;
+/** "$49 one-time (early-buyer price: 7 left at $49, then $79)", from real sales only. */
+const priceLine = (slots: Slots) => {
+  const line = slotLine(slots.pro);
+  return `${dollars(slots.pro.priceCents)} one-time${line ? ` (early-buyer price: ${line})` : ""}`;
+};
 
-export function leadEmail(step: LeadStep, r: { id: string; domain: string; accessToken: string; metrics: unknown }, now: number) {
+export function leadEmail(step: LeadStep, r: { id: string; domain: string; accessToken: string; metrics: unknown }, now: number, slots: Slots = START_SLOTS) {
   const m = (r.metrics ?? {}) as TeaserMetrics;
   const brand = m.site?.brandName ?? r.domain;
   const category = m.site?.category ?? "your category";
@@ -92,7 +88,7 @@ export function leadEmail(step: LeadStep, r: { id: string; domain: string; acces
   if (step === "tips1")
     return {
       subject: `${brand}: what the quick check couldn't show you`,
-      text: `Hi,\n\nYour quick check asked ChatGPT and Perplexity ${m.overall?.promptsTotal ?? 5} questions about ${category}. ${brand} came up in ${mine} of ${total} answers${leader ? `; ${leader.name} came up in ${Math.round(leader.mentionRate * total)}` : ""}.\n\nWhat it couldn't cover:\n- Gemini, Claude and Google's AI Overviews, where many buyers now see answers first\n- ${pages ? `the ${pages} pages` : "the pages"} AI reads before recommending ${leader?.name ?? "your competitors"}, and which ones leave you out\n- whether what AI says about ${brand} is actually true\n\nThe Pro Report covers all of it: 50 questions on 6 engines (ChatGPT, Gemini and Perplexity asked 3 times each), and a ranked fix plan with drafted copy. It's ${priceLine(now)}, with a ${GUARANTEE.short}.\n\nSee a full sample first: ${appUrl}/sample\nGet yours: ${checkout}\n\nYour quick check: ${results}\n\n${sign}`,
+      text: `Hi,\n\nYour quick check asked ChatGPT and Perplexity ${m.overall?.promptsTotal ?? 5} questions about ${category}. ${brand} came up in ${mine} of ${total} answers${leader ? `; ${leader.name} came up in ${Math.round(leader.mentionRate * total)}` : ""}.\n\nWhat it couldn't cover:\n- Gemini, Claude and Google's AI Overviews, where many buyers now see answers first\n- ${pages ? `the ${pages} pages` : "the pages"} AI reads before recommending ${leader?.name ?? "your competitors"}, and which ones leave you out\n- whether what AI says about ${brand} is actually true\n\nThe Pro Report covers all of it: 50 questions on 6 engines (ChatGPT, Gemini and Perplexity asked 3 times each), and a ranked fix plan with drafted copy. It's ${priceLine(slots)}, with a ${GUARANTEE.short}.\n\nSee a full sample first: ${appUrl}/sample\nGet yours: ${checkout}\n\nYour quick check: ${results}\n\n${sign}`,
     };
   if (step === "tips2") {
     const top = Object.entries(m.sources?.share ?? {})
@@ -105,15 +101,11 @@ export function leadEmail(step: LeadStep, r: { id: string; domain: string; acces
       text: `Hi,\n\nOne thing from your quick check worth acting on. When AI answered your buyers' questions, it leaned on these kinds of pages:\n\n${top || "- third-party lists, review sites and comparison pages"}\n\nThat's where the fastest wins usually are: getting onto the "best of" lists and review profiles AI already reads, rather than rewriting your own site.\n\nThe Pro Report lists every one of those pages by name, shows which competitors they mention, and drafts the pitch to get you added: ${checkout}\n\n${sign}`,
     };
   }
-  const last = step === "deadline2";
-  return {
-    subject: last ? `Last day: Pro Report is ${dollars(LAUNCH.proCents)} until midnight PT` : `Pro Report goes from ${dollars(LAUNCH.proCents)} to ${dollars(PRO_LIST_CENTS)} on Jan 16`,
-    text: `Hi,\n\n${last ? "A quick heads-up: today is the last day of the launch price." : "A heads-up before the launch price ends."} The Pro Report for ${brand} is ${dollars(LAUNCH.proCents)} until ${LAUNCH.label} at 11:59pm Pacific, then ${dollars(PRO_LIST_CENTS)}.\n\nIt's 50 buyer questions across 6 AI engines, the pages AI reads before recommending ${leader?.name ?? "your competitors"}, a fact-check of what AI says about you, drafted fixes, and a free re-run to prove they worked. ${GUARANTEE.long}\n\n${checkout}\n\n${sign}`,
-  };
+  throw new Error(`unknown step ${step satisfies never}`);
 }
 
 /** Free-check leads who opted in. */
-async function runLeads(now: number, budget: { left: number }) {
+async function runLeads(now: number, budget: { left: number }, slots: Slots) {
   const db = await getDb();
   const R = schema.reports;
   const leads = await db
@@ -131,7 +123,7 @@ async function runLeads(now: number, budget: { left: number }) {
     const [step] = dueLeadSteps(r.createdAt.getTime(), now, await sentSteps(ek));
     if (!step) continue;
     if (await hasPaid(r.email!)) continue;
-    const e = leadEmail(step, r, now);
+    const e = leadEmail(step, r, now, slots);
     if (await sendMarketing(r.email!, e.subject, e.text)) {
       await markSent(ek, step, r.id);
       budget.left--;
@@ -140,12 +132,12 @@ async function runLeads(now: number, budget: { left: number }) {
 }
 
 /** Buyers: a Snapshot→Pro upgrade offer (day 2–7) and a feedback/testimonial ask (day 3–14). Once each. */
-async function runBuyers(now: number, budget: { left: number }) {
+async function runBuyers(now: number, budget: { left: number }, slots: Slots) {
   const db = await getDb();
   const R = schema.reports;
   const O = schema.orders;
   const rows = await db
-    .select({ id: R.id, kind: R.kind, email: R.email, domain: R.domain, accessToken: R.accessToken, metrics: R.metrics, completedAt: R.completedAt, source: R.source })
+    .select({ id: R.id, kind: R.kind, email: R.email, domain: R.domain, accessToken: R.accessToken, metrics: R.metrics, completedAt: R.completedAt, source: R.source, orderId: R.orderId })
     .from(R)
     .innerJoin(O, eq(O.id, R.orderId))
     .where(and(eq(O.status, "paid"), isNotNull(R.email), isNotNull(R.completedAt), gte(R.completedAt, new Date(now - 14 * D)), lte(R.completedAt, new Date(now - 2 * D))))
@@ -166,9 +158,11 @@ async function runBuyers(now: number, budget: { left: number }) {
       if (!done) {
         step = upStep;
         const link = `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: r.accessToken })}`;
+        const credit = await upgradeCreditCents(r, slots.pro.priceCents);
+        const toPay = slots.pro.priceCents - credit;
         mail = {
-          subject: `Upgrade ${brand}'s Snapshot to Pro for ${dollars(proPriceCents(now) - UPGRADE_CREDIT_CENTS)}`,
-          text: `Hi,\n\nThanks again for getting the Snapshot for ${brand}. If you want the next layer, your ${dollars(UPGRADE_CREDIT_CENTS)} counts toward the Pro Report, so it's ${dollars(proPriceCents(now) - UPGRADE_CREDIT_CENTS)} to upgrade${launchActive(now) ? ` (launch price until ${LAUNCH.label})` : ""}.\n\nPro adds: 50 questions and a 6th engine, with ChatGPT, Gemini and Perplexity asked 3 times each; the named list of pages AI reads, with drafted pitches; a fact-check of what AI says about you; a fix kit (comparison page, FAQ, facts page, 4-week content plan); and a free re-run to prove the fixes worked.\n\nUpgrade: ${link}\n\n${sign}`,
+          subject: `Upgrade ${brand}'s Snapshot to Pro for ${dollars(toPay)}`,
+          text: `Hi,\n\nThanks again for getting the Snapshot for ${brand}. If you want the next layer, your ${dollars(credit)} counts toward the Pro Report, so it's ${dollars(toPay)} to upgrade at today's price (Pro goes up $30 after every 10 sales).\n\nPro adds: 50 questions and a 6th engine, with ChatGPT, Gemini and Perplexity asked 3 times each; the named list of pages AI reads, with drafted pitches; a fact-check of what AI says about you; a fix kit (comparison page, FAQ, facts page, 4-week content plan); and a free re-run to prove the fixes worked.\n\nUpgrade: ${link}\n\n${sign}`,
         };
       }
     }
@@ -225,7 +219,7 @@ async function runRecovery(now: number, budget: { left: number }) {
       const ok = await sendMarketing(
         meta.email,
         `Still want it? Your checkout link expires soon`,
-        `Hi,\n\nLast note from me on this: your saved checkout is still here if you want it: ${rec.url}\n\n${launchActive(now) ? `The Pro Report launch price (${dollars(LAUNCH.proCents)}) ends ${LAUNCH.label}. ` : ""}${GUARANTEE.long}\n\n${sign}`,
+        `Hi,\n\nLast note from me on this: your saved checkout is still here if you want it: ${rec.url}\n\n${GUARANTEE.long}\n\n${sign}`,
       );
       if (!ok) continue;
       rec = { ...rec, secondAt: now };
@@ -239,8 +233,9 @@ async function runRecovery(now: number, budget: { left: number }) {
 /** One cron run: at most `max` emails, recovery first (warmest), then leads, then buyers. */
 export async function runNurture(now = Date.now(), max = 40) {
   const budget = { left: max };
+  const slots = await getSlots();
   await runRecovery(now, budget);
-  await runLeads(now, budget);
-  await runBuyers(now, budget);
+  await runLeads(now, budget, slots);
+  await runBuyers(now, budget, slots);
   return { sent: max - budget.left };
 }

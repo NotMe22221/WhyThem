@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ProPrice } from "@/components/ProPrice";
+import { Price } from "@/components/SlotPrice";
 import { CheckIcon, MinusIcon } from "@/components/ui/icons";
 
 type Cell = string | boolean;
@@ -50,14 +50,16 @@ export function CompareTable() {
             </th>
             <th scope="col" className="w-[28%] px-4 py-4">
               <span className="block font-semibold">Snapshot</span>
-              <span className="text-sm font-normal text-muted tabular-nums">$49 one-time</span>
+              <span className="text-sm font-normal text-muted tabular-nums">
+                <Price tier="snapshot" /> one-time
+              </span>
             </th>
             <th scope="col" className="w-[28%] bg-stone-50 px-4 py-4">
               <span className="flex items-center gap-2 font-semibold">
                 Pro Report <span className="badge-solid">Recommended</span>
               </span>
               <span className="text-sm font-normal text-muted tabular-nums">
-                <ProPrice mode="inline" /> one-time
+                <Price tier="pro" /> one-time
               </span>
             </th>
           </tr>

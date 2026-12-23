@@ -240,7 +240,7 @@ export default function CheckIfChatGptRecommendsYourBrand() {
           first look, not a full measurement. <Link href="/free-ai-visibility-checker">Here is what it measures</Link>, and how it compares with other free checkers.
         </li>
         <li>
-          The <Link href="/pricing">Snapshot ($49) and Pro Report</Link> run 30 or 50 questions across ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews,
+          The <Link href="/pricing">Snapshot and Pro Report</Link> run 30 or 50 questions across ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews,
           repeat the main engines two or three times, and give a mention rate with a confidence range, the cited pages and a ranked fix plan. They are one-time reports;
           if you need to track hundreds of prompts every week, a monitoring subscription fits better (see <Link href="/compare">our comparison</Link>).
         </li>

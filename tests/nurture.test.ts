@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEADLINE_1, DEADLINE_2, dueLeadSteps, emailKey, leadEmail } from "@/lib/nurture";
-import { LAUNCH } from "@/lib/pricing";
+import { dueLeadSteps, emailKey, leadEmail } from "@/lib/nurture";
+import { slotPrices } from "@/lib/ladder";
 
 const D = 864e5;
 const created = Date.parse("2026-12-26T12:00:00Z");
@@ -16,28 +16,18 @@ describe("follow-up timing", () => {
     expect(dueLeadSteps(created, created + 3 * D, new Set(["tips1"]))).toEqual(["tips2"]);
     expect(dueLeadSteps(created, created + 4 * D, new Set(["tips1", "tips2"]))).toEqual([]);
   });
-  it("stops the tips for old leads", () => {
+  it("stops the tips for old leads, and never sends date-based deadline reminders", () => {
     expect(dueLeadSteps(created, created + 8 * D, none)).toEqual([]);
-  });
-  it("sends the deadline reminders on Jan 13 and Jan 15 only while the launch price is live", () => {
-    const sent = new Set(["tips1", "tips2"]);
-    expect(dueLeadSteps(created, DEADLINE_1 + 60e3, sent)).toEqual(["deadline1"]);
-    expect(dueLeadSteps(created, DEADLINE_2 + 60e3, new Set([...sent, "deadline1"]))).toEqual(["deadline2"]);
-    // Jan 15 replaces Jan 13 if the 13th was missed.
-    expect(dueLeadSteps(created, DEADLINE_2 + 60e3, sent)).toEqual(["deadline2"]);
-    expect(dueLeadSteps(created, LAUNCH.endsAt + 1, sent)).toEqual([]);
-  });
-  it("doesn't send deadline reminders to people who arrived after them", () => {
-    expect(dueLeadSteps(DEADLINE_2 + 1000, DEADLINE_2 + 2000, none)).toEqual([]);
+    expect(dueLeadSteps(created, Date.parse("2027-01-15T18:00:00Z"), new Set(["tips1", "tips2"]))).toEqual([]);
   });
   it("keys people by email, case-insensitively, without storing the address", () => {
     expect(emailKey("Jo@Example.com ")).toBe(emailKey("jo@example.com"));
     expect(emailKey("jo@example.com")).not.toContain("example");
   });
-  it("writes honest deadline copy with the real dates and prices", () => {
-    const e = leadEmail("deadline2", { id: "r", domain: "us.com", accessToken: "t", metrics: { site: { brandName: "Us" } } }, DEADLINE_2 + 1);
-    expect(e.subject).toContain("$99");
-    expect(e.text).toContain("January 15, 2027");
-    expect(e.text).toContain("$149");
+  it("quotes the live slot price and how many slots are really left", () => {
+    const slots = slotPrices({ snapshot: 0, pro: 13, dfy: 0 }); // 13 Pro sales: second batch at $79, 7 left
+    const e = leadEmail("tips1", { id: "r", domain: "us.com", accessToken: "t", metrics: { site: { brandName: "Us" } } }, Date.now(), slots);
+    expect(e.text).toContain("$79 one-time");
+    expect(e.text).toContain("7 left at $79, then $109");
   });
 });

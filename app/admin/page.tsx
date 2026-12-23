@@ -175,6 +175,9 @@ async function AdminInner() {
         </label>
         <button className="btn-ghost">Run sample report</button>
       </form>
+      <p className="mt-3 text-sm">
+        <a href="/admin/promos" className="underline">Hidden promo codes</a>: create them in Stripe and see where each one is hidden.
+      </p>
       <p className="mt-1 text-sm text-muted">
         Live-mode orders only. Profit = revenue − refunds − disputes − Stripe fees − direct product costs − marketing (the contest formula; fixed costs excluded).
       </p>

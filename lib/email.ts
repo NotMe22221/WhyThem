@@ -2,7 +2,8 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { Resend } from "resend";
 import { env, has, appUrl } from "@/lib/env";
-import { dollars, launchActive, LAUNCH, proPriceCents } from "@/lib/pricing";
+import { dollars, slotLine } from "@/lib/ladder";
+import { getSlots } from "@/lib/slots";
 import { getDb, schema } from "@/lib/db";
 import { POSTAL_ADDRESS } from "@/lib/site";
 import { sign } from "@/lib/session";
@@ -85,6 +86,7 @@ export async function sendReportReady(reportId: string) {
       overall?: { mentionRate?: number; answersTotal?: number; promptsTotal?: number };
       brands?: { name: string; mentionRate: number; isTarget?: boolean }[];
     } | null;
+    const slots = await getSlots();
     const total = m?.overall?.answersTotal ?? 0;
     const mine = Math.round((m?.overall?.mentionRate ?? 0) * total);
     const rivals = (m?.brands ?? []).filter((b) => !b.isTarget).slice(0, 3);
@@ -98,7 +100,7 @@ export async function sendReportReady(reportId: string) {
     await send(
       r.email,
       subject,
-      `Hi,\n\nWe asked ChatGPT and Perplexity ${m?.overall?.promptsTotal ?? 5} questions your buyers ask. ${name} came up in ${mine} of ${total} answers.\n\n${lines ? `Who came up instead:\n${lines}\n\n` : ""}${fixes ? `Where we'd start:\n${fixes}\n\n` : ""}Your results: ${url}\n\nThis was a quick check. The full report asks 50 questions across ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude (the first three asked 3 times each), lists the exact pages AI reads before recommending ${top?.name ?? "your competitors"}, and gives you a ranked fix plan with ready-to-paste copy.\n\nGet it here (one-time ${dollars(proPriceCents(Date.now()))}${launchActive(Date.now()) ? ` launch price until ${LAUNCH.label}, then $149` : ""}, 7-day money-back guarantee): ${checkout}\n\nQuestions? Just reply.\n\n— ${env.FOUNDER_NAME}`,
+      `Hi,\n\nWe asked ChatGPT and Perplexity ${m?.overall?.promptsTotal ?? 5} questions your buyers ask. ${name} came up in ${mine} of ${total} answers.\n\n${lines ? `Who came up instead:\n${lines}\n\n` : ""}${fixes ? `Where we'd start:\n${fixes}\n\n` : ""}Your results: ${url}\n\nThis was a quick check. The full report asks 50 questions across ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude (the first three asked 3 times each), lists the exact pages AI reads before recommending ${top?.name ?? "your competitors"}, and gives you a ranked fix plan with ready-to-paste copy.\n\nGet it here (one-time ${dollars(slots.pro.priceCents)}${slotLine(slots.pro) ? `, early-buyer price: ${slotLine(slots.pro)}` : ""}, 7-day money-back guarantee): ${checkout}\n\nQuestions? Just reply.\n\n— ${env.FOUNDER_NAME}`,
     );
   } else if (r.source === "rerun" && r.parentReportId) {
     const [prev] = await db.select({ score: schema.reports.score }).from(schema.reports).where(eq(schema.reports.id, r.parentReportId));

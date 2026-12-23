@@ -23,7 +23,7 @@ export default function About() {
       published="2026-12-23"
       lead={
         <p>
-          {ONE_LINER} Reports are one-time purchases from $49, and the 60-second check is free.
+          {ONE_LINER} Reports are one-time purchases (current prices on the <Link href="/pricing">pricing page</Link>), and the 60-second check is free.
         </p>
       }
       sources={[{ label: "WhyThem methodology", url: "https://www.whythem.dev/methodology" }]}
