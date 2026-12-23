@@ -31,14 +31,16 @@ export function stripe(): Stripe | null {
 }
 
 /** A short, safe explanation of a Stripe API failure (logged in full on the server). */
-export function describeStripeError(err: unknown): { type: string; message: string } {
-  const e = err as { type?: string; code?: string; message?: string; statusCode?: number };
+export function describeStripeError(err: unknown): { type: string; message: string; detail?: string } {
+  const e = err as { type?: string; code?: string; message?: string; statusCode?: number; param?: string };
   const type = e?.type ?? "UnknownError";
+  // Stripe's own reason (never contains a key; scrubbed anyway) so the owner can see what to fix.
+  const detail = e?.message ? `${e.message.replace(/(sk|rk|pk)_(live|test)_\w+/g, "$1_$2_…")}${e.param ? ` [param: ${e.param}]` : ""}` : undefined;
   console.error("[stripe] API call failed", { type, code: e?.code, status: e?.statusCode, message: e?.message, keyProblem: stripeKeyProblem() });
-  if (type === "StripeAuthenticationError") return { type, message: "Payments are temporarily unavailable (the payment key was rejected). Please try again shortly or email us." };
-  if (type === "StripePermissionError") return { type, message: "Payments are temporarily unavailable (the payment key lacks permission to create checkouts). Please try again shortly or email us." };
-  if (type === "StripeConnectionError" || type === "StripeAPIError") return { type, message: "Couldn't reach the payment provider. Please try again in a moment." };
-  return { type, message: "Couldn't open the payment page. Please try again, or email us and we'll sort it out." };
+  if (type === "StripeAuthenticationError") return { type, detail, message: "Payments are temporarily unavailable (the payment key was rejected). Please try again shortly or email us." };
+  if (type === "StripePermissionError") return { type, detail, message: "Payments are temporarily unavailable (the payment key lacks permission to create checkouts). Please try again shortly or email us." };
+  if (type === "StripeConnectionError" || type === "StripeAPIError") return { type, detail, message: "Couldn't reach the payment provider. Please try again in a moment." };
+  return { type, detail, message: "Couldn't open the payment page. Please try again, or email us and we'll sort it out." };
 }
 
 /**
@@ -54,4 +56,20 @@ export function lineItem(name: string, amountCents: number, description?: string
       product_data: { name, ...(description ? { description } : {}) },
     },
   };
+}
+
+/**
+ * Create a Checkout session; if Stripe rejects one of the optional extras (recovery links, custom text,
+ * customer creation, expiry) on this account, retry once with just the essentials so buyers can still pay.
+ */
+export async function createCheckout(s: Stripe, params: Stripe.Checkout.SessionCreateParams) {
+  try {
+    return await s.checkout.sessions.create(params);
+  } catch (err) {
+    if ((err as { type?: string })?.type !== "StripeInvalidRequestError") throw err;
+    console.error("[stripe] checkout rejected, retrying without optional settings:", (err as Error).message);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { after_expiration, custom_text, customer_creation, expires_at, payment_intent_data, allow_promotion_codes, ...essentials } = params;
+    return await s.checkout.sessions.create(essentials);
+  }
 }

@@ -99,7 +99,7 @@ export function CheckoutFlow(props: {
         }),
       });
       const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
-      if (!res.ok || !data.url) throw new Error(data.error ?? "Couldn't start checkout.");
+      if (!res.ok || !data.url) throw new Error(`${data.error ?? "Couldn't start checkout."}${data.detail ? ` (Stripe says: ${data.detail})` : ""}`);
       window.location.href = data.url;
     } catch (err) {
       setError((err as Error).message);

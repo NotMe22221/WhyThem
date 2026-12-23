@@ -5,7 +5,7 @@ import { getDb, schema } from "@/lib/db";
 import { appUrl, has, isProd } from "@/lib/env";
 import { getReport, kickoff, tokenOk, track } from "@/lib/reports";
 import { PRESETS, TIERS } from "@/lib/pipeline/presets";
-import { describeStripeError, lineItem, stripe } from "@/lib/stripe";
+import { createCheckout, describeStripeError, lineItem, stripe } from "@/lib/stripe";
 import { normalizeDomain } from "@/lib/domains";
 import { slugKey } from "@/lib/analysis/matcher";
 import { fulfillAgency } from "@/lib/fulfill";
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
     }
     let session;
     try {
-      session = await s.checkout.sessions.create({
+      session = await createCheckout(s, {
       mode: "payment",
       line_items: [lineItem(`WhyThem ${tier.name}`, tier.priceCents, `${tier.credits} white-label AI visibility reports. No subscription.`)],
       customer_email: p.data.email,
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
     } catch (err) {
       const e = describeStripeError(err);
       // The order stays "pending" (never paid, never counted).
-      return Response.json({ error: e.message, code: e.type }, { status: 502 });
+      return Response.json({ error: e.message, code: e.type, detail: e.detail }, { status: 502 });
     }
     await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
     await track("checkout_started", { tier: p.data.tier });
@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
   if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
   let session;
   try {
-    session = await s.checkout.sessions.create({
+    session = await createCheckout(s, {
     mode: "payment",
     line_items: items,
     customer_email: p.data.email,
@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const e = describeStripeError(err);
     // The order stays "pending" (never counted) and the draft stays payable, so Pay can simply be pressed again.
-    return Response.json({ error: e.message, code: e.type }, { status: 502 });
+    return Response.json({ error: e.message, code: e.type, detail: e.detail }, { status: 502 });
   }
   await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
   await track("checkout_started", { tier: p.data.tier, domain: r.domain }, r.id);

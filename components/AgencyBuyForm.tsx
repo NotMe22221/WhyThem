@@ -17,7 +17,7 @@ export function AgencyBuyForm({ tier, name, price, note, featured }: { tier: str
         try {
           const res = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tier, email, agencyDomain: site, consent }) });
           const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
-          if (!res.ok || !data.url) throw new Error(data.error ?? "Couldn't start checkout.");
+          if (!res.ok || !data.url) throw new Error(`${data.error ?? "Couldn't start checkout."}${data.detail ? ` (Stripe says: ${data.detail})` : ""}`);
           window.location.href = data.url;
         } catch (err) {
           setError((err as Error).message);
