@@ -36,6 +36,13 @@
       "when": 1797955088541,
       "tag": "0004_consent_optouts",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798071177540,
+      "tag": "0005_security_share_rerun_trial",
+      "breakpoints": true
     }
   ]
 }

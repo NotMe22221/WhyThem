@@ -351,11 +351,16 @@ export async function fulfillAgency(orderId: string, args: { email: string; agen
       [target] = await db.select().from(schema.agencies).where(eq(schema.agencies.id, meta.topUpAgencyId)).limit(1);
     } else {
       const [existingByDomain] = args.agencyDomain ? await db.select().from(schema.agencies).where(eq(schema.agencies.domain, args.agencyDomain)).limit(1) : [];
+      // Top up an existing agency ONLY when the buyer provably belongs to it: the account's own (verified) customer email,
+      // or an email at the agency's own domain (the sign-in link goes to that inbox). Never the editable "Contact email".
       const buyer = email.toLowerCase();
       const buyerDomain = buyer.split("@")[1] ?? "";
+      const [ownerRow] = existingByDomain?.customerId
+        ? await db.select({ email: schema.customers.email }).from(schema.customers).where(eq(schema.customers.id, existingByDomain.customerId))
+        : [];
       const ownsIt =
         !!existingByDomain &&
-        (existingByDomain.contactEmail?.trim().toLowerCase() === buyer || buyerDomain === args.agencyDomain || buyerDomain.endsWith(`.${args.agencyDomain}`));
+        (ownerRow?.email.toLowerCase() === buyer || buyerDomain === args.agencyDomain || buyerDomain.endsWith(`.${args.agencyDomain}`));
       if (ownsIt) target = existingByDomain;
       else if (existingByDomain) {
         await sendAdminAlert(

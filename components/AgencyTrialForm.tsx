@@ -9,13 +9,16 @@ export function AgencyTrialForm() {
   const [site, setSite] = useState("");
   const [company, setCompany] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
-  const [error, setError] = useState<{ msg: string; signin?: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const errId = `${id}-error`;
   if (state === "done")
     return (
       <div className="card p-6" role="status">
         <p className="font-semibold">Check your inbox</p>
-        <p className="mt-1 text-[15px] text-muted">We sent you a sign-in link. Your free white-label report is waiting in your agency dashboard: run it on a prospect you&apos;re pitching.</p>
+        <p className="mt-1 text-[15px] text-muted">
+          We sent a link to confirm your email (it works for 24 hours). Your free white-label report will be ready in your agency dashboard as soon as you
+          confirm: run it on a prospect you&apos;re pitching. If your agency already has an account, the email tells you how to sign in instead.
+        </p>
       </div>
     );
   return (
@@ -28,7 +31,7 @@ export function AgencyTrialForm() {
         const res = await fetch("/api/agency/trial", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, agencyDomain: site, company }) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          setError({ msg: data.error ?? "Something went wrong.", signin: data.signin });
+          setError(data.error ?? "Something went wrong.");
           setState("idle");
           emailRef.current?.focus();
           return;
@@ -74,18 +77,13 @@ export function AgencyTrialForm() {
         </div>
         <input className="hidden" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} aria-hidden />
         <button className="btn-accent w-full sm:col-span-2 lg:col-span-1 lg:w-auto" disabled={state === "busy"}>
-          {state === "busy" ? "Setting up…" : "Get my free report"}
+          {state === "busy" ? "Sending…" : "Get my free report"}
         </button>
       </div>
-      <p className="field-help mt-3">No card. Use your agency email; we&apos;ll send a sign-in link.</p>
+      <p className="field-help mt-3">No card. Use your agency email; we&apos;ll email you a confirm link.</p>
       {error && (
         <p id={errId} role="alert" className="field-error">
-          {error.msg}{" "}
-          {error.signin && (
-            <a className="underline" href="/agency/signin">
-              Sign in
-            </a>
-          )}
+          {error}
         </p>
       )}
     </form>

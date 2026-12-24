@@ -3,7 +3,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import type { Metadata } from "next";
-import { getReport, tokenOk } from "@/lib/reports";
+import { ensureShareToken, getReport, reportAccess } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
 import { pct } from "@/lib/view";
 import { ProgressView } from "@/components/ProgressView";
@@ -29,17 +29,20 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   const { id } = await props.params;
   const sp = await props.searchParams;
   const t = typeof sp.t === "string" ? sp.t : null;
+  const s = typeof sp.s === "string" ? sp.s : null;
   await io();
   const r = await getReport(id);
-  if (!r || !tokenOk(r.accessToken, t)) notFound();
+  const access = r ? reportAccess(r, t, s) : null;
+  if (!r || !access) notFound();
+  const owner = access === "owner";
 
   if (r.status !== "complete" || !r.metrics) {
     return (
       <ProgressView
         estimate="Usually takes about a minute."
-        emailed={!!r.email}
+        emailed={owner && !!r.email}
         id={r.id}
-        token={t!}
+        token={owner ? t! : s!}
         initial={r.progress ?? null}
         title={`Asking AI about ${r.domain}…`}
         domain={r.domain}
@@ -64,9 +67,12 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   const lockedPages = m.outreach.length || m.sources.topUrls.length;
   const moreRivals = Math.max(0, m.brands.length - 1 - rivals.length);
   const moreFixes = Math.max(0, v.fixes.length - 3);
-  const proHref = `/checkout?${new URLSearchParams({ tier: "pro", domain: v.domain, teaser: v.id, tt: t! })}`;
-  const snapHref = `/checkout?${new URLSearchParams({ tier: "snapshot", domain: v.domain, teaser: v.id, tt: t! })}`;
-  const dfyHref = `/checkout?${new URLSearchParams({ tier: "pro", dfy: "1", domain: v.domain, teaser: v.id, tt: t! })}`;
+  // Only the owner's links carry the teaser token (it reuses their competitors and prefills their email at checkout).
+  const own: Record<string, string> = owner ? { teaser: v.id, tt: t! } : {};
+  const proHref = `/checkout?${new URLSearchParams({ tier: "pro", domain: v.domain, ...own })}`;
+  const snapHref = `/checkout?${new URLSearchParams({ tier: "snapshot", domain: v.domain, ...own })}`;
+  const dfyHref = `/checkout?${new URLSearchParams({ tier: "pro", dfy: "1", domain: v.domain, ...own })}`;
+  const shareUrl = `${appUrl}/t/${v.id}?s=${encodeURIComponent(await ensureShareToken(r))}`;
   // Proof: show one real cited page you're missing from; the rest stay locked.
   const cited = m.outreach.length ? m.outreach.map((o) => ({ label: o.title || o.domain, domain: o.domain, type: o.type })) : m.sources.topUrls.map((u) => ({ label: u.title || u.domain, domain: u.domain, type: u.type }));
   const missingFrom = m.outreach.length;
@@ -81,7 +87,8 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
       ? `You're ahead in this quick check. See if that holds on every engine, and how to stay ahead of ${rivals[0].name}.`
       : `See exactly why AI picks ${rivals[0].name}, and how to take that spot.`;
   const quotes = [quote ? { ...quote, about: true } : null, instead ? { ...instead, about: false } : null].filter((q): q is NonNullable<typeof q> => !!q);
-  const planHref = `/p/${v.id}?t=${encodeURIComponent(t!)}`;
+  const planHref = owner ? `/p/${v.id}?t=${encodeURIComponent(t!)}` : null;
+  const bookingUrl = v.whiteLabel?.bookingUrl && /^https?:\/\//i.test(v.whiteLabel.bookingUrl) ? v.whiteLabel.bookingUrl : null;
 
   return (
     <div>
@@ -186,7 +193,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
           </section>
         )}
 
-        {!v.whiteLabel && !r.email && <ResultEmailCapture id={v.id} token={t!} />}
+        {owner && !v.whiteLabel && !r.email && <ResultEmailCapture id={v.id} token={t!} />}
 
         {/* 3. The evidence */}
         <div className="mt-12 grid gap-4 md:grid-cols-2 md:items-start">
@@ -267,22 +274,28 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
         </section>
 
         {/* 4. Keep it */}
-        <section aria-labelledby="t-keep-h" className="no-print card-muted mt-4 grid gap-6 p-5 sm:p-6 md:grid-cols-2 md:gap-10">
+        <section aria-labelledby="t-keep-h" className={`no-print card-muted mt-4 grid gap-6 p-5 sm:p-6 md:gap-10 ${planHref ? "md:grid-cols-2" : ""}`}>
+          {planHref && (
+            <div>
+              <h2 id="t-keep-h" className="text-base font-semibold">
+                Turn these into a plan
+              </h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted">A checklist with due dates you can tick off, add to your calendar, or import into Notion, Trello or Asana.</p>
+              <a href={planHref} className="btn-ghost btn-sm mt-4">
+                Open action plan
+              </a>
+            </div>
+          )}
           <div>
-            <h2 id="t-keep-h" className="text-base font-semibold">
-              Turn these into a plan
+            <h2 id={planHref ? undefined : "t-keep-h"} className="text-base font-semibold">
+              Share this result
             </h2>
-            <p className="mt-1 text-sm leading-relaxed text-muted">A checklist with due dates you can tick off, add to your calendar, or import into Notion, Trello or Asana.</p>
-            <a href={planHref} className="btn-ghost btn-sm mt-4">
-              Open action plan
-            </a>
-          </div>
-          <div>
-            <h2 className="text-base font-semibold">Share this result</h2>
-            <p className="mt-1 text-sm leading-relaxed text-muted">Send it to your co-founder or team, or post it.</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              {owner ? "Send it to your co-founder or team, or post it. Shared links show the results only, never your email." : "Send it to your team, or post it."}
+            </p>
             <ShareBar
               className="mt-4"
-              url={`${appUrl}/t/${v.id}?t=${encodeURIComponent(t!)}`}
+              url={shareUrl}
               title={`${brand}: AI visibility check`}
               text={
                 rivals[0]
@@ -296,8 +309,8 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
         {v.whiteLabel ? (
           <div className="card mt-10 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
             <p className="font-medium">Want the full picture and a fix plan? Talk to {v.whiteLabel.agencyName ?? "us"}.</p>
-            {v.whiteLabel.bookingUrl ? (
-              <a href={v.whiteLabel.bookingUrl} className="btn-primary">
+            {bookingUrl ? (
+              <a href={bookingUrl} className="btn-primary">
                 Book a call
               </a>
             ) : v.whiteLabel.contactEmail ? (
@@ -313,7 +326,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
             </h2>
             <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">Every engine, every question, every cited page, and the exact fixes. Delivered in about 10 minutes.</p>
             <div className="mt-8">
-              <PricingCards domain={v.domain} teaser={{ id: v.id, token: t! }} />
+              <PricingCards domain={v.domain} teaser={owner ? { id: v.id, token: t! } : undefined} />
             </div>
           </section>
         )}

@@ -6,7 +6,7 @@ import { dollars, slotLine } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
 import { getDb, schema } from "@/lib/db";
 import { POSTAL_ADDRESS } from "@/lib/site";
-import { sign } from "@/lib/session";
+import { signFor, signingReady } from "@/lib/session";
 
 async function logEmail(name: "email_sent" | "email_failed" | "email_skipped", to: string, subject: string, error?: string) {
   try {
@@ -20,7 +20,7 @@ async function logEmail(name: "email_sent" | "email_failed" | "email_skipped", t
 
 /** Signed one-click unsubscribe link (no login needed, can't be forged for someone else's address). */
 export function unsubscribeUrl(email: string) {
-  return `${appUrl}/api/unsubscribe?u=${encodeURIComponent(Buffer.from(sign(`unsub:${email.trim().toLowerCase()}`)).toString("base64url"))}`;
+  return `${appUrl}/api/unsubscribe?u=${encodeURIComponent(Buffer.from(signFor("unsub", `unsub:${email.trim().toLowerCase()}`)).toString("base64url"))}`;
 }
 
 export async function isOptedOut(email: string) {
@@ -40,6 +40,10 @@ export async function sendMarketing(to: string, subject: string, text: string) {
   }
   if (!POSTAL_ADDRESS) {
     await logEmail("email_skipped", to, subject, "POSTAL_ADDRESS not set (required in marketing emails)");
+    return false;
+  }
+  if (!signingReady()) {
+    await logEmail("email_skipped", to, subject, "SESSION_SECRET not set (needed to sign the unsubscribe link)");
     return false;
   }
   const unsub = unsubscribeUrl(to);
@@ -81,6 +85,13 @@ export async function sendReportReady(reportId: string) {
   const summary = (r.summary as { headline?: string; summary?: string } | null) ?? {};
   const name = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
   const url = r.kind === "teaser" ? `${appUrl}/t/${r.id}?t=${r.accessToken}` : reportUrl(r);
+  const wl = r.whiteLabel as { agencyName?: string; showPoweredBy?: boolean } | null;
+  if (r.agencyId || wl) {
+    // White-label (agency) reports: neutral, agency-signed, no WhyThem pricing or checkout links.
+    const mail = whiteLabelReadyEmail({ kind: r.kind, domain: r.domain, name, url, planUrl: `${appUrl}/p/${r.id}?t=${r.accessToken}`, headline: summary.headline, agencyName: wl?.agencyName, poweredBy: !!wl?.showPoweredBy });
+    await send(r.email, mail.subject, mail.text);
+    return;
+  }
   if (r.kind === "teaser") {
     const m = r.metrics as {
       overall?: { mentionRate?: number; answersTotal?: number; promptsTotal?: number };
@@ -119,6 +130,25 @@ export async function sendReportReady(reportId: string) {
   }
 }
 
+/** The "report ready" email for agency (white-label) reports. Pure, so it can be tested. */
+export function whiteLabelReadyEmail(x: { kind: string; domain: string; name: string; url: string; planUrl: string; headline?: string; agencyName?: string; poweredBy: boolean }) {
+  const what = x.kind === "teaser" ? "quick AI visibility check" : "AI visibility report";
+  const sender = x.agencyName?.trim() || "Your agency";
+  return {
+    subject: x.agencyName?.trim() ? `${x.agencyName.trim()}: the ${what} for ${x.name} is ready` : `The ${what} for ${x.name} is ready`,
+    text: [
+      "Hi,",
+      `The ${what} for ${x.name} (${x.domain}) is ready:\n${x.url}`,
+      x.headline ? `Headline: ${x.headline}` : "",
+      x.kind === "teaser" ? "" : `Action plan (tick tasks off, add them to a calendar or Notion/Trello/Asana):\n${x.planUrl}`,
+      `— ${sender}`,
+      x.poweredBy ? "Report powered by WhyThem, an independent tool not affiliated with any AI provider." : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  };
+}
+
 export async function sendGenerating(reportId: string) {
   const db = await getDb();
   const [r] = await db.select().from(schema.reports).where(eq(schema.reports.id, reportId));
@@ -131,14 +161,41 @@ export async function sendGenerating(reportId: string) {
 }
 
 export async function sendMagicLink(email: string, url: string) {
-  await send(email, "Your WhyThem sign-in link", `Click to sign in to your agency dashboard (valid for 30 minutes):\n${url}\n\nIf you didn't request this, ignore this email.`);
+  await send(
+    email,
+    "Your WhyThem sign-in link",
+    `Open this link to sign in to your agency dashboard:\n${url}\n\nIt works once, for 30 minutes. Expired? Get a fresh one at ${appUrl}/agency/signin\n\nIf you didn't request this, ignore this email.`,
+  );
 }
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Paid agency pack. (The link comes from lib/fulfill.ts and currently works for 30 minutes.) */
 export async function sendAgencyWelcome(email: string, url: string, credits: number) {
   await send(
     email,
     "Your WhyThem agency pack is ready",
-    `Thanks for buying an agency pack — you have ${credits} white-label reports.\n\nSet up your branding and run your first client report here:\n${url}\n\nTip: start with a prospect you're pitching this month.\n\n— ${env.FOUNDER_NAME}`,
+    `Thanks for buying an agency pack. You have ${plural(credits, "white-label report")}.\n\nSet up your branding and run your first client report here (the link works once, for 30 minutes):\n${url}\n\nExpired? Get a fresh link any time at ${appUrl}/agency/signin with this email address.\n\nTip: start with a prospect you're pitching this month.\n\n— ${env.FOUNDER_NAME}`,
+  );
+}
+
+/** Free agency trial: confirm the email first; the account is created when the link is used. */
+export async function sendAgencyTrialConfirm(email: string, domain: string, url: string) {
+  await send(
+    email,
+    "Confirm your email to start your free white-label report",
+    `Hi,\n\nSomeone (hopefully you) asked for a free WhyThem agency trial for ${domain}.\n\nConfirm your email to open your agency account: 1 free white-label Snapshot report and 5 quick checks, no card needed. Run it on a prospect you're pitching.\n\n${url}\n\nThis link works for 24 hours. After that, request the trial again at ${appUrl}/agencies.\n\nDidn't ask for this? Ignore this email and nothing happens.\n\n— ${env.FOUNDER_NAME}`,
+  );
+}
+
+/** Trial requested for a domain that already has an account (the API answers the same either way, so this goes by email). */
+export async function sendAgencyAlreadyExists(email: string, domain: string, signinUrl: string | null) {
+  await send(
+    email,
+    "Your agency already has a WhyThem account",
+    signinUrl
+      ? `Hi,\n\n${domain} already has a WhyThem agency account, and this email can sign in to it:\n${signinUrl}\n\nThe link works once, for 30 minutes. Expired? Get a fresh one at ${appUrl}/agency/signin\n\n— ${env.FOUNDER_NAME}`
+      : `Hi,\n\nSomeone (hopefully you) asked for a free WhyThem agency trial for ${domain}, but ${domain} already has an agency account, so we didn't open a second one.\n\nAsk the colleague who set it up to sign in at ${appUrl}/agency/signin, or reply to this email and we'll help.\n\nDidn't ask for this? Ignore this email.\n\n— ${env.FOUNDER_NAME}`,
   );
 }
 

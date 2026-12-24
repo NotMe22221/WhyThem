@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { runReport } from "@/lib/pipeline/runner";
@@ -10,11 +10,16 @@ export function newToken() {
   return crypto.randomBytes(24).toString("base64url");
 }
 
-export function tokenOk(expected: string, given: string | null | undefined) {
-  if (!given) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(given);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+export { tokenOk, reportAccess, type Access } from "@/lib/access";
+
+/** The report's read-only share token, created on first use (race-safe: the first writer wins). */
+export async function ensureShareToken(r: { id: string; shareToken?: string | null }): Promise<string> {
+  if (r.shareToken) return r.shareToken;
+  const db = await getDb();
+  const fresh = newToken();
+  await db.update(schema.reports).set({ shareToken: fresh }).where(and(eq(schema.reports.id, r.id), isNull(schema.reports.shareToken)));
+  const [row] = await db.select({ s: schema.reports.shareToken }).from(schema.reports).where(eq(schema.reports.id, r.id));
+  return row?.s ?? fresh;
 }
 
 export async function getReport(id: string) {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { priceToken, shownPriceCents } from "@/lib/price-token";
 import { PRICE_GRACE_MS, honouredPriceCents } from "@/lib/money";
-import { sign } from "@/lib/session";
+import { signFor } from "@/lib/session";
+const sign = (v: string) => signFor("admin", v); // a value signed for another purpose must never pass as a price
 
 describe("signed checkout price token", () => {
   const now = Date.UTC(2026, 11, 29, 12);
@@ -25,7 +26,8 @@ describe("signed checkout price token", () => {
     expect(pay(real.replace(":3900:", ":900:"))).toBe(live); // cents changed after signing
     expect(pay(priceToken("snapshot", 900, now), "pro")).toBe(live); // a Snapshot token can't price Pro
     expect(pay(priceToken("snapshot", 900, now + 10 * 60_000))).toBe(live); // issued in the future
-    expect(pay(sign(`price1:snapshot:900:${now}:x`))).toBe(live); // malformed
+    expect(pay(signFor("price", `price1:snapshot:900:${now}:x`))).toBe(live); // malformed
+    expect(pay(sign(`price1:snapshot:900:${now}`))).toBe(live); // right shape, wrong purpose key
     expect(pay(sign("admin"))).toBe(live); // another signed value from the same key
   });
 

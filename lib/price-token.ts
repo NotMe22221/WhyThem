@@ -1,5 +1,5 @@
 import "server-only";
-import { sign, verify } from "@/lib/session";
+import { signFor, signingReady, verifyFor } from "@/lib/session";
 import { PRICE_GRACE_MS } from "@/lib/money";
 
 /**
@@ -13,12 +13,14 @@ const TAG = "price1";
 const SKEW_MS = 60_000;
 
 export function priceToken(product: PricedProduct, cents: number, now = Date.now()) {
-  return sign(`${TAG}:${product}:${Math.round(cents)}:${now}`);
+  // No signing key: no token, and checkout simply charges the live price.
+  if (!signingReady()) return "";
+  return signFor("price", `${TAG}:${product}:${Math.round(cents)}:${now}`);
 }
 
 /** The price a valid, recent token for `product` vouches for, or undefined (missing, forged, other product, too old). */
 export function shownPriceCents(token: string | undefined | null, product: PricedProduct, now = Date.now()): number | undefined {
-  const v = verify(token);
+  const v = verifyFor("price", token);
   if (!v) return undefined;
   const [tag, p, c, at, ...rest] = v.split(":");
   if (tag !== TAG || p !== product || rest.length) return undefined;

@@ -44,7 +44,8 @@ npm run profit                             # contest-formula profit (add -- --cs
    - Stripe (live mode)
    - Resend, with your sending domain verified
    - Neon (`DATABASE_URL`)
-   - `ADMIN_PASSWORD`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`
+   - `ADMIN_PASSWORD`, `SESSION_SECRET` (32+ random characters, `openssl rand -base64 48`), `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`
+   - Upgrading a deployment that already emailed unsubscribe links (they were signed with the admin password): first set `LEGACY_UNSUB_SECRET` to the CURRENT `ADMIN_PASSWORD` value (or to `STRIPE_WEBHOOK_SECRET` if no password was set), then deploy, then rotate `ADMIN_PASSWORD`. Old unsubscribe links keep working until 2027-04-01 and never reveal anything about the new password.
    - `SUPPORT_EMAIL` and `POSTAL_ADDRESS` (shown in the footer and legal pages; follow-up emails are not sent until `POSTAL_ADDRESS` is set, as CAN-SPAM requires it)
 2. **Database.** Run `npm run db:migrate` against Neon (migrations are in `./drizzle`).
 3. **Stripe webhook.**

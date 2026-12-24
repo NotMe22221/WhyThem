@@ -12,6 +12,18 @@ const schema = z.object({
   FOUNDER_NAME: z.string().default("The WhyThem team"),
   ADMIN_PASSWORD: z.string().optional(),
   ADMIN_EMAIL: z.string().optional(),
+  /**
+   * Root key for signed cookies and links (admin, agency, unsubscribe; one derived key per purpose).
+   * REQUIRED in production, 32+ random characters (`openssl rand -base64 48`). Without it, admin and agency sign-in and
+   * marketing emails fail closed. Never reuse ADMIN_PASSWORD or a Stripe secret here.
+   */
+  SESSION_SECRET: z.string().optional(),
+  /**
+   * The key unsubscribe links were signed with before SESSION_SECRET existed: the value ADMIN_PASSWORD had then (or
+   * STRIPE_WEBHOOK_SECRET if no password was set). Pinned here, separate from the live ADMIN_PASSWORD, so the password
+   * can be rotated without breaking those links. Only verifies old unsubscribe links, until 2027-04-01; never signs.
+   */
+  LEGACY_UNSUB_SECRET: z.string().optional(),
 
   DATABASE_URL: z.string().optional(), // Neon in production; embedded PGlite locally when absent
   PGLITE_DIR: z.string().default(".data/pglite"),
