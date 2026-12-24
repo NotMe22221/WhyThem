@@ -1,10 +1,12 @@
 import "server-only";
 import crypto from "node:crypto";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { env } from "@/lib/env";
+import { appUrl, env } from "@/lib/env";
 import { runReport } from "@/lib/pipeline/runner";
 import type { ReportKind } from "@/lib/pipeline/presets";
+import { sendReportLinks, type ReportLinkItem } from "@/lib/email";
+import { rerunStatus } from "@/lib/rerun";
 
 export function newToken() {
   return crypto.randomBytes(24).toString("base64url");
@@ -164,4 +166,55 @@ export async function track(name: string, props?: Record<string, unknown>, repor
     const db = await getDb();
     await db.insert(schema.events).values({ name, props: props ?? null, reportId: reportId ?? null });
   } catch {}
+}
+
+/** Same answer whether or not we have reports for an address, so /reports can't be used to find out who's a customer. */
+export const RESEND_REPLY = "If we have reports for that address, we've emailed them. Check your inbox (and spam folder) in a minute or two.";
+
+const shortDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
+/** What to say about a report's re-run in the links email. */
+async function rerunLine(r: typeof schema.reports.$inferSelect): Promise<string | null> {
+  const st = await rerunStatus(r);
+  if (st.state === "early") return `opens ${shortDay(st.availableFrom)}`;
+  if (st.state === "available") return `open now, until ${shortDay(st.until)} (start it from the report)`;
+  if (st.state === "used") return `done, see what changed: ${appUrl}/r/${st.childId}?t=${st.childToken}#changes`;
+  if (st.state === "expired") return "the re-run window has closed";
+  return null;
+}
+
+/**
+ * Email every report we have for this address to that address: paid reports (with plan and re-run status) and the
+ * five most recent free checks. Sends nothing when there are none.
+ */
+export async function emailReportLinks(email: string) {
+  const db = await getDb();
+  const R = schema.reports;
+  const rows = await db
+    .select()
+    .from(R)
+    .where(and(sql`lower(${R.email}) = ${email.trim().toLowerCase()}`, inArray(R.kind, ["teaser", "snapshot", "pro"]), notInArray(R.status, ["draft", "awaiting_payment", "failed"])))
+    .orderBy(desc(R.createdAt))
+    .limit(40);
+  const base = appUrl;
+  const paid = rows.filter((r) => r.kind !== "teaser");
+  const free = rows.filter((r) => r.kind === "teaser" && r.status === "complete").slice(0, 5);
+  const items: ReportLinkItem[] = [];
+  for (const r of [...paid, ...free]) {
+    const brand = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
+    const done = r.status === "complete";
+    const teaser = r.kind === "teaser";
+    items.push({
+      kind: r.kind,
+      domain: r.domain,
+      brand,
+      date: r.completedAt ?? r.createdAt,
+      url: `${base}/${teaser ? "t" : "r"}/${r.id}?t=${r.accessToken}`,
+      planUrl: done ? `${base}/p/${r.id}?t=${r.accessToken}` : null,
+      rerun: done && !teaser ? await rerunLine(r) : null,
+      building: !done,
+    });
+  }
+  await track("report_links_requested", { reports: items.length });
+  return sendReportLinks(email, items);
 }

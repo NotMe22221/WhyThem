@@ -51,6 +51,7 @@ export function SiteFooter() {
             <Column title="Company">
               <li><Link href="/about" className={link}>About</Link></li>
               <li><Link href="/methodology" className={link}>Methodology</Link></li>
+              <li><Link href="/reports" className={link}>Find my reports</Link></li>
               <li><Link href="/agency/signin" className={link}>Agency sign-in</Link></li>
             </Column>
             <Column title="Legal">

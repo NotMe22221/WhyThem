@@ -1,8 +1,8 @@
 import "server-only";
 import crypto from "node:crypto";
-import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { appUrl, env } from "@/lib/env";
+import { appUrl, env, isProd } from "@/lib/env";
 import { stripe } from "@/lib/stripe";
 import { track } from "@/lib/reports";
 import { isOptedOut, sendMarketing } from "@/lib/email";
@@ -12,6 +12,9 @@ import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { upgradeCreditCents } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
 import { TIERS } from "@/lib/pipeline/presets";
+import { RERUN_FROM_DAYS, RERUN_UNTIL_DAYS, rerunEntitled, rerunWindow } from "@/lib/rerun";
+import { gateReportPlan } from "@/lib/plan-free";
+import { toView } from "@/lib/view-load";
 
 /*
  * Follow-up emails. Every send is opt-in (free-check leads who ticked the box, people who ticked it at checkout)
@@ -178,29 +181,93 @@ export async function markHandFollowUp(reportId: string) {
   return true;
 }
 
-/** Buyers: a Snapshot→Pro upgrade offer (day 2–7) and a feedback/testimonial ask (day 3–14). Once each. */
+export type RerunStep = "rerun_open" | "rerun_mid" | "rerun_last";
+
+/**
+ * Which re-run reminder is due for a report this old (ms since delivery). Each goes once per report, only while the
+ * re-run is unused, and only inside its own window, so a late cron never sends two close together:
+ * open (day 7 to 21), mid (day 30 to 40), last (day 53 until the window closes on day 60). Pure, so it's unit-tested.
+ */
+export function dueRerunStep(age: number, sent: ReadonlySet<string>, used: boolean, fromDays = RERUN_FROM_DAYS): RerunStep | null {
+  if (used || age >= RERUN_UNTIL_DAYS * D) return null;
+  if (age >= 53 * D) return sent.has("rerun_last") ? null : "rerun_last";
+  if (age >= 30 * D && age < 40 * D) return sent.has("rerun_mid") ? null : "rerun_mid";
+  if (age >= fromDays * D && age < (fromDays + 14) * D) return sent.has("rerun_open") ? null : "rerun_open";
+  return null;
+}
+
+const longDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
+/** Re-run reminder emails. Pure. They report real plan progress and the real closing date, nothing invented. */
+export function rerunEmail(
+  step: RerunStep,
+  x: { brand: string; kind: string; done: number; total: number; reportUrl: string; planUrl: string; until: Date; now: number },
+) {
+  const what = x.kind === "pro" ? "free re-run" : "included re-run";
+  const progress = `Your plan shows ${x.done} of ${x.total} task${x.total === 1 ? "" : "s"} done.`;
+  const links = `Run it from your report (the button is at the top): ${x.reportUrl}#rerun\nYour action plan: ${x.planUrl}`;
+  const close = longDay(x.until);
+  if (step === "rerun_open")
+    return {
+      subject: `Your ${what} for ${x.brand} is open`,
+      text: `Hi,\n\nYour ${what} for ${x.brand} is open. It asks the same questions on the same engines again and shows what changed, with small run-to-run noise called out as noise.\n\nIt's best run after you've shipped at least one fix. ${progress}\n\n${links}\n\nIt's open until ${close}. We'll remind you before it closes.\n\n${sign}`,
+    };
+  if (step === "rerun_mid")
+    return {
+      subject: `${x.brand}: your re-run is still unused`,
+      text: `Hi,\n\nA reminder that your ${what} for ${x.brand} hasn't been used yet. ${progress} If you've shipped a fix, running it now shows whether AI answers have changed since your report.\n\n${links}\n\nIt's open until ${close}.\n\n${sign}`,
+    };
+  const days = Math.max(1, Math.ceil((x.until.getTime() - x.now) / D));
+  return {
+    subject: `Your re-run for ${x.brand} closes on ${close}`,
+    text: `Hi,\n\nYour re-run closes on ${close} (${days} day${days === 1 ? "" : "s"} left). After that it can't be started. ${progress}\n\n${links}\n\n${sign}`,
+  };
+}
+
+/** Plan progress for the re-run emails: ticked tasks out of the tasks the plan shows. */
+function planProgress(row: typeof schema.reports.$inferSelect) {
+  const tasks = gateReportPlan(toView(row)).filter((t) => !t.locked);
+  const state = row.planState ?? {};
+  return { done: tasks.filter((t) => state[t.id]).length, total: tasks.length };
+}
+
+/**
+ * Buyers: a Snapshot→Pro upgrade offer (day 2–7), a feedback/testimonial ask (day 3–14) and the re-run reminders
+ * (day 7, 30 and 53, while the re-run is unused). Once each. Re-run and upgrade children never get the upgrade offer
+ * or a second feedback ask.
+ */
 async function runBuyers(now: number, budget: { left: number }, slots: Slots) {
   const db = await getDb();
   const R = schema.reports;
   const O = schema.orders;
   const rows = await db
-    .select({ id: R.id, kind: R.kind, email: R.email, domain: R.domain, accessToken: R.accessToken, metrics: R.metrics, completedAt: R.completedAt, source: R.source, orderId: R.orderId })
+    .select({ r: R, addons: O.addons })
     .from(R)
     .innerJoin(O, eq(O.id, R.orderId))
-    .where(and(eq(O.status, "paid"), isNotNull(R.email), isNotNull(R.completedAt), gte(R.completedAt, new Date(now - 14 * D)), lte(R.completedAt, new Date(now - 2 * D))))
-    .limit(300);
-  for (const r of rows) {
+    .where(
+      and(
+        inArray(O.status, isProd ? ["paid"] : ["paid", "dev_unpaid"]),
+        eq(R.status, "complete"),
+        isNotNull(R.email),
+        isNotNull(R.completedAt),
+        gte(R.completedAt, new Date(now - RERUN_UNTIL_DAYS * D)),
+        lte(R.completedAt, new Date(now - 2 * D)),
+      ),
+    )
+    .limit(500);
+  for (const { r, addons } of rows) {
     if (budget.left <= 0) return;
     const ek = emailKey(r.email!);
     const sent = await sentSteps(ek);
     const age = now - r.completedAt!.getTime();
     const brand = (r.metrics as TeaserMetrics | null)?.site?.brandName ?? r.domain;
     const reportLink = `${appUrl}/r/${r.id}?t=${r.accessToken}`;
+    const child = r.source === "rerun" || r.source === "upgrade";
     let step: string | null = null;
     let mail: { subject: string; text: string } | null = null;
     const upStep = `upgrade:${r.id}`;
     const fbStep = `feedback:${r.id}`;
-    if (r.kind === "snapshot" && age < 7 * D && !sent.has(upStep)) {
+    if (r.kind === "snapshot" && !child && !r.agencyId && age < 7 * D && !sent.has(upStep)) {
       const [done] = await db.select({ id: R.id }).from(R).where(and(eq(R.parentReportId, r.id), eq(R.source, "upgrade"))).limit(1);
       if (!done) {
         step = upStep;
@@ -213,7 +280,17 @@ async function runBuyers(now: number, budget: { left: number }, slots: Slots) {
         };
       }
     }
-    if (!step && r.kind !== "teaser" && age >= 3 * D && !sent.has(fbStep)) {
+    if (!step && rerunEntitled(r, addons)) {
+      const [used] = await db.select({ id: R.id }).from(R).where(and(eq(R.parentReportId, r.id), eq(R.source, "rerun"))).limit(1);
+      const mine = new Set([...sent].filter((x) => x.endsWith(`:${r.id}`)).map((x) => x.slice(0, x.indexOf(":"))));
+      const rs = dueRerunStep(age, mine, !!used);
+      if (rs) {
+        step = `${rs}:${r.id}`;
+        const { until } = rerunWindow(r.completedAt!);
+        mail = rerunEmail(rs, { brand, kind: r.kind, ...planProgress(r), reportUrl: reportLink, planUrl: `${appUrl}/p/${r.id}?t=${r.accessToken}`, until, now });
+      }
+    }
+    if (!step && !child && r.kind !== "teaser" && age >= 3 * D && age < 14 * D && !sent.has(fbStep)) {
       step = fbStep;
       mail = {
         subject: `Was the ${brand} report useful?`,

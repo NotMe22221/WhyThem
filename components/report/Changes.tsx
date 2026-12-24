@@ -1,62 +1,72 @@
 import type { ViewReport } from "@/lib/view";
-import { pct } from "@/lib/view";
+import { compareRuns, scopeLine, type Change } from "@/lib/compare";
+import { gateReportPlan } from "@/lib/plan-free";
+import { PlanLink } from "@/components/PlanChecklist";
 import { engineLabel } from "./parts";
 
-function Delta({ now, before, points = false, suffix = "" }: { now: number; before: number; points?: boolean; suffix?: string }) {
-  // Difference of the rounded values, so "42% → 40%" always reads "-2".
-  const d = points ? Math.round(now) - Math.round(before) : Math.round(now * 100) - Math.round(before * 100);
-  const cls = d > 0 ? "text-emerald-700" : d < 0 ? "text-red-700" : "text-muted";
+const pctOf = (c: { k: number; n: number }) => `${c.n ? Math.round((c.k / c.n) * 100) : 0}%`;
+
+/** A clear change is coloured with an arrow; anything within run-to-run noise is grey with "±". */
+function Delta({ c }: { c: Change }) {
+  if (!c.clear)
+    return (
+      <span className="text-sm text-muted">
+        ± {Math.abs(c.points)} pts <span className="text-xs">(normal variation)</span>
+      </span>
+    );
+  const up = c.points > 0;
   return (
-    <span className={`text-sm font-medium ${cls}`}>
-      {d > 0 ? "▲ +" : d < 0 ? "▼ " : "± "}
-      {d}
-      {points ? "" : " pts"}
-      {suffix}
+    <span className={`text-sm font-medium ${up ? "text-emerald-700" : "text-red-700"}`}>
+      {up ? "▲ +" : "▼ "}
+      {c.points} pts <span className="text-xs font-normal">(clear change)</span>
     </span>
   );
 }
 
-/** "What changed" section for a re-run, compared with the original report. */
+/** "What changed" section for a re-run, compared with the original report on like-for-like data only. */
 export function Changes({ now, before }: { now: ViewReport; before: ViewReport }) {
-  const m = now.metrics;
-  const b = before.metrics;
   const date = new Date(before.completedAt ?? before.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric" });
-  const engines = Object.keys(m.engines).filter((e) => m.engines[e]?.answers && b.engines[e]?.answers);
-  const prevBrand = new Map(b.brands.map((x) => [x.key, x]));
-  const comparable = m.brands.filter((x) => prevBrand.has(x.key));
-  // Top competitors plus you, wherever you rank.
-  const brands = [...comparable.filter((x) => !x.isTarget).slice(0, 5), ...comparable.filter((x) => x.isTarget)].sort((x, y) => y.sov - x.sov);
-  const prevWin = new Map(b.prompts.map((p) => [p.text, p.winnerIsTarget]));
-  const nowWon = m.prompts.filter((p) => p.winnerIsTarget && prevWin.get(p.text) === false);
-  const nowLost = m.prompts.filter((p) => !p.winnerIsTarget && prevWin.get(p.text) === true);
+  const c = compareRuns(before, now, engineLabel);
   const prevTech = new Map(before.tech.map((t) => [t.id, t.status]));
   const fixedTech = now.tech.filter((t) => t.status === "pass" && prevTech.get(t.id) === "fail");
-  const doneTasks = Object.values(before.planState ?? {}).filter(Boolean).length;
+  const beforeTasks = new Set(gateReportPlan(before).map((t) => t.id));
+  const doneBefore = Object.entries(before.planState ?? {}).filter(([k, v]) => v && beforeTasks.has(k)).length;
+  const open = gateReportPlan(now).filter((t) => !t.locked && !now.planState?.[t.id]).length;
+  const scoreDiff = now.score - before.score;
 
   return (
     <section id="changes" className="scroll-mt-12 border-b border-line/70 py-14">
       <p className="eyebrow">Re-run</p>
       <h2 className="mt-2 text-2xl font-semibold tracking-tight">What changed since {date}</h2>
-      <p className="mt-2 max-w-3xl text-sm text-muted">
-        Same {m.prompts.length} buyer questions, same competitors, asked again on the same engines.
-        {doneTasks ? ` You ticked off ${doneTasks} task${doneTasks === 1 ? "" : "s"} in your action plan since the first report.` : ""} AI answers vary from run to run, so treat
-        small changes (a few points) as noise and look at the overall direction.
+      <p className="mt-3 max-w-3xl text-lg font-medium leading-snug text-balance">{c.verdict}</p>
+      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+        {scopeLine(c)} AI answers vary from run to run, so a change only counts as clear when it&apos;s bigger than that noise (a 95% significance test).
+        Smaller moves are shown in grey.
+        {doneBefore ? ` You ticked off ${doneBefore} task${doneBefore === 1 ? "" : "s"} in your action plan before this re-run.` : ""}
       </p>
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="AI Visibility Score" now={`${before.score} → ${now.score}`} delta={<Delta now={now.score} before={before.score} points />} />
-        <Kpi label="Mentioned in" now={`${pct(b.overall.mentionRate)} → ${pct(m.overall.mentionRate)}`} delta={<Delta now={m.overall.mentionRate} before={b.overall.mentionRate} />} />
-        <Kpi label="Share of voice" now={`${pct(b.overall.sov)} → ${pct(m.overall.sov)}`} delta={<Delta now={m.overall.sov} before={b.overall.sov} />} />
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        <Kpi label="Answers that mention you" value={`${pctOf(c.overall.before)} → ${pctOf(c.overall.now)}`} sub={`${c.overall.before.k} of ${c.overall.before.n} → ${c.overall.now.k} of ${c.overall.now.n} answers`} delta={<Delta c={c.overall} />} />
+        {c.ownCitations ? (
+          <Kpi
+            label="AI citations of your own site"
+            value={`${pctOf(c.ownCitations.before)} → ${pctOf(c.ownCitations.now)}`}
+            sub="Share of answers that link to your site"
+            delta={<Delta c={c.ownCitations} />}
+          />
+        ) : null}
         <Kpi
-          label="Questions won"
-          now={`${b.overall.promptsWon} → ${m.overall.promptsWon}`}
-          delta={<Delta now={m.overall.promptsWon} before={b.overall.promptsWon} points />}
+          label="AI Visibility Score"
+          value={`${before.score} → ${now.score}`}
+          sub="Covers every question in each run, so it isn't tested for chance"
+          delta={<span className="text-sm text-muted">{scoreDiff > 0 ? `+${scoreDiff}` : scoreDiff === 0 ? "±0" : scoreDiff}</span>}
         />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div role="region" aria-label="Mentions by engine" tabIndex={0} className="card overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <caption className="border-b border-line p-3 text-left text-sm font-medium">Mentions by engine</caption>
+      {c.engines.length > 0 && (
+        <div role="region" aria-label="Mentions by engine" tabIndex={0} className="card mt-6 overflow-x-auto">
+          <table className="w-full min-w-[30rem] text-left text-sm">
+            <caption className="border-b border-line p-3 text-left text-sm font-medium">Answers that mention you, by engine</caption>
             <thead className="text-xs text-muted">
               <tr>
                 <th className="p-3">Engine</th>
@@ -66,79 +76,85 @@ export function Changes({ now, before }: { now: ViewReport; before: ViewReport }
               </tr>
             </thead>
             <tbody>
-              {engines.map((e) => (
-                <tr key={e} className="border-t border-line/60">
-                  <td className="p-3">{engineLabel(e)}</td>
-                  <td className="p-3">{pct(b.engines[e].mentionRate)}</td>
-                  <td className="p-3">{pct(m.engines[e].mentionRate)}</td>
-                  <td className="p-3">
-                    <Delta now={m.engines[e].mentionRate} before={b.engines[e].mentionRate} />
-                  </td>
-                </tr>
-              ))}
+              {c.engines.map((e) => {
+                const d = c.perEngine[e];
+                return (
+                  <tr key={e} className="border-t border-line/60">
+                    <td className="p-3">{engineLabel(e)}</td>
+                    <td className="p-3 tabular-nums">
+                      {pctOf(d.before)} <span className="text-xs text-muted">({d.before.k}/{d.before.n})</span>
+                    </td>
+                    <td className="p-3 tabular-nums">
+                      {pctOf(d.now)} <span className="text-xs text-muted">({d.now.k}/{d.now.n})</span>
+                    </td>
+                    <td className="p-3">
+                      <Delta c={d} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        <div role="region" aria-label="Share of voice, you vs competitors" tabIndex={0} className="card overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <caption className="border-b border-line p-3 text-left text-sm font-medium">Share of voice, you vs competitors</caption>
-            <thead className="text-xs text-muted">
-              <tr>
-                <th className="p-3">Brand</th>
-                <th className="p-3">Before</th>
-                <th className="p-3">Now</th>
-                <th className="p-3">Change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {brands.map((x) => (
-                <tr key={x.key} className={`border-t border-line/60 ${x.isTarget ? "bg-stone-50 font-semibold" : ""}`}>
-                  <td className="p-3">
-                    {x.name}
-                    {x.isTarget ? " (you)" : ""}
-                  </td>
-                  <td className="p-3">{pct(prevBrand.get(x.key)!.sov)}</td>
-                  <td className="p-3">{pct(x.sov)}</td>
-                  <td className="p-3">
-                    <Delta now={x.sov} before={prevBrand.get(x.key)!.sov} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      )}
 
-      {(nowWon.length > 0 || nowLost.length > 0 || fixedTech.length > 0) && (
+      {(c.more.length > 0 || c.less.length > 0 || fixedTech.length > 0) && (
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
-          {nowWon.length > 0 && <List title="Questions you now win" items={nowWon.map((p) => p.text)} tone="good" />}
-          {nowLost.length > 0 && <List title="Questions you no longer win" items={nowLost.map((p) => `${p.text} (now ${p.winner ?? "—"})`)} tone="bad" />}
-          {fixedTech.length > 0 && <List title="Technical checks now passing" items={fixedTech.map((t) => t.label)} tone="good" />}
+          {c.more.length > 0 && <QList title="Questions where you're now mentioned more" items={c.more} tone="good" />}
+          {c.less.length > 0 && <QList title="Questions where you're now mentioned less" items={c.less} tone="bad" />}
+          {fixedTech.length > 0 && (
+            <div className="card p-5">
+              <p className="text-sm font-medium text-emerald-800">Technical checks now passing</p>
+              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm">
+                {fixedTech.map((t) => (
+                  <li key={t.id}>{t.label}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
+      )}
+
+      {open > 0 && (
+        <p className="mt-6 text-sm">
+          <span className="font-medium">
+            Still open: {open} task{open === 1 ? "" : "s"}.
+          </span>{" "}
+          <PlanLink id={now.id} className="text-muted underline decoration-line-strong underline-offset-4 hover:text-foreground">
+            Open the action plan
+          </PlanLink>
+        </p>
       )}
     </section>
   );
 }
 
-function Kpi({ label, now, delta }: { label: string; now: string; delta: React.ReactNode }) {
+function Kpi({ label, value, sub, delta }: { label: string; value: string; sub: string; delta: React.ReactNode }) {
   return (
     <div className="card p-4">
       <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 text-xl font-semibold">{now}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
       <p className="mt-1">{delta}</p>
+      <p className="mt-1 text-xs text-muted">{sub}</p>
     </div>
   );
 }
 
-function List({ title, items, tone }: { title: string; items: string[]; tone: "good" | "bad" }) {
+function QList({ title, items, tone }: { title: string; items: (Change & { text: string })[]; tone: "good" | "bad" }) {
   return (
-    <div className="card p-5">
+    <div className="card min-w-0 p-5">
       <p className={`text-sm font-medium ${tone === "good" ? "text-emerald-800" : "text-red-800"}`}>{title}</p>
-      <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm">
-        {items.slice(0, 8).map((i) => (
-          <li key={i}>{i}</li>
+      <ul className="mt-3 space-y-2.5 text-sm">
+        {items.slice(0, 8).map((q) => (
+          <li key={q.text} className="[overflow-wrap:anywhere]">
+            {q.text}
+            <span className="mt-0.5 block text-xs text-muted">
+              {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers · {q.clear ? "clear change" : "small, may be noise"}
+            </span>
+          </li>
         ))}
       </ul>
+      {items.length > 8 && <p className="mt-2 text-xs text-muted">and {items.length - 8} more</p>}
     </div>
   );
 }
