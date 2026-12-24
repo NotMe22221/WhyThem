@@ -1,23 +1,47 @@
 import { describe, expect, it } from "vitest";
 import { whiteLabelReadyEmail } from "@/lib/email";
 
-const base = { domain: "client.com", name: "Client", url: "https://x/r/1?t=a", planUrl: "https://x/p/1?t=a", headline: "AI picks Rival", poweredBy: false };
+const base = {
+  domain: "client.com",
+  name: "Client",
+  clientUrl: "https://x/r/1?s=share",
+  teamPlanUrl: "https://x/p/1?s=share",
+  ownerUrl: "https://x/r/1?t=owner",
+  headline: "AI picks Rival",
+  dashboard: true,
+};
 
-describe("white-label report emails", () => {
-  it("are signed by the agency and carry no WhyThem pricing, checkout or founder signature", () => {
-    const m = whiteLabelReadyEmail({ ...base, kind: "teaser", agencyName: "Acme Digital" });
-    expect(m.subject).toBe("Acme Digital: the quick AI visibility check for Client is ready");
-    expect(m.text).toContain("— Acme Digital");
-    expect(m.text).not.toMatch(/\$|checkout|WhyThem|money-back|Pro Report/i);
+describe("white-label report ready email (the agency is the reader)", () => {
+  it("says which link goes to the client, which to their team and which the agency keeps", () => {
+    const m = whiteLabelReadyEmail({ ...base, kind: "snapshot" });
+    expect(m.subject).toBe("The Snapshot for client.com is ready");
+    expect(m.text).toContain("The Snapshot for Client (client.com) is ready.");
+    expect(m.text).toContain("Send your client this read-only link (your branding, no WhyThem):\nhttps://x/r/1?s=share");
+    expect(m.text).toContain("Plan link for their team (they can tick tasks off; progress is shared):\nhttps://x/p/1?s=share");
+    expect(m.text).toContain("Your owner link (keep this one for yourself):\nhttps://x/r/1?t=owner");
+    expect(m.text).toContain("Headline: AI picks Rival");
+    expect(m.text).toContain("/agency");
   });
-  it("include the action plan for full reports, and the powered-by line only when the agency allows it", () => {
-    const m = whiteLabelReadyEmail({ ...base, kind: "snapshot", agencyName: "Acme Digital", poweredBy: true });
-    expect(m.text).toContain(base.planUrl);
-    expect(m.text).toContain("not affiliated with any AI provider");
-  });
-  it("fall back to a neutral sender without an agency name", () => {
+  it("puts the read-only link first, so the owner link isn't the one forwarded by mistake", () => {
     const m = whiteLabelReadyEmail({ ...base, kind: "pro" });
-    expect(m.subject).toBe("The AI visibility report for Client is ready");
-    expect(m.text).toContain("— Your agency");
+    expect(m.text.indexOf("?s=share")).toBeLessThan(m.text.indexOf("?t=owner"));
+    expect(m.subject).toBe("The Pro Report for client.com is ready");
+  });
+  it("carries no pricing, checkout or upsell", () => {
+    for (const kind of ["teaser", "snapshot", "pro"]) {
+      const m = whiteLabelReadyEmail({ ...base, kind });
+      expect(m.subject + m.text).not.toMatch(/\$|checkout|upgrade|money-back|refer/i);
+    }
+  });
+  it("quick checks have no team plan link; a report without an agency account has no dashboard line", () => {
+    const m = whiteLabelReadyEmail({ ...base, kind: "teaser", clientUrl: "https://x/t/1?s=share", dashboard: false });
+    expect(m.subject).toBe("The quick check for client.com is ready");
+    expect(m.text).toContain("https://x/t/1?s=share");
+    expect(m.text).not.toContain("/p/1");
+    expect(m.text).not.toContain("/agency");
+  });
+  it("doesn't repeat the domain when the brand name is the domain", () => {
+    const m = whiteLabelReadyEmail({ ...base, kind: "snapshot", name: "client.com" });
+    expect(m.text).toContain("The Snapshot for client.com is ready.");
   });
 });

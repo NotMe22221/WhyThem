@@ -87,10 +87,23 @@ export async function sendReportReady(reportId: string) {
   const summary = (r.summary as { headline?: string; summary?: string } | null) ?? {};
   const name = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
   const url = r.kind === "teaser" ? `${appUrl}/t/${r.id}?t=${r.accessToken}` : reportUrl(r);
-  const wl = r.whiteLabel as { agencyName?: string; showPoweredBy?: boolean } | null;
+  const wl = r.whiteLabel as { agencyName?: string } | null;
   if (r.agencyId || wl) {
-    // White-label (agency) reports: neutral, agency-signed, no WhyThem pricing or checkout links.
-    const mail = whiteLabelReadyEmail({ kind: r.kind, domain: r.domain, name, url, planUrl: `${appUrl}/p/${r.id}?t=${r.accessToken}`, headline: summary.headline, agencyName: wl?.agencyName, poweredBy: !!wl?.showPoweredBy });
+    // White-label (agency) reports: the reader is the agency (the dashboard tells them to use their own address), so
+    // the email hands them the client's read-only link (their branding), the team plan link and their owner link.
+    // No WhyThem pricing or checkout links.
+    const { ensureShareToken } = await import("@/lib/reports");
+    const s = await ensureShareToken(r);
+    const mail = whiteLabelReadyEmail({
+      kind: r.kind,
+      domain: r.domain,
+      name,
+      clientUrl: `${appUrl}/${r.kind === "teaser" ? "t" : "r"}/${r.id}?s=${s}`,
+      teamPlanUrl: `${appUrl}/p/${r.id}?s=${s}`,
+      ownerUrl: url,
+      headline: summary.headline,
+      dashboard: !!r.agencyId,
+    });
     await send(r.email, mail.subject, mail.text);
     return;
   }
@@ -148,21 +161,37 @@ export function rerunReadyEmail(x: { name: string; url: string; before: RunLike[
 }
 
 /** One line per report for the "email me my links" email. Pure. */
-export type ReportLinkItem = { kind: string; domain: string; brand: string; date: Date; url: string; planUrl?: string | null; rerun?: string | null; building?: boolean; isRerun?: boolean };
+export type ReportLinkItem = {
+  kind: string;
+  domain: string;
+  brand: string;
+  date: Date;
+  url: string;
+  planUrl?: string | null;
+  rerun?: string | null;
+  building?: boolean;
+  isRerun?: boolean;
+  /** For a re-run or an upgrade: the date of the report it follows (listed just above it). */
+  follows?: { date: Date; how: "rerun" | "upgrade" } | null;
+};
 
 export function reportLinksEmail(items: ReportLinkItem[]) {
   const paid = items.filter((i) => i.kind !== "teaser");
   const free = items.filter((i) => i.kind === "teaser");
   const kindName = (k: string) => (k === "pro" ? "Pro Report" : k === "snapshot" ? "Snapshot" : "Free check");
-  const block = (i: ReportLinkItem) =>
-    [
-      `${i.brand} (${i.domain}) · ${kindName(i.kind)}${i.isRerun ? " re-run" : ""} · ${longDay(i.date)}${i.building ? " · still building" : ""}`,
-      `  Report: ${i.url}`,
-      i.planUrl ? `  Action plan: ${i.planUrl}` : "",
-      i.rerun ? `  Re-run: ${i.rerun}` : "",
+  const block = (i: ReportLinkItem) => {
+    const pad = i.follows ? "      " : "  ";
+    return [
+      `${i.follows ? "  ↳ " : ""}${i.brand} (${i.domain}) · ${kindName(i.kind)}${i.isRerun ? " re-run" : ""} · ${longDay(i.date)}${i.building ? " · still building" : ""}${
+        i.follows ? ` (${i.follows.how === "upgrade" ? "upgraded from your" : "re-run of your"} ${longDay(i.follows.date)} ${i.follows.how === "upgrade" ? "Snapshot" : "report"})` : ""
+      }`,
+      `${pad}Report: ${i.url}`,
+      i.planUrl ? `${pad}Action plan: ${i.planUrl}` : "",
+      i.rerun ? `${pad}Re-run: ${i.rerun}` : "",
     ]
       .filter(Boolean)
       .join("\n");
+  };
   const sections = [
     paid.length ? `Your reports:\n\n${paid.map(block).join("\n\n")}` : "",
     free.length ? `${paid.length ? "Your recent free checks" : "Your free checks"}:\n\n${free.map(block).join("\n\n")}` : "",
@@ -180,19 +209,37 @@ export async function sendReportLinks(to: string, items: ReportLinkItem[]) {
   return send(to, mail.subject, mail.text);
 }
 
-/** The "report ready" email for agency (white-label) reports. Pure, so it can be tested. */
-export function whiteLabelReadyEmail(x: { kind: string; domain: string; name: string; url: string; planUrl: string; headline?: string; agencyName?: string; poweredBy: boolean }) {
-  const what = x.kind === "teaser" ? "quick AI visibility check" : "AI visibility report";
-  const sender = x.agencyName?.trim() || "Your agency";
+/**
+ * The "report ready" email for agency (white-label) reports, written for the agency: which link goes to the client
+ * (read-only, their branding), which to the client's team, and which one they keep. No WhyThem pricing or checkout.
+ * Pure, so it can be tested.
+ */
+export function whiteLabelReadyEmail(x: {
+  kind: string;
+  domain: string;
+  name: string;
+  /** Read-only ?s= link to the report (/r, or /t for a quick check). */
+  clientUrl: string;
+  /** Read-only ?s= link to the action plan (team members can tick tasks off). */
+  teamPlanUrl: string;
+  /** The agency's own ?t= link. */
+  ownerUrl: string;
+  headline?: string;
+  /** Link the agency dashboard (agency-account reports). */
+  dashboard?: boolean;
+}) {
+  const what = x.kind === "teaser" ? "quick check" : x.kind === "pro" ? "Pro Report" : "Snapshot";
+  const client = x.name && x.name.toLowerCase() !== x.domain.toLowerCase() ? `${x.name} (${x.domain})` : x.domain;
   return {
-    subject: x.agencyName?.trim() ? `${x.agencyName.trim()}: the ${what} for ${x.name} is ready` : `The ${what} for ${x.name} is ready`,
+    subject: `The ${what} for ${x.domain} is ready`,
     text: [
       "Hi,",
-      `The ${what} for ${x.name} (${x.domain}) is ready:\n${x.url}`,
-      x.headline ? `Headline: ${x.headline}` : "",
-      x.kind === "teaser" ? "" : `Action plan (tick tasks off, add them to a calendar or Notion/Trello/Asana):\n${x.planUrl}`,
-      `— ${sender}`,
-      x.poweredBy ? "Report powered by WhyThem, an independent tool not affiliated with any AI provider." : "",
+      `The ${what} for ${client} is ready.${x.headline ? `\n\nHeadline: ${x.headline}` : ""}`,
+      `Send your client this read-only link (your branding, no WhyThem):\n${x.clientUrl}`,
+      x.kind === "teaser" ? "" : `Plan link for their team (they can tick tasks off; progress is shared):\n${x.teamPlanUrl}`,
+      `Your owner link (keep this one for yourself):\n${x.ownerUrl}`,
+      x.dashboard ? `All your client reports are in your dashboard: ${appUrl}/agency` : "",
+      `— ${env.FOUNDER_NAME}`,
     ]
       .filter(Boolean)
       .join("\n\n"),

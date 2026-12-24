@@ -9,7 +9,7 @@ const dir = vi.hoisted(() => {
   delete process.env.DATABASE_URL;
   return d;
 });
-const sent = vi.hoisted(() => [] as { to: string; items: { domain: string; url: string }[] }[]);
+const sent = vi.hoisted(() => [] as { to: string; items: { domain: string; url: string; follows?: { date: Date; how: string } | null }[] }[]);
 vi.mock("@/lib/email", () => ({
   sendReportLinks: vi.fn(async (to: string, items: { domain: string; url: string }[]) => {
     if (!items.length) return false;
@@ -19,7 +19,7 @@ vi.mock("@/lib/email", () => ({
 }));
 
 import { getDb, schema } from "@/lib/db";
-import { emailReportLinks } from "@/lib/reports";
+import { emailReportLinks, orderReportChains } from "@/lib/reports";
 
 type Db = Awaited<ReturnType<typeof getDb>>;
 let db: Db;
@@ -35,6 +35,18 @@ async function report(v: Partial<typeof schema.reports.$inferInsert> & { domain:
   return accessToken;
 }
 
+describe("orderReportChains", () => {
+  const d = (s: string) => new Date(`2026-${s}T12:00:00Z`);
+  const row = (id: string, at: string, parent?: string, source?: string) => ({ id, completedAt: d(at), createdAt: d(at), parentReportId: parent ?? null, source: source ?? null });
+  it("puts each chain in order (original, re-run, re-run), newest chain first", () => {
+    const rows = [row("c2", "12-20", "c1", "rerun"), row("b", "12-18"), row("c1", "11-10", "a", "rerun"), row("a", "10-01"), row("up", "11-01", "s", "upgrade"), row("s", "10-20")];
+    expect(orderReportChains(rows).map((r) => r.id)).toEqual(["a", "c1", "c2", "b", "s", "up"]);
+  });
+  it("a re-run whose original isn't in the list starts its own chain", () => {
+    expect(orderReportChains([row("x", "12-01", "gone", "rerun"), row("y", "12-05")]).map((r) => r.id)).toEqual(["y", "x"]);
+  });
+});
+
 describe("emailReportLinks", () => {
   it("sends the buyer's own reports but never agency (white-label) ones", async () => {
     const own = await report({ domain: "own.example", email: "Client@Acme.com" });
@@ -48,6 +60,25 @@ describe("emailReportLinks", () => {
     expect(body).toContain(own);
     expect(body).not.toContain(agencyTok);
     expect(body).not.toContain(wlTok);
+  });
+
+  it("lists a re-run chain in order, each re-run marked with the report it follows", async () => {
+    const R = schema.reports;
+    const email = "chain@buyer.com";
+    const [a] = await db.insert(R).values({ kind: "pro", status: "complete", domain: "chain.example", email, accessToken: "tok-a", completedAt: new Date("2026-10-01T12:00:00Z") }).returning();
+    const [b] = await db
+      .insert(R)
+      .values({ kind: "pro", status: "complete", domain: "chain.example", email, accessToken: "tok-b", source: "rerun", parentReportId: a.id, completedAt: new Date("2026-11-15T12:00:00Z") })
+      .returning();
+    await db.insert(R).values({ kind: "pro", status: "complete", domain: "chain.example", email, accessToken: "tok-c", source: "rerun", parentReportId: b.id, completedAt: new Date("2026-12-20T12:00:00Z") });
+    await db.insert(R).values({ kind: "snapshot", status: "complete", domain: "other.example", email, accessToken: "tok-o", completedAt: new Date("2026-12-01T12:00:00Z") });
+    sent.length = 0;
+    await emailReportLinks(email);
+    const items = sent[0].items;
+    expect(items.map((x) => x.url.split("?t=")[1])).toEqual(["tok-a", "tok-b", "tok-c", "tok-o"]);
+    expect(items[0].follows).toBeNull();
+    expect(items[1].follows).toEqual({ date: new Date("2026-10-01T12:00:00Z"), how: "rerun" });
+    expect(items[2].follows).toEqual({ date: new Date("2026-11-15T12:00:00Z"), how: "rerun" });
   });
 
   it("sends nothing when the address only has agency reports", async () => {

@@ -183,6 +183,36 @@ async function rerunLine(r: typeof schema.reports.$inferSelect): Promise<string 
   return null;
 }
 
+type ChainItem = { id: string; parentReportId?: string | null; source?: string | null; completedAt?: Date | null; createdAt: Date };
+
+/**
+ * Paid reports grouped into chains for the links email: each original report followed by its re-runs and upgrade
+ * in order (original → re-run → re-run), newest chain first. Reports whose parent isn't in the list start their own
+ * chain. Pure.
+ */
+export function orderReportChains<T extends ChainItem>(rows: readonly T[]): T[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const at = (r: T) => (r.completedAt ?? r.createdAt).getTime();
+  const rootOf = (r: T) => {
+    let cur = r;
+    for (let i = 0; i < 50; i++) {
+      const p = cur.parentReportId && (cur.source === "rerun" || cur.source === "upgrade") ? byId.get(cur.parentReportId) : undefined;
+      if (!p) break;
+      cur = p;
+    }
+    return cur.id;
+  };
+  const chains = new Map<string, T[]>();
+  for (const r of rows) {
+    const k = rootOf(r);
+    chains.set(k, [...(chains.get(k) ?? []), r]);
+  }
+  return [...chains.values()]
+    .map((c) => c.sort((a, b) => at(a) - at(b)))
+    .sort((a, b) => Math.max(...b.map(at)) - Math.max(...a.map(at)))
+    .flat();
+}
+
 /**
  * Email every report we have for this address to that address: paid reports (with plan and re-run status) and the
  * five most recent free checks. Never agency (white-label) reports. Sends nothing when there are none.
@@ -207,13 +237,15 @@ export async function emailReportLinks(email: string) {
     .limit(40)
     .then((xs) => xs.filter((r) => !r.whiteLabel));
   const base = appUrl;
-  const paid = rows.filter((r) => r.kind !== "teaser");
+  const paid = orderReportChains(rows.filter((r) => r.kind !== "teaser"));
   const free = rows.filter((r) => r.kind === "teaser" && r.status === "complete").slice(0, 5);
+  const byId = new Map(rows.map((r) => [r.id, r]));
   const items: ReportLinkItem[] = [];
   for (const r of [...paid, ...free]) {
     const brand = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
     const done = r.status === "complete";
     const teaser = r.kind === "teaser";
+    const parent = !teaser && r.parentReportId && (r.source === "rerun" || r.source === "upgrade") ? byId.get(r.parentReportId) : undefined;
     items.push({
       kind: r.kind,
       domain: r.domain,
@@ -224,6 +256,7 @@ export async function emailReportLinks(email: string) {
       rerun: done && !teaser ? await rerunLine(r) : null,
       building: !done,
       isRerun: r.source === "rerun",
+      follows: parent ? { date: parent.completedAt ?? parent.createdAt, how: r.source === "upgrade" ? "upgrade" : "rerun" } : null,
     });
   }
   await track("report_links_requested", { reports: items.length });

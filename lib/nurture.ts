@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, env, isProd } from "@/lib/env";
 import { stripe } from "@/lib/stripe";
@@ -14,6 +14,8 @@ import { GUARANTEE } from "@/lib/guarantee";
 import { TIERS } from "@/lib/pipeline/presets";
 import { RERUN_FROM_DAYS, RERUN_UNTIL_DAYS, rerunEntitled, rerunWindow } from "@/lib/rerun";
 import { gateReportPlan } from "@/lib/plan-free";
+import { taskAnchor, weekTasks } from "@/lib/plan";
+import { compareRuns, type Comparison, type RunLike } from "@/lib/compare";
 import { toView } from "@/lib/view-load";
 
 /*
@@ -51,13 +53,18 @@ export function needsHandFollowUp(createdAt: number, now: number, sent: Readonly
 /** Stable, non-reversible key so one person with several free checks gets each email once. */
 export const emailKey = (email: string) => crypto.createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 20);
 
-async function sentSteps(ek: string) {
+/** Every step this person has been sent, with when (the cron's clock, so ?now= test runs line up). */
+async function sentLog(ek: string): Promise<Map<string, number>> {
   const db = await getDb();
   const rows = await db
-    .select({ step: sql<string>`${schema.events.props}->>'step'` })
+    .select({ step: sql<string>`${schema.events.props}->>'step'`, at: sql<string | null>`${schema.events.props}->>'at'`, createdAt: schema.events.createdAt })
     .from(schema.events)
     .where(and(eq(schema.events.name, "nurture_sent"), sql`${schema.events.props}->>'ek' = ${ek}`));
-  return new Set(rows.map((r) => r.step));
+  return new Map(rows.map((r) => [r.step, r.at ? Number(r.at) : new Date(r.createdAt).getTime()]));
+}
+
+async function sentSteps(ek: string) {
+  return new Set((await sentLog(ek)).keys());
 }
 
 async function hasPaid(email: string) {
@@ -70,8 +77,8 @@ async function hasPaid(email: string) {
   return !!o;
 }
 
-async function markSent(ek: string, step: string, reportId?: string | null) {
-  await track("nurture_sent", { ek, step }, reportId ?? undefined);
+async function markSent(ek: string, step: string, reportId?: string | null, at = Date.now()) {
+  await track("nurture_sent", { ek, step, at }, reportId ?? undefined);
 }
 
 type TeaserMetrics = {
@@ -224,17 +231,363 @@ export function rerunEmail(
   };
 }
 
-/** Plan progress for the re-run emails: ticked tasks out of the tasks the plan shows. */
+/** Plan progress for the buyer emails: ticked tasks out of the tasks the plan shows. */
 function planProgress(row: typeof schema.reports.$inferSelect) {
   const tasks = gateReportPlan(toView(row)).filter((t) => !t.locked);
   const state = row.planState ?? {};
   return { done: tasks.filter((t) => state[t.id]).length, total: tasks.length };
 }
 
+const progressLine = (p: { done: number; total: number }) => `Your plan shows ${p.done} of ${p.total} task${p.total === 1 ? "" : "s"} done.`;
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Buyer lifecycle. Every report gets at most one email per cron run, and each person at most one per run. The newer
+ * steps (day 21, paid re-run offers, the post-re-run ask, the weekly digest) also keep a 2-day gap after any other
+ * email about the same report. All of it is decided by pickBuyerStep, which is pure and unit-tested.
+ * ---------------------------------------------------------------------------------------------------------------- */
+
+/** At most this many weekly digests per report. */
+export const DIGEST_MAX = 6;
+/** How long after delivery a report can get the weekly digest (day 7 to day 90). */
+export const DIGEST_FROM_DAYS = 7;
+export const DIGEST_UNTIL_DAYS = 90;
+
+/** ISO 8601 week in UTC, e.g. "2026-W52" (weeks start on Monday; week 1 holds the year's first Thursday). Pure. */
+export function isoWeek(ms: number): string {
+  const d = new Date(ms);
+  const dow = (d.getUTCDay() + 6) % 7; // Monday = 0
+  const thursday = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dow + 3);
+  const year = new Date(thursday).getUTCFullYear();
+  const week = 1 + Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * D));
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+/** The digest goes out on Mondays, 13:00–20:00 UTC (morning in the Americas, afternoon in Europe). Pure. */
+export function digestHour(now: number): boolean {
+  const d = new Date(now);
+  return d.getUTCDay() === 1 && d.getUTCHours() >= 13 && d.getUTCHours() < 20;
+}
+
+/** What pickBuyerStep needs to know about one paid report. */
+export type BuyerFacts = {
+  id: string;
+  kind: string;
+  source: string | null;
+  /** Agency or white-label report: never gets WhyThem's lifecycle emails. */
+  agency: boolean;
+  completedAt: number;
+  /** Entitled to the included re-run (Pro, or a Snapshot with the add-on; never a re-run itself). */
+  entitled: boolean;
+  /** Has a re-run child that was started (an unpaid checkout draft doesn't count). */
+  rerunChild: boolean;
+  /** Has an upgrade (Snapshot → Pro) that was paid for. */
+  upgraded: boolean;
+  /** A newer report in its chain (re-run or upgrade) is complete: plan emails go to that one instead. */
+  superseded: boolean;
+  /** The first report of its re-run chain (itself when it isn't a re-run). */
+  chainRoot: string;
+  /** Open plan tasks (not counting the re-run task), and how many of them are overdue or due within 7 days. */
+  plan: { open: number; due: number };
+};
+
+export type BuyerStepKind = "upgrade" | RerunStep | "feedback" | "day21" | "offer_expired" | "offer_again" | "postrerun" | "digest";
+export type BuyerStep = { kind: BuyerStepKind; key: string };
+/** Steps this person was sent, with when (ms). */
+export type SentLog = ReadonlyMap<string, number>;
+
+/** Is this sent step about report `id`? Keys look like "step:<id>" or "digest:<id>:<week>". */
+const isAbout = (key: string, id: string) => key.endsWith(`:${id}`) || key.includes(`:${id}:`);
+
 /**
- * Buyers: a Snapshot→Pro upgrade offer (day 2–7), a feedback/testimonial ask (day 3–14) and the re-run reminders
- * (day 7, 30 and 53, while the re-run is unused). Once each. Re-run and upgrade children never get the upgrade offer
- * or a second feedback ask.
+ * Which buyer email (if any) is due for this report now. Pure, so every window and dedupe rule is unit-tested.
+ *
+ * - upgrade (day 2–7): a Snapshot that isn't a child and isn't upgraded.
+ * - re-run reminders (day 7, 30, 53) while the included re-run is unused (dueRerunStep).
+ * - feedback (day 3–14): original reports only. Re-run children get the post-re-run ask instead.
+ * - day21 (day 21–28): a Snapshot that isn't a child and isn't upgraded.
+ * - offer_expired (day 61–68): the included re-run closed unused. offer_again (30–37 days after a re-run completed).
+ *   Never two re-run offers to one person within 7 days. Both go to the newest report in the chain only.
+ * - postrerun (2–5 days after a re-run completed): once per chain.
+ * - digest: Mondays 13–20 UTC, day 7–90, newest report in its chain, at least one open task overdue or due within
+ *   7 days, at most DIGEST_MAX per report, never in an ISO week that already had another email about this report.
+ */
+export function pickBuyerStep(f: BuyerFacts, sent: SentLog, now: number): BuyerStep | null {
+  if (f.agency) return null;
+  const age = now - f.completedAt;
+  const id = f.id;
+  const child = f.source === "rerun" || f.source === "upgrade";
+  const step = (kind: BuyerStepKind, key = `${kind}:${id}`): BuyerStep | null => (sent.has(key) ? null : { kind, key });
+  const days = (from: number, until: number) => age >= from * D && age < until * D;
+
+  // The original steps (same windows as before).
+  if (f.kind === "snapshot" && !child && !f.upgraded && days(2, 7)) {
+    const s = step("upgrade");
+    if (s) return s;
+  }
+  if (f.entitled) {
+    const mine = new Set([...sent.keys()].filter((k) => k.endsWith(`:${id}`)).map((k) => k.slice(0, k.indexOf(":"))));
+    const rs = dueRerunStep(age, mine, f.rerunChild);
+    if (rs) return { kind: rs, key: `${rs}:${id}` };
+  }
+  if (!child && f.kind !== "teaser" && days(3, 14)) {
+    const s = step("feedback");
+    if (s) return s;
+  }
+
+  // Newer steps: keep a 2-day gap after any other email about this report.
+  const last = Math.max(0, ...[...sent].filter(([k]) => isAbout(k, id)).map(([, t]) => t));
+  if (now - last < 2 * D) return null;
+
+  if (f.kind === "snapshot" && !child && !f.upgraded && days(21, 28)) {
+    const s = step("day21");
+    if (s) return s;
+  }
+  const offerThisWeek = [...sent].some(([k, t]) => k.startsWith("offer_") && now - t < 7 * D);
+  if (!offerThisWeek && f.entitled && !f.rerunChild && !f.upgraded && days(RERUN_UNTIL_DAYS + 1, RERUN_UNTIL_DAYS + 8)) {
+    const s = step("offer_expired");
+    if (s) return s;
+  }
+  if (!offerThisWeek && f.source === "rerun" && !f.rerunChild && days(30, 37)) {
+    const s = step("offer_again");
+    if (s) return s;
+  }
+  if (f.source === "rerun" && days(2, 5)) {
+    const s = step("postrerun", `postrerun:${f.chainRoot}`);
+    if (s) return s;
+  }
+  if (digestHour(now) && !f.superseded && days(DIGEST_FROM_DAYS, DIGEST_UNTIL_DAYS) && f.plan.open > 0 && f.plan.due > 0) {
+    const week = isoWeek(now);
+    const count = [...sent.keys()].filter((k) => k.startsWith(`digest:${id}:`)).length;
+    const otherThisWeek = [...sent].some(([k, t]) => isAbout(k, id) && !k.startsWith("digest:") && isoWeek(t) === week);
+    if (count < DIGEST_MAX && !otherThisWeek) {
+      const s = step("digest", `digest:${id}:${week}`);
+      if (s) return s;
+    }
+  }
+  return null;
+}
+
+/** The weekly plan digest. Pure. */
+export function digestEmail(x: {
+  brand: string;
+  items: { title: string; due: Date; overdue: boolean; url: string }[];
+  /** All open tasks overdue or due within 7 days (the email lists the first 3). */
+  due: number;
+  overdue: number;
+  done: number;
+  total: number;
+  planUrl: string;
+}) {
+  const subject = `${x.brand}: ${x.due} plan task${x.due === 1 ? "" : "s"} this week${x.overdue ? ` (${x.overdue} overdue)` : ""}`;
+  const list = x.items
+    .map((t, i) => `${i + 1}. ${t.title}\n   ${t.overdue ? `Overdue: was due ${longDay(t.due)}` : `Due ${longDay(t.due)}`}\n   ${t.url}`)
+    .join("\n\n");
+  const more = x.due > x.items.length ? `\n\n${x.due - x.items.length} more due this week in your plan.` : "";
+  return {
+    subject,
+    text: `Hi,\n\nHere's what's due on the ${x.brand} AI visibility plan this week. Each link opens the task with its how-to:\n\n${list}${more}\n\n${x.done} of ${x.total} done. Tick tasks off as you go; everyone on your team link sees the same progress.\n\nYour plan: ${x.planUrl}\n\nThis comes on Mondays while tasks are due, at most ${DIGEST_MAX} times per report, and stops when every task is done.\n\n${sign}`,
+  };
+}
+
+/** Day 21 for a Snapshot: the Pro upgrade as the way to see what changed. Exact price from the credit and live slots. Pure. */
+export function day21Email(x: {
+  brand: string;
+  /** How many questions the Snapshot asked. */
+  questions: number;
+  proQuestions?: number;
+  creditCents: number;
+  toPayCents: number;
+  slotLine: string | null;
+  done: number;
+  total: number;
+  upgradeUrl: string;
+  planUrl: string;
+  /** The Snapshot's own included re-run, when it has one and it's still open. */
+  rerun?: { until: Date; url: string } | null;
+}) {
+  const more = Math.max(0, (x.proQuestions ?? 50) - x.questions);
+  const price = x.creditCents > 0 ? `Your ${dollars(x.creditCents)} counts toward it, so the upgrade is ${dollars(x.toPayCents)}` : `The upgrade is ${dollars(x.toPayCents)}`;
+  return {
+    subject: `${x.brand}, 3 weeks on: see what changed`,
+    text: `Hi,\n\nIt's been 3 weeks since your Snapshot for ${x.brand}. ${progressLine(x)}\n\nIf you've shipped any of it, the Pro Report shows whether it moved anything. Pro asks your Snapshot's ${x.questions} questions again${more ? ` plus ${more} more` : ""}, and shows what changed since your Snapshot on the questions both asked. It also names the pages AI reads before recommending your competitors (with drafted pitches), fact-checks what AI says about ${x.brand}, and includes a re-run of its own.\n\n${price} at today's price${x.slotLine ? ` (early-buyer price: ${x.slotLine})` : ""}.\n\nUpgrade: ${x.upgradeUrl}\n\n${x.rerun ? `Prefer to re-check the same ${x.questions} questions only? Your included re-run is open until ${longDay(x.rerun.until)}: ${x.rerun.url}\n\n` : ""}Your plan: ${x.planUrl}\n\n${sign}`,
+  };
+}
+
+/** Paid re-run offers (contract 1 URL, newest report in the chain). Pure. */
+export function rerunOfferEmail(
+  step: "offer_expired" | "offer_again",
+  x: { brand: string; date: Date; priceCents: number; questions: number; checkoutUrl: string; done: number; total: number; last?: string | null },
+) {
+  const price = dollars(x.priceCents);
+  if (step === "offer_expired")
+    return {
+      subject: `${x.brand}: your included re-run closed on ${longDay(x.date)}. You can still run one: ${price}`,
+      text: `Hi,\n\nYour included re-run for ${x.brand} closed on ${longDay(x.date)} without being used. You can still run one: ${price}, one-time. It asks the same ${x.questions} questions on the same engines again and compares the answers with your report, with small run-to-run noise called out as noise.\n\n${progressLine(x)} A re-run is most useful once at least one fix has shipped.\n\nRun a re-run: ${x.checkoutUrl}\n\n${sign}`,
+    };
+  return {
+    subject: `${x.brand}: check again? ${price}, compared with your ${longDay(x.date)} re-run`,
+    text: `Hi,\n\nIt's been a month since your ${longDay(x.date)} re-run for ${x.brand}${x.last ? ` (${x.last})` : ""}. If you've shipped more since, another re-run shows whether AI answers have moved: the same ${x.questions} questions on the same engines, compared with that re-run. ${price}, one-time.\n\n${progressLine(x)}\n\nCheck again: ${x.checkoutUrl}\n\nNothing new shipped yet? Then it's worth waiting: a re-run only shows change once there is some.\n\n${sign}`,
+  };
+}
+
+/** Did this comparison find clear gains (and no clear overall drop)? Pure. */
+export function clearGains(c: Pick<Comparison, "overall" | "perEngine">): boolean {
+  if (c.overall.clear && c.overall.points < 0) return false;
+  return (c.overall.clear && c.overall.points > 0) || Object.values(c.perEngine).some((x) => x.clear && x.points > 0);
+}
+
+/** 2–5 days after a re-run: a testimonial ask that matches the verdict, plus the referral link. Pure. */
+export function postRerunEmail(x: { brand: string; headline: string; verdict: string; gains: boolean; reportUrl: string; referUrl: string | null }) {
+  const quote = "We only quote you with your OK: say if we may use your first name and company. We never publish anything otherwise.";
+  const refer = x.referUrl
+    ? `\n\nIf the report has been useful, you can give a friend 20% off their first report. Once they've kept it past the 7-day refund window, you get a free re-run: ${x.referUrl}`
+    : "";
+  const links = `Your re-run: ${x.reportUrl}#changes`;
+  if (x.gains)
+    return {
+      subject: `${x.brand}: ${x.headline}. What did you change?`,
+      text: `Hi,\n\nLooks like ${x.headline} for ${x.brand}. Would you tell us in a sentence what you changed? Just hit reply.\n\n${x.verdict}\n\n${quote}${refer}\n\n${links}\n\n${sign}`,
+    };
+  const drop = /drop/.test(x.headline) && !/no clear change/.test(x.headline);
+  return {
+    subject: `${x.brand}: ${x.headline}. Did the report still help?`,
+    text: `Hi,\n\nYour re-run for ${x.brand} showed ${x.headline}. ${drop ? "Moves between runs are common, and the report shows which questions moved." : "No clear change yet is common at this stage: new pages and listings take weeks to reach AI answers."} Did the report still help? A one-line reply, good or bad, helps a lot.\n\n${x.verdict}\n\n${quote}${refer}\n\n${links}\n\n${sign}`,
+  };
+}
+
+/** Friend referrals are on unless FRIEND_REFERRALS=off (WS1's kill switch; read here without importing WS1 code). */
+const referralsOn = () => process.env.FRIEND_REFERRALS !== "off";
+
+type ReportRow = typeof schema.reports.$inferSelect;
+const questionCount = (r: ReportRow) => {
+  const m = r.metrics as { overall?: { promptsTotal?: number }; prompts?: unknown[] } | null;
+  return m?.overall?.promptsTotal || m?.prompts?.length || (r.kind === "pro" ? 50 : 30);
+};
+
+/** Gather what pickBuyerStep needs (children, chain root, plan due counts). */
+async function buyerFacts(r: ReportRow, addons: string[] | null, now: number): Promise<BuyerFacts> {
+  const db = await getDb();
+  const R = schema.reports;
+  const kids = await db.select({ source: R.source, status: R.status }).from(R).where(eq(R.parentReportId, r.id));
+  // A paid re-run starts as an unpaid draft (awaiting_payment) until the checkout completes: that isn't a re-run yet.
+  const started = (k: { status: string }) => k.status !== "awaiting_payment";
+  let chainRoot = r.id;
+  let cur: { id: string; source: string | null; parentReportId: string | null } = r;
+  for (let i = 0; i < 20 && cur.source === "rerun" && cur.parentReportId; i++) {
+    const [p] = await db.select({ id: R.id, source: R.source, parentReportId: R.parentReportId }).from(R).where(eq(R.id, cur.parentReportId));
+    if (!p) break;
+    chainRoot = p.id;
+    cur = p;
+  }
+  let plan = { open: 0, due: 0 };
+  if (digestHour(now)) {
+    const tasks = gateReportPlan(toView(r)).filter((t) => !t.locked);
+    const state = r.planState ?? {};
+    plan = { open: tasks.filter((t) => !state[t.id]).length, due: weekTasks(tasks, state, now).length };
+  }
+  return {
+    id: r.id,
+    kind: r.kind,
+    source: r.source,
+    agency: !!r.agencyId || !!r.whiteLabel,
+    completedAt: r.completedAt!.getTime(),
+    entitled: rerunEntitled(r, addons),
+    rerunChild: kids.some((k) => k.source === "rerun" && started(k)),
+    upgraded: kids.some((k) => k.source === "upgrade" && !["awaiting_payment", "draft", "failed"].includes(k.status)),
+    superseded: kids.some((k) => (k.source === "rerun" || k.source === "upgrade") && k.status === "complete"),
+    chainRoot,
+    plan,
+  };
+}
+
+/** Write the email for a chosen step. Null when there's nothing honest to say (e.g. no comparison data). */
+async function buyerEmail(step: BuyerStep, r: ReportRow, now: number, slots: Slots): Promise<{ subject: string; text: string } | null> {
+  const db = await getDb();
+  const R = schema.reports;
+  const brand = (r.metrics as TeaserMetrics | null)?.site?.brandName ?? r.domain;
+  const reportLink = `${appUrl}/r/${r.id}?t=${r.accessToken}`;
+  const planUrl = `${appUrl}/p/${r.id}?t=${r.accessToken}`;
+  const rerunCheckout = `${appUrl}/checkout?${new URLSearchParams({ tier: "rerun", rerunOf: r.id, rt: r.accessToken })}`;
+  const compareWithParent = async () => {
+    if (!r.parentReportId) return null;
+    const [prev] = await db.select({ metrics: R.metrics }).from(R).where(eq(R.id, r.parentReportId));
+    if (!prev?.metrics || !r.metrics) return null;
+    const c = compareRuns({ metrics: prev.metrics as RunLike["metrics"] }, { metrics: r.metrics as RunLike["metrics"] });
+    return c.overall.before.n > 0 && c.overall.now.n > 0 ? c : null;
+  };
+  switch (step.kind) {
+    case "upgrade": {
+      const link = `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: r.accessToken })}`;
+      const credit = await upgradeCreditCents(r, slots.pro.priceCents);
+      const toPay = slots.pro.priceCents - credit;
+      return {
+        subject: `Upgrade ${brand}'s Snapshot to Pro for ${dollars(toPay)}`,
+        text: `Hi,\n\nThanks again for getting the Snapshot for ${brand}. If you want the next layer, your ${dollars(credit)} counts toward the Pro Report, so it's ${dollars(toPay)} to upgrade at today's price (Pro goes up $30 after every 10 sales).\n\nPro adds: 50 questions and a 6th engine, with ChatGPT, Gemini and Perplexity asked 3 times each; the named list of pages AI reads, with drafted pitches; a fact-check of what AI says about you; a fix kit (comparison page, FAQ, facts page, 4-week content plan); and a free re-run to prove the fixes worked.\n\nUpgrade: ${link}\n\n${sign}`,
+      };
+    }
+    case "rerun_open":
+    case "rerun_mid":
+    case "rerun_last": {
+      const { until } = rerunWindow(r.completedAt!);
+      return rerunEmail(step.kind, { brand, kind: r.kind, ...planProgress(r), reportUrl: reportLink, planUrl, until, now });
+    }
+    case "feedback":
+      return {
+        subject: `Was the ${brand} report useful?`,
+        text: `Hi,\n\nQuick one: was your AI visibility report useful? Just hit reply with a sentence or two, good or bad. I read every reply.\n\nIf you're happy for us to quote you on the site (first name and company), say so. We never publish anything without your OK.\n\nAnd if it wasn't useful, tell me why: ${GUARANTEE.long}\n\nYour report: ${reportLink}\n\n${sign}`,
+      };
+    case "day21": {
+      const credit = await upgradeCreditCents(r, slots.pro.priceCents);
+      const [o] = r.orderId ? await db.select({ addons: schema.orders.addons }).from(schema.orders).where(eq(schema.orders.id, r.orderId)) : [];
+      const w = rerunWindow(r.completedAt!);
+      const [kid] = await db.select({ id: R.id }).from(R).where(and(eq(R.parentReportId, r.id), eq(R.source, "rerun"))).limit(1);
+      const rerunOpen = rerunEntitled(r, o?.addons) && !kid && now >= w.from.getTime() && now < w.until.getTime();
+      return day21Email({
+        brand,
+        questions: questionCount(r),
+        proQuestions: 50,
+        creditCents: credit,
+        toPayCents: slots.pro.priceCents - credit,
+        slotLine: slotLine(slots.pro),
+        ...planProgress(r),
+        upgradeUrl: `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: r.accessToken })}`,
+        planUrl,
+        rerun: rerunOpen ? { until: w.until, url: `${reportLink}#rerun` } : null,
+      });
+    }
+    case "offer_expired":
+      return rerunOfferEmail("offer_expired", { brand, date: rerunWindow(r.completedAt!).until, priceCents: TIERS.rerun.priceCents, questions: questionCount(r), checkoutUrl: rerunCheckout, ...planProgress(r) });
+    case "offer_again": {
+      const c = await compareWithParent();
+      return rerunOfferEmail("offer_again", { brand, date: r.completedAt!, priceCents: TIERS.rerun.priceCents, questions: questionCount(r), checkoutUrl: rerunCheckout, ...planProgress(r), last: c ? `it showed ${c.headline}` : null });
+    }
+    case "postrerun": {
+      const c = await compareWithParent();
+      if (!c) return null;
+      const referUrl = referralsOn() ? `${appUrl}/refer?${new URLSearchParams({ r: r.id, t: r.accessToken })}` : null;
+      return postRerunEmail({ brand, headline: c.headline, verdict: c.verdict, gains: clearGains(c), reportUrl: reportLink, referUrl });
+    }
+    case "digest": {
+      const tasks = gateReportPlan(toView(r)).filter((t) => !t.locked);
+      const state = r.planState ?? {};
+      const week = weekTasks(tasks, state, now);
+      if (!week.length) return null;
+      return digestEmail({
+        brand,
+        items: week.slice(0, 3).map((t) => ({ title: t.title, due: t.due, overdue: t.overdue, url: `${planUrl}#${taskAnchor(t.id)}` })),
+        due: week.length,
+        overdue: week.filter((t) => t.overdue).length,
+        done: tasks.filter((t) => state[t.id]).length,
+        total: tasks.length,
+        planUrl,
+      });
+    }
+  }
+}
+
+/**
+ * Paid buyers (day 2 to 90 after delivery): the steps in pickBuyerStep, once each. Agency and white-label reports
+ * never get them.
  */
 async function runBuyers(now: number, budget: { left: number }, slots: Slots) {
   const db = await getDb();
@@ -250,56 +603,25 @@ async function runBuyers(now: number, budget: { left: number }, slots: Slots) {
         eq(R.status, "complete"),
         isNotNull(R.email),
         isNotNull(R.completedAt),
-        gte(R.completedAt, new Date(now - RERUN_UNTIL_DAYS * D)),
+        isNull(R.agencyId),
+        gte(R.completedAt, new Date(now - DIGEST_UNTIL_DAYS * D)),
         lte(R.completedAt, new Date(now - 2 * D)),
       ),
     )
-    .limit(500);
+    .orderBy(desc(R.completedAt))
+    .limit(1000);
+  const emailed = new Set<string>();
   for (const { r, addons } of rows) {
     if (budget.left <= 0) return;
     const ek = emailKey(r.email!);
-    const sent = await sentSteps(ek);
-    const age = now - r.completedAt!.getTime();
-    const brand = (r.metrics as TeaserMetrics | null)?.site?.brandName ?? r.domain;
-    const reportLink = `${appUrl}/r/${r.id}?t=${r.accessToken}`;
-    const child = r.source === "rerun" || r.source === "upgrade";
-    let step: string | null = null;
-    let mail: { subject: string; text: string } | null = null;
-    const upStep = `upgrade:${r.id}`;
-    const fbStep = `feedback:${r.id}`;
-    if (r.kind === "snapshot" && !child && !r.agencyId && age < 7 * D && !sent.has(upStep)) {
-      const [done] = await db.select({ id: R.id }).from(R).where(and(eq(R.parentReportId, r.id), eq(R.source, "upgrade"))).limit(1);
-      if (!done) {
-        step = upStep;
-        const link = `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: r.accessToken })}`;
-        const credit = await upgradeCreditCents(r, slots.pro.priceCents);
-        const toPay = slots.pro.priceCents - credit;
-        mail = {
-          subject: `Upgrade ${brand}'s Snapshot to Pro for ${dollars(toPay)}`,
-          text: `Hi,\n\nThanks again for getting the Snapshot for ${brand}. If you want the next layer, your ${dollars(credit)} counts toward the Pro Report, so it's ${dollars(toPay)} to upgrade at today's price (Pro goes up $30 after every 10 sales).\n\nPro adds: 50 questions and a 6th engine, with ChatGPT, Gemini and Perplexity asked 3 times each; the named list of pages AI reads, with drafted pitches; a fact-check of what AI says about you; a fix kit (comparison page, FAQ, facts page, 4-week content plan); and a free re-run to prove the fixes worked.\n\nUpgrade: ${link}\n\n${sign}`,
-        };
-      }
-    }
-    if (!step && rerunEntitled(r, addons)) {
-      const [used] = await db.select({ id: R.id }).from(R).where(and(eq(R.parentReportId, r.id), eq(R.source, "rerun"))).limit(1);
-      const mine = new Set([...sent].filter((x) => x.endsWith(`:${r.id}`)).map((x) => x.slice(0, x.indexOf(":"))));
-      const rs = dueRerunStep(age, mine, !!used);
-      if (rs) {
-        step = `${rs}:${r.id}`;
-        const { until } = rerunWindow(r.completedAt!);
-        mail = rerunEmail(rs, { brand, kind: r.kind, ...planProgress(r), reportUrl: reportLink, planUrl: `${appUrl}/p/${r.id}?t=${r.accessToken}`, until, now });
-      }
-    }
-    if (!step && !child && r.kind !== "teaser" && age >= 3 * D && age < 14 * D && !sent.has(fbStep)) {
-      step = fbStep;
-      mail = {
-        subject: `Was the ${brand} report useful?`,
-        text: `Hi,\n\nQuick one: was your AI visibility report useful? Just hit reply with a sentence or two, good or bad. I read every reply.\n\nIf you're happy for us to quote you on the site (first name and company), say so. We never publish anything without your OK.\n\nAnd if it wasn't useful, tell me why: ${GUARANTEE.long}\n\nYour report: ${reportLink}\n\n${sign}`,
-      };
-    }
-    if (!step || !mail) continue;
+    if (emailed.has(ek)) continue; // one email per person per run
+    const step = pickBuyerStep(await buyerFacts(r, addons, now), await sentLog(ek), now);
+    if (!step) continue;
+    const mail = await buyerEmail(step, r, now, slots);
+    if (!mail) continue;
     if (await sendMarketing(r.email!, mail.subject, mail.text)) {
-      await markSent(ek, step, r.id);
+      await markSent(ek, step.key, r.id, now);
+      emailed.add(ek);
       budget.left--;
     }
   }

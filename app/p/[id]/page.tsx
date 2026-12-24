@@ -13,6 +13,8 @@ import { CopyLink, PlanChecklist } from "@/components/PlanChecklist";
 import { privateTitle } from "@/components/report/meta";
 import { IconArrowLeft, IconCalendar, IconDownload, IconMail, IconShare } from "@/components/app/icons";
 
+const longDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
 export async function generateMetadata(props: PageProps<"/p/[id]">): Promise<Metadata> {
   return privateTitle(props, "AI visibility action plan");
 }
@@ -41,6 +43,31 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
   // Pro owners with work left can hand it over (WS4 prices the upgrade; the Pro payment counts toward it). Not from a
   // re-run's plan: it shares the original's order, so the Pro payment could be credited twice.
   const dfyHref = owner && v.kind === "pro" && !wl && !r.agencyId && r.source !== "rerun" && openCount >= 2 ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: id, dt: t! })}` : null;
+
+  // "This week" extras, owner and non-white-label only (team links and agency clients never see them): the included
+  // re-run while it's open (once it's used or closed, the report's re-run panel shows the paid options), and a quiet
+  // referral link. Both use the owner's token, so they never render on a ?s= page.
+  const ownerExtras = owner && !wl && !r.agencyId && !isFree;
+  const rerunHref = ownerExtras && p.rerun.state === "available" ? `/r/${id}?t=${encodeURIComponent(t!)}#rerun` : null;
+  const referHref = ownerExtras && process.env.FRIEND_REFERRALS !== "off" ? `/refer?${new URLSearchParams({ r: id, t: t! })}` : null;
+  const weekExtras =
+    rerunHref || referHref ? (
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        {rerunHref && p.rerun.state === "available" && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a href={rerunHref} className="btn-secondary btn-sm">
+              Run your re-run
+            </a>
+            <span className="text-sm text-muted">Open until {longDay(p.rerun.until)}. Best once you&apos;ve shipped a fix.</span>
+          </div>
+        )}
+        {referHref && (
+          <a href={referHref} className="inline-flex min-h-11 items-center text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-foreground">
+            Give a friend 20% off, get a free re-run
+          </a>
+        )}
+      </div>
+    ) : null;
 
   const backHref = `/${isFree ? "t" : "r"}/${id}${q}`;
   const backLabel = isFree ? "results" : owner ? "full report" : "report";
@@ -87,6 +114,7 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
           now={new Date().toISOString()}
           tasks={all.map((x) => ({ ...x, due: x.due.toISOString() }))}
           lockedNote={`In ${label}`}
+          weekExtras={weekExtras}
         />
       </div>
       {dfyHref && (
