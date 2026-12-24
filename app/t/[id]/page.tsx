@@ -106,7 +106,13 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
 
   return (
     <div>
-      {wl && <style>{".site-chrome{display:none}"}</style>}
+      {/* White-label: hide our chrome. With href + precedence React puts this <style> in <head>, ahead of the header,
+          and this page renders in one piece, so the header never paints first. */}
+      {wl && (
+        <style href="wl-hide-chrome" precedence="high">
+          {".site-chrome{display:none}"}
+        </style>
+      )}
       {v.demo && (
         <div className="bg-amber-50 px-5 py-2 text-center text-sm text-amber-900">Demo data: engine answers are synthetic because API keys aren&apos;t configured.</div>
       )}
