@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { GUARANTEE } from "@/lib/guarantee";
@@ -20,6 +21,13 @@ export default function Refunds() {
         {GUARANTEE.long} Reply to your report email{SUPPORT_EMAIL ? <> or write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></> : null} and we&apos;ll refund the
         full amount. This covers the Snapshot, the Pro Report, upgrades and add-ons.
       </p>
+      {SUPPORT_EMAIL ? (
+        <p className="not-prose mt-5">
+          <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Refund request")}&body=${encodeURIComponent("Order email or report link:\n\n")}`} className="btn-ghost">
+            Request a refund by email
+          </a>
+        </p>
+      ) : null}
       <h2>If something goes wrong on our side</h2>
       <ul>
         <li>If an AI engine fails during your run, we re-run it at no charge and update your report.</li>
@@ -30,6 +38,11 @@ export default function Refunds() {
       <h2>Agency packs</h2>
       <p>Unused credits in a pack can be refunded within 14 days of purchase. Credits you&apos;ve already used to run reports can&apos;t be refunded.</p>
       <p>Refunds go back to the original payment method and usually appear within 5–10 business days.</p>
+      <h2>Not bought anything yet?</h2>
+      <p>
+        Start with the <Link href="/#check">free check</Link> (no card, no sign-up), or read a <Link href="/sample">sample report</Link> to see exactly what you&apos;d get.
+        Prices are on the <Link href="/pricing">pricing page</Link>.
+      </p>
     </article>
   );
 }
