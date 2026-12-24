@@ -12,6 +12,7 @@ import { dollars, slotLine } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
 import { appUrl } from "@/lib/env";
 import { INDEPENDENCE } from "@/lib/seo";
+import { lockedFixCount } from "@/lib/plan-free";
 import { wilson } from "@/lib/analysis/scoring";
 import { PricingCards } from "@/components/PricingCards";
 import { Bar, ScoreDial, engineLabel } from "@/components/report/parts";
@@ -63,7 +64,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   const [lo, hi] = asked > 0 ? wilson(mentioned, asked) : [0, 1];
   const lockedPages = m.outreach.length || m.sources.topUrls.length;
   const moreRivals = Math.max(0, m.brands.length - 1 - rivals.length);
-  const moreFixes = Math.max(0, v.fixes.length - 3);
+  const moreFixes = lockedFixCount(v.fixes);
   const proHref = `/checkout?${new URLSearchParams({ tier: "pro", domain: v.domain, teaser: v.id, tt: t! })}`;
   const snapHref = `/checkout?${new URLSearchParams({ tier: "snapshot", domain: v.domain, teaser: v.id, tt: t! })}`;
   const dfyHref = `/checkout?${new URLSearchParams({ tier: "pro", dfy: "1", domain: v.domain, teaser: v.id, tt: t! })}`;
@@ -156,10 +157,12 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
                     <IconLock className="h-3.5 w-3.5 text-muted" />
                     {lockedPages} cited pages
                   </li>
-                  <li className="flex items-center gap-1.5">
-                    <IconLock className="h-3.5 w-3.5 text-muted" />
-                    {moreFixes} more fixes
-                  </li>
+                  {moreFixes > 0 && (
+                    <li className="flex items-center gap-1.5">
+                      <IconLock className="h-3.5 w-3.5 text-muted" />
+                      {moreFixes} more {moreFixes === 1 ? "fix" : "fixes"} flagged
+                    </li>
+                  )}
                 </ul>
               </div>
               <div className="md:w-72">

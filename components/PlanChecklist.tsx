@@ -63,7 +63,7 @@ export function PlanChecklist({
               <h2 id={`plan-g${gi}`} className="text-lg font-semibold tracking-tight">
                 {g}
               </h2>
-              <span className="text-sm tabular-nums text-muted">{open.length === 0 ? "In the Pro Report" : left ? `${left} to do` : "All done"}</span>
+              <span className="text-sm tabular-nums text-muted">{open.length === 0 ? lockedNote : left ? `${left} to do` : "All done"}</span>
             </div>
             <ul className="mt-3 space-y-3">
               {list.map((t) => {

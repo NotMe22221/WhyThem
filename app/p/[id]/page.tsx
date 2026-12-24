@@ -4,8 +4,7 @@ import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import { getReport, tokenOk } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
-import { buildPlan } from "@/lib/plan";
-import { gatePlan } from "@/lib/plan-free";
+import { fullReportLabel, gateReportPlan } from "@/lib/plan-free";
 import { getSlots } from "@/lib/slots";
 import { dollars, slotLine } from "@/lib/ladder";
 import { GUARANTEE } from "@/lib/guarantee";
@@ -30,12 +29,14 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
   const v = toView(r);
   const brand = v.metrics.site.brandName;
   const isFree = v.kind === "teaser";
-  const all = gatePlan(buildPlan(v), v.kind, v.fixes.map((f) => f.id));
+  const all = gateReportPlan(v);
   const tasks = all.filter((x) => !x.locked);
   const lockedCount = all.length - tasks.length;
   const q = `?t=${encodeURIComponent(t!)}`;
   const planUrl = `${appUrl}/p/${id}${q}`;
   const wl = v.whiteLabel;
+  // One name for the paid report across the page: white-label prospects never see WhyThem's tier names.
+  const label = fullReportLabel(wl);
   const upsell = isFree && lockedCount > 0 ? <Upsell wl={wl} domain={v.domain} id={id} token={t!} locked={lockedCount} /> : null;
 
   const backHref = `/${v.kind === "teaser" ? "t" : "r"}/${id}${q}`;
@@ -51,7 +52,7 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
       <h1 className="mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{brand}: AI visibility plan</h1>
       <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
         {isFree && lockedCount > 0
-          ? `The ${tasks.length} fixes from your free check, with due dates and how to do them. ${lockedCount} more ${lockedCount === 1 ? "fix is" : "fixes are"} listed below and explained in the Pro Report.`
+          ? `The ${tasks.length} fixes from your free check, with due dates and how to do them. ${lockedCount} more ${lockedCount === 1 ? "fix was" : "fixes were"} flagged and ${lockedCount === 1 ? "is" : "are"} listed below. ${label[0].toUpperCase() + label.slice(1)} runs a fuller check and explains every fix it finds.`
           : `${tasks.length} tasks from your ${isFree ? "free check" : "report"}, with due dates.`}{" "}
         Tick them off as you go: progress is saved for everyone with this link.
       </p>
@@ -71,7 +72,7 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
           token={t!}
           initial={v.planState}
           tasks={all.map((x) => ({ ...x, due: x.due.toISOString() }))}
-          lockedNote={wl ? "In the full report" : "In the Pro Report"}
+          lockedNote={`In ${label}`}
         />
       </div>
       {upsell && <div className="no-print mt-10">{upsell}</div>}
@@ -109,13 +110,14 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
 
 /** Honest upsell on free-check plans: what the paid report adds, at the live slot price. */
 async function Upsell({ wl, domain, id, token, locked }: { wl: { agencyName?: string; bookingUrl?: string; contactEmail?: string } | null; domain: string; id: string; token: string; locked: number }) {
-  const fixes = locked === 1 ? "other fix" : `other ${locked} fixes`;
+  // Don't promise these exact fixes: the paid report is a new, larger run and builds its fixes from that data.
+  const more = locked === 1 ? "1 more fix" : `${locked} more fixes`;
   if (wl) {
     const href = wl.bookingUrl ?? (wl.contactEmail ? `mailto:${wl.contactEmail}` : null);
     return (
       <section className="card flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
         <p className="text-[15px] leading-relaxed">
-          <span className="font-medium">The full report explains the {fixes}</span>, with the pages to get onto and drafted copy. Ask {wl.agencyName ?? "us"} about it.
+          <span className="font-medium">Your free check flagged {more}.</span> A full report runs a fuller check and explains every fix it finds. Ask {wl.agencyName ?? "us"} about it.
         </p>
         {href && (
           <a href={href} className="btn-primary shrink-0">
@@ -132,10 +134,11 @@ async function Upsell({ wl, domain, id, token, locked }: { wl: { agencyName?: st
   return (
     <section className="card flex flex-col gap-5 p-5 sm:p-6 md:flex-row md:items-center md:justify-between">
       <div className="max-w-md">
-        <h2 className="text-base font-semibold">Get the {fixes}, explained</h2>
+        <h2 className="text-base font-semibold">Get every fix explained</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          The Pro Report asks 50 of your buyers&apos; questions, names the exact pages AI cites so you know where to get listed, and drafts the pitches, facts page and
-          comparison page for you. You get the whole plan, dated like this one, plus a 4-week content plan.
+          Your free check flagged {more}. The Pro Report re-checks with 50 of your buyers&apos; questions and explains every fix its full check finds. It names the
+          exact pages AI cites so you know where to get listed, and drafts the pitches, facts page and comparison page for you. You get the whole plan, dated like
+          this one, plus a 4-week content plan.
         </p>
       </div>
       <div className="md:w-64">
