@@ -70,3 +70,19 @@ describe("agencyNameFromDomain", () => {
     expect(agencyNameFromDomain("web.dev")).toBe("Web");
   });
 });
+
+describe("brand setup gate", () => {
+  it("is open once the agency confirmed its branding, or already ran a report", async () => {
+    const { brandSetupDone, markBrandConfirmed } = await import("@/lib/agency-auth");
+    const fresh = await agency({ domain: "fresh-gate.com" });
+    const other = await agency({ domain: "other-gate.com" });
+    expect(await brandSetupDone(fresh)).toBe(false);
+    await markBrandConfirmed(other); // another agency's confirmation doesn't count
+    expect(await brandSetupDone(fresh)).toBe(false);
+    await markBrandConfirmed(fresh);
+    expect(await brandSetupDone(fresh)).toBe(true);
+    const veteran = await agency({ domain: "veteran-gate.com" });
+    await m.db.insert(m.schema.reports).values({ kind: "snapshot", domain: "client.com", accessToken: "tok-veteran", agencyId: veteran });
+    expect(await brandSetupDone(veteran)).toBe(true);
+  });
+});
