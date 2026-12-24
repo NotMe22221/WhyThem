@@ -43,9 +43,12 @@ export function NavBar({ current }: { current: string | null }) {
     const onDown = (e: PointerEvent) => {
       const d = menu.current;
       if (!d?.open || d.contains(e.target as Node)) return;
-      // Don't steal focus from a field or link the visitor tapped outside the menu.
+      // Don't steal focus from a field or link the visitor tapped outside the menu. Otherwise refocus the toggle after
+      // the browser's own click focus has run (it would move focus to <main>, which is focusable for the skip link).
       const t = e.target as HTMLElement | null;
-      close(!t?.closest("a,button,input,select,textarea,summary,[tabindex]"));
+      const interactive = !!t?.closest('a,button,input,select,textarea,summary,label,[tabindex]:not([tabindex="-1"])');
+      close(false);
+      if (!interactive) setTimeout(() => menu.current?.querySelector("summary")?.focus(), 0);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
@@ -55,12 +58,20 @@ export function NavBar({ current }: { current: string | null }) {
     };
   }, []);
 
+  // A menu link closes the menu and puts focus back on the toggle, also after the navigation re-keys the <details>.
+  const refocus = useRef(false);
   const closeMenu = () => {
     const d = menu.current;
     if (!d?.open) return;
     d.open = false;
     d.querySelector("summary")?.focus();
+    refocus.current = true;
   };
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    menu.current?.querySelector("summary")?.focus();
+  }, [current]);
 
   return (
     <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">

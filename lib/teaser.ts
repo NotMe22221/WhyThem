@@ -190,22 +190,24 @@ export function namesBrand(text: string, brand: string | null | undefined, domai
   return re.test(text);
 }
 
-/** Up to `n` answers for the cards: newest first, one per question and engine. Rows must already be newest first. */
+/**
+ * Up to `n` answers for the cards: newest first, one per question and engine, and different engines first (engines
+ * answer at different speeds, so the newest few are often all from one). Rows must already be newest first.
+ */
 export function pickFirstAnswers(
   rows: { engine: string; question: string; answerText: string | null }[],
   opts: { brand?: string | null; domain: string; engineName: (e: string) => string; n?: number },
 ): FirstAnswer[] {
-  const out: FirstAnswer[] = [];
-  const seen = new Set<string>();
-  for (const r of rows) {
-    if (out.length >= (opts.n ?? 3)) break;
-    const snippet = r.answerText ? answerSnippet(r.answerText) : "";
-    const key = `${r.engine}\u0000${r.question}`;
-    if (!snippet || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ engine: r.engine, engineName: opts.engineName(r.engine), question: r.question, snippet, namesYou: namesBrand(answerSnippet(r.answerText!, Infinity), opts.brand, opts.domain) });
-  }
-  return out;
+  const n = opts.n ?? 3;
+  const usable = rows.filter((r, i) => !!answerSnippet(r.answerText ?? "") && rows.findIndex((x) => x.engine === r.engine && x.question === r.question) === i);
+  const firsts = usable.filter((r, i) => usable.findIndex((x) => x.engine === r.engine) === i);
+  const picked = [...firsts, ...usable.filter((r) => !firsts.includes(r))].slice(0, n);
+  return usable
+    .filter((r) => picked.includes(r))
+    .map((r) => {
+      const text = r.answerText!;
+      return { engine: r.engine, engineName: opts.engineName(r.engine), question: r.question, snippet: answerSnippet(text), namesYou: namesBrand(answerSnippet(text, Infinity), opts.brand, opts.domain) };
+    });
 }
 
 /** Statuses during which the build page shows live answers (engines are being asked, or answers are being read). */

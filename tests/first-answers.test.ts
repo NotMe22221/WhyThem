@@ -79,6 +79,16 @@ describe("first answers: picking cards", () => {
     ]);
     expect(a[2]).toMatchObject({ engineName: "GEMINI_APP", snippet: "Acme is good." });
   });
+  it("shows different engines before a second answer from the same one", () => {
+    const same = [
+      { engine: "claude_api", question: "A?", answerText: "a" },
+      { engine: "claude_api", question: "B?", answerText: "b" },
+      { engine: "claude_api", question: "C?", answerText: "c" },
+      { engine: "chatgpt_app", question: "A?", answerText: "d" },
+    ];
+    const a = pickFirstAnswers(same, { domain: "acme.com", engineName: (e) => e });
+    expect(a.map((x) => `${x.engine}:${x.question}`)).toEqual(["claude_api:A?", "claude_api:B?", "chatgpt_app:A?"]);
+  });
   it("returns nothing when there are no answers yet", () => {
     expect(pickFirstAnswers([], { domain: "acme.com", engineName: (e) => e })).toEqual([]);
   });

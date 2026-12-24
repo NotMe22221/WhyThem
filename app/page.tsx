@@ -39,7 +39,7 @@ export default function Home() {
             </p>
             <p className="mt-6 hidden max-w-[60ch] text-lg leading-relaxed text-muted sm:block">
               WhyThem is an independent AI search visibility tool. We ask ChatGPT, Perplexity, Gemini, Claude and Google&apos;s AI Overviews the questions your
-              buyers ask, live, then show who they recommend instead of you, the pages they read, and a ranked fix plan, with every raw answer behind it. One-time
+              buyers ask, live, then show who they recommend instead of you, the pages they read, and a ranked fix plan, with every number linked to the AI answers behind it. One-time
               reports from <Price tier="snapshot" />, no subscription. The check is free and takes about 60 seconds.
             </p>
             <div className="card mt-6 p-4 sm:mt-8 sm:p-5">
