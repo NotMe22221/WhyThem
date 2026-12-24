@@ -5,7 +5,7 @@ import { getDb, schema } from "@/lib/db";
 import { appUrl, env } from "@/lib/env";
 import { stripe } from "@/lib/stripe";
 import { track } from "@/lib/reports";
-import { sendMarketing } from "@/lib/email";
+import { isOptedOut, sendMarketing } from "@/lib/email";
 import { START_SLOTS, dollars, slotLine, type LadderTier, type Slots } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
@@ -32,6 +32,17 @@ export function dueLeadSteps(createdAt: number, now: number, sent: ReadonlySet<s
   if (age >= 3 * D && age < 10 * D && sent.has("tips1") && !sent.has("tips2")) out.push("tips2");
   // Never more than one email per run per person.
   return out.slice(0, 1);
+}
+
+/**
+ * Should the founder follow this free-check lead up by hand? Only for people who ticked the marketing box (the caller
+ * filters on marketingConsent; people who only asked for a copy of their result are never emailed), who never got the
+ * automatic tips (e.g. they ran the check before POSTAL_ADDRESS went live) and are now past the automatic window, so
+ * the cron will never reach them. One hand follow-up per person ("hand" step), and not after 30 days.
+ */
+export function needsHandFollowUp(createdAt: number, now: number, sent: ReadonlySet<string>): boolean {
+  const age = now - createdAt;
+  return age >= 7 * D && age < 30 * D && !sent.has("tips1") && !sent.has("tips2") && !sent.has("hand");
 }
 
 /** Stable, non-reversible key so one person with several free checks gets each email once. */
@@ -130,6 +141,41 @@ async function runLeads(now: number, budget: { left: number }, slots: Slots) {
       budget.left--;
     }
   }
+}
+
+export type HandLead = { reportId: string; email: string; domain: string; createdAt: Date; resultsUrl: string };
+
+/** Consented free-check leads the automatic tips never reached (see needsHandFollowUp), for the /admin list. */
+export async function handFollowUpLeads(now: number): Promise<HandLead[]> {
+  const db = await getDb();
+  const R = schema.reports;
+  const leads = await db
+    .select({ id: R.id, email: R.email, domain: R.domain, accessToken: R.accessToken, createdAt: R.createdAt })
+    .from(R)
+    .where(and(eq(R.kind, "teaser"), eq(R.status, "complete"), eq(R.marketingConsent, true), isNotNull(R.email), gte(R.createdAt, new Date(now - 30 * D))))
+    .orderBy(desc(R.createdAt))
+    .limit(500);
+  const seen = new Set<string>();
+  const out: HandLead[] = [];
+  for (const r of leads) {
+    const ek = emailKey(r.email!);
+    if (seen.has(ek)) continue; // newest free check per person only
+    seen.add(ek);
+    if (!needsHandFollowUp(r.createdAt.getTime(), now, await sentSteps(ek))) continue;
+    if ((await hasPaid(r.email!)) || (await isOptedOut(r.email!))) continue;
+    out.push({ reportId: r.id, email: r.email!, domain: r.domain, createdAt: r.createdAt, resultsUrl: `${appUrl}/t/${r.id}?t=${r.accessToken}` });
+  }
+  return out;
+}
+
+/** Record a hand follow-up so the lead leaves the /admin list and is never followed up twice. */
+export async function markHandFollowUp(reportId: string) {
+  const db = await getDb();
+  const R = schema.reports;
+  const [r] = await db.select({ email: R.email, consent: R.marketingConsent }).from(R).where(eq(R.id, reportId));
+  if (!r?.email || !r.consent) return false;
+  await markSent(emailKey(r.email), "hand", reportId);
+  return true;
 }
 
 /** Buyers: a Snapshot→Pro upgrade offer (day 2–7) and a feedback/testimonial ask (day 3–14). Once each. */

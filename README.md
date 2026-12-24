@@ -1,15 +1,23 @@
-# WhyThem: AI search visibility reports
+# WhyThem: free AI visibility checker
 
-WhyThem shows a business which brands ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude recommend instead of them, which pages those engines cite, and what to fix. Each report is a one-time purchase with no subscription.
+**Live: https://www.whythem.dev** · free check, no sign-up, about 60 seconds
+
+WhyThem shows a business which brands ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews recommend instead of it. It asks the questions the company's buyers ask, live with web search on and several times each, because a single AI answer changes from run to run. It measures how often each brand is mentioned (with confidence ranges, not a made-up rank), maps the third-party pages the engines cite, and turns the gaps into a fix plan ranked by published evidence. The free check is the hook; full reports are paid once, with no subscription. Independent tool, not affiliated with any AI provider.
+
+[![The WhyThem homepage: the free check next to an example report for a fictional brand](marketing/assets/01-home.png)](https://www.whythem.dev)
 
 | Tier | Price | What you get |
 |---|---|---|
-| Free check | $0 | 5 questions × 2 engines. Used as the lead magnet and outreach hook. |
-| Snapshot | $49 | 30 questions × 5 engines, leaderboard, cited-source map, technical checks, 30/60/90 plan |
-| Pro | $149 | 50 questions × 6 engines × 3 runs, outreach list, fact-check, fix kit |
-| Done-for-you | $490 | Pro Report plus written pages, editor pitches and a walkthrough within 7 days (see `marketing/DFY_PLAYBOOK.md`) |
+| Free check | $0 | 5 buyer questions on ChatGPT and Perplexity. The lead magnet and outreach hook. |
+| Snapshot | from $9 | 30 questions × 5 engines, competitor share of voice, cited-source map, technical checks, 30/60/90 plan |
+| Pro Report | from $49 | 50 questions × 5 engines (3 runs on ChatGPT, Gemini and Perplexity) + a live web answer, outreach list, fact-check, fix kit, one free re-run |
+| Done-for-you | from $199 | Pro Report plus written pages, editor pitches and a walkthrough within 7 days (see `marketing/DFY_PLAYBOOK.md`) |
 | Agency packs | $129 / $399 / $999 | 3, 10 or 25 white-label reports (1 free trial report per agency) |
-| Re-run add-on | $39 | The same questions re-run after 30 days |
+| Re-run add-on | $39 | For a Snapshot: the same questions re-run between day 7 and day 60 |
+
+Snapshot, Pro and done-for-you use early-buyer slot pricing (`lib/ladder.ts`, `lib/slots.ts`): each starts low and rises $30 after every 10 real paid sales, up to $500. Only paid orders move a price.
+
+Marketing and launch material lives in `marketing/` (start with `marketing/LAUNCH_WEEK.md`) and `docs/LAUNCH_PLAN.md`.
 
 ## Run it locally (no accounts needed)
 
@@ -49,7 +57,7 @@ npm run profit                             # contest-formula profit (add -- --cs
    - `SUPPORT_EMAIL` and `POSTAL_ADDRESS` (shown in the footer and legal pages; follow-up emails are not sent until `POSTAL_ADDRESS` is set, as CAN-SPAM requires it)
 2. **Database.** Run `npm run db:migrate` against Neon (migrations are in `./drizzle`).
 3. **Stripe webhook.**
-   - URL: `https://YOURDOMAIN/api/stripe/webhook`
+   - URL: `https://www.whythem.dev/api/stripe/webhook` (or your own domain)
    - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`
    - Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
 4. **Deploy to Vercel.** `vercel.json` schedules `/api/cron/resume` every 15 minutes to resume stalled reports.

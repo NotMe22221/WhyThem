@@ -2,7 +2,7 @@
 
 A quiet "it's live" before the Product Hunt launch on **Tue Dec 29**:
 - Real people try it and you catch rough edges.
-- Every sale before launch day counts in the contest.
+- Every real sale before launch day counts in the contest.
 
 Edit each post into your own voice and fill the **[brackets]**. Don't invent numbers, users or results.
 
@@ -18,7 +18,7 @@ Videos are in `marketing/videos/`:
 >
 > More buyers now ask an AI assistant for a shortlist before they ever Google. G2's 2026 survey says 51% of B2B software buyers start their research in an AI chatbot more often than in Google. If you're not in those answers, you're not on the shortlist.
 >
-> The catch: one ChatGPT screenshot tells you almost nothing. Ask again and you get a different list. SparkToro found the same list of brands came back less than 1% of the time.
+> The catch: one ChatGPT screenshot tells you almost nothing. Ask again and you get a different list. A SparkToro & Gumshoe study found the same list of brands came back less than 1% of the time.
 >
 > So WhyThem asks the questions your buyers ask, several times, across ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews. Then it shows:
 > → who gets recommended instead of you, and how often
@@ -56,7 +56,7 @@ Videos are in `marketing/videos/`:
 
 > Hey IH, I'm [name]. I just launched WhyThem as part of [the Hackmas hackathon / a side project; say what's true].
 >
-> **The problem:** founders keep checking their AI visibility with one ChatGPT screenshot. But AI answers change every run: SparkToro found the same list of brands repeated less than 1% of the time. One screenshot is noise.
+> **The problem:** founders keep checking their AI visibility with one ChatGPT screenshot. But AI answers change every run: a SparkToro & Gumshoe study found the same list of brands repeated less than 1% of the time. One screenshot is noise.
 >
 > **What it does:** it writes the questions your buyers ask (you can edit them), asks them live, several times, across 5 AI engines, and reports:
 > - how often you're mentioned, with a confidence range, not a fake "rank"

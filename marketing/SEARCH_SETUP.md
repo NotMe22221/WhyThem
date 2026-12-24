@@ -17,7 +17,7 @@ The site is ready to be crawled: one canonical domain (www.whythem.dev), a sitem
 Submit the main pages at https://search.brave.com/submit-url.
 
 ## 4. Email trust (5 min). This also unblocks follow-up emails.
-- In Vercel, set `POSTAL_ADDRESS` (a PO box or virtual mailbox is fine). Until it's set, every follow-up and checkout-recovery email is skipped.
+- In Vercel, set `POSTAL_ADDRESS` (a PO box or virtual mailbox is fine), then redeploy. Until it's live, every follow-up and checkout-recovery email is skipped. Check it worked: the address shows in the site footer and on /legal/terms. Use the same address in every hand-sent cold email (`LAUNCH_KIT.md` §7).
 - Add a DMARC record: TXT `_dmarc.whythem.dev` = `v=DMARC1; p=none; rua=mailto:reports@whythem.dev`.
 
 ## 5. Profiles AI engines read (do over the next week)
@@ -32,5 +32,5 @@ AI answers lean heavily on third-party pages: "best X" lists, review sites, Redd
 Use this one-line description everywhere, word for word:
 > WhyThem is an independent AI search visibility tool: it asks ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews the questions a company's buyers ask, live with web search on, and shows which brands they recommend instead, which pages they cite, and what to fix.
 
-## 6. Publish the first AI leaderboards (biggest citable asset)
-The `/ai-leaderboard` page is empty, so it's left out of the sitemap for now. Each board costs about $5 in API calls. Run and publish 5–10 categories from `/admin/leaderboards`, for example CRM, email marketing, project management, help desk, SEO tools and AI visibility tools. Then tell Claude, and the boards will be added to the sitemap and `llms.txt`.
+## 6. AI leaderboards (biggest citable asset)
+Published boards go into the sitemap and `llms.txt` automatically when you save them, and `/ai-leaderboard` joins the sitemap once the first one is live. Each board costs about $5 in API calls; aim for 5–10 categories from `/admin/leaderboards` (for example CRM, email marketing, project management, help desk, SEO tools). After publishing, open https://www.whythem.dev/ai-leaderboard to check they show, then re-submit the sitemap in Search Console and Bing.

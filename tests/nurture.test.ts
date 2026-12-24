@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueLeadSteps, emailKey, leadEmail, recoveryEmail } from "@/lib/nurture";
+import { dueLeadSteps, emailKey, leadEmail, needsHandFollowUp, recoveryEmail } from "@/lib/nurture";
 import { slotPrices } from "@/lib/ladder";
 
 const D = 864e5;
@@ -29,6 +29,19 @@ describe("follow-up timing", () => {
     const e = leadEmail("tips1", { id: "r", domain: "us.com", accessToken: "t", metrics: { site: { brandName: "Us" } } }, Date.now(), slots);
     expect(e.text).toContain("$79 one-time");
     expect(e.text).toContain("7 left at $79, then $109");
+  });
+  it("hand follow-ups only reach leads the automatic tips never reached, once", () => {
+    // still inside the automatic window: the cron will send tips1, so no hand email
+    expect(needsHandFollowUp(created, created + 2 * D, none)).toBe(false);
+    expect(needsHandFollowUp(created, created + 6 * D, none)).toBe(false);
+    // past day 7 with no tips (e.g. ran the check before POSTAL_ADDRESS was set): hand follow-up
+    expect(needsHandFollowUp(created, created + 7 * D, none)).toBe(true);
+    // already had an automatic tip, or already followed up by hand: no
+    expect(needsHandFollowUp(created, created + 8 * D, new Set(["tips1"]))).toBe(false);
+    expect(needsHandFollowUp(created, created + 8 * D, new Set(["tips2"]))).toBe(false);
+    expect(needsHandFollowUp(created, created + 8 * D, new Set(["hand"]))).toBe(false);
+    // too old to be relevant
+    expect(needsHandFollowUp(created, created + 30 * D, none)).toBe(false);
   });
 });
 

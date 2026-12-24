@@ -18,6 +18,8 @@ import { profitSummary } from "@/lib/export";
 import { normalizeDomain } from "@/lib/domains";
 import { engineCoverage } from "@/lib/analysis/coverage";
 import { getSampleView } from "@/app/sample/sample-data";
+import { handFollowUpLeads, markHandFollowUp } from "@/lib/nurture";
+import { POSTAL_ADDRESS } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
@@ -44,6 +46,13 @@ async function setDfyStatus(fd: FormData) {
   const dfy = { ...((meta.dfy as Record<string, unknown>) ?? {}), status, ...(status === "delivered" ? { deliveredAt: new Date().toISOString() } : {}) };
   await db.update(schema.orders).set({ metadata: { ...meta, dfy } }).where(eq(schema.orders.id, id));
   redirect("/admin#dfy");
+}
+
+async function markFollowedUp(fd: FormData) {
+  "use server";
+  if (!(await isAdmin())) redirect("/admin");
+  await markHandFollowUp(String(fd.get("id")));
+  redirect("/admin#follow-ups");
 }
 
 async function login(fd: FormData) {
@@ -139,6 +148,7 @@ async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">[
     .where(sql`${schema.events.name} in ('email_sent','email_failed','email_skipped')`)
     .orderBy(desc(schema.events.createdAt))
     .limit(15);
+  const handLeads = await handFollowUpLeads(nowMs());
   const refTotals = await referralTotals();
   const refAgencies = refTotals.length
     ? await db.select({ id: schema.agencies.id, name: schema.agencies.agencyName, email: schema.agencies.contactEmail }).from(schema.agencies)
@@ -251,6 +261,24 @@ async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">[
           title="Recent engine errors"
           head={["When", "Engine", "Report", "Error"]}
           rows={engineErrors.map((x) => [x.at.toLocaleString(), x.engine, x.domain ?? "—", (x.error ?? "unknown").slice(0, 160)])}
+        />
+      </div>
+      <div id="follow-ups" className="mt-6">
+        <Table
+          title={`Hand follow-ups (LAUNCH_KIT §7c): free-check users who ticked "send me tips" but never got the automatic ones, now past day 7. Only these people; never email someone who only asked for a copy.${POSTAL_ADDRESS ? "" : " POSTAL_ADDRESS is not set: don't send any until it is (the footer needs it)."}`}
+          head={["Checked", "Site", "Email", "Their results", ""]}
+          rows={handLeads.map((x) => [
+            x.createdAt.toLocaleDateString(),
+            x.domain,
+            x.email,
+            <a key="r" className="underline" href={x.resultsUrl}>
+              open
+            </a>,
+            <form key="f" action={markFollowedUp}>
+              <input type="hidden" name="id" value={x.reportId} />
+              <button className="underline">Mark sent</button>
+            </form>,
+          ])}
         />
       </div>
       {refTotals.length > 0 && (

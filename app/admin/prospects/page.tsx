@@ -13,6 +13,8 @@ import { appUrl, env } from "@/lib/env";
 import { PageLoading } from "@/components/PageLoading";
 import { CopyButton } from "@/components/report/CopyButton";
 import type { StoredMetrics } from "@/lib/view";
+import { POSTAL_ADDRESS } from "@/lib/site";
+import { checkDraft, checkStats, leaderboardDraft, type LbInfo, type Sender } from "@/lib/outreach-drafts";
 
 export const metadata: Metadata = { title: "Prospects (admin)", robots: { index: false } };
 
@@ -67,107 +69,12 @@ async function setStatus(fd: FormData) {
   revalidatePath("/admin/prospects");
 }
 
-type LbInfo = { leaderboard: string; category: string; rank: number; of: number; share: number; leader: string; leaderShare: number };
-
-/** Draft built from a published category leaderboard (no per-prospect check needed). */
-function leaderboardDraft(p: { contactName: string | null; companyName: string | null; domain: string }, x: LbInfo) {
-  const brand = p.companyName ?? p.domain;
-  const hi = firstName(p.contactName) ? `Hi ${firstName(p.contactName)},` : "Hi,";
-  const pc = (v: number) => `${Math.round(v * 100)}%`;
-  const link = `${appUrl}/ai-leaderboard/${x.leaderboard}`;
-  const subject = `${brand} is #${x.rank} in AI recommendations for ${x.category}`;
-  const body = `${hi}
-
-We asked ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions buyers ask about ${x.category}, live, several times each.
-
-${brand} came up in ${pc(x.share)} of answers (#${x.rank} of ${x.of}). ${x.leader} came up in ${pc(x.leaderShare)}.
-
-The full ranking, the pages AI cites and every question we asked:
-${link}
-
-If it's useful, the full report shows exactly which pages AI reads before it picks ${x.leader}, and what to fix to close the gap. Happy to send a free quick check for ${brand} too.
-
-${env.FOUNDER_NAME}
-
-P.S. Not relevant? Reply "no" and I won't follow up.`;
-  return { subject, body };
-}
-
-function firstName(n: string | null) {
-  return n ? n.split(/\s+/)[0] : "";
-}
-
-/** Personalised cold email built only from the prospect's real free-check result. */
-function draftEmail(p: { contactName: string | null; domain: string; segment?: string | null }, r: { id: string; accessToken: string }, m: StoredMetrics) {
-  const brand = m.site.brandName;
-  const total = m.overall.answersTotal;
-  const mine = Math.round(m.overall.mentionRate * total);
-  const rivals = m.brands.filter((b) => !b.isTarget);
-  const top = rivals[0];
-  const topN = top ? Math.round(top.mentionRate * total) : 0;
-  const lostPrompt = m.prompts.find((x) => !x.winnerIsTarget && x.winner)?.text ?? m.prompts[0]?.text;
-  const link = `${appUrl}/t/${r.id}?t=${r.accessToken}`;
-  const hi = firstName(p.contactName) ? `Hi ${firstName(p.contactName)},` : "Hi,";
-  const behind = top && topN > mine;
-  // Agencies: their own result is the hook; the offer is white-label reports for their clients.
-  if ((p.segment ?? "").toLowerCase().startsWith("agenc")) {
-    return {
-      subject: `${brand} in AI answers (and a white-label offer)`,
-      body: `${hi}
-
-I ran ${brand} itself through our AI visibility check: we asked ChatGPT and Perplexity ${m.overall.promptsTotal} questions your buyers ask${lostPrompt ? `, like "${lostPrompt}"` : ""}. ${brand} came up in ${mine} of ${total} answers${top ? `; ${top.name} came up in ${topN}` : ""}.
-
-Your results (free, no signup): ${link}
-
-Clients keep asking agencies why AI doesn't recommend them. We make white-label versions of the full report (6 AI engines, the pages AI cites, a ranked fix plan) with your logo and booking link: $39.90 a report in a 10-pack ($129 for a 3-report starter), credits never expire, and you earn 30% on anything clients buy through your link.
-
-Want a free white-label report on a client you're pitching this month?
-
-${env.FOUNDER_NAME}
-
-P.S. Not relevant? Reply "no" and I won't follow up.`,
-      behind: !!behind,
-      mine,
-      topN,
-      total,
-      top: top?.name ?? null,
-    };
-  }
-  const subject = behind ? `${top.name} vs ${brand} in ChatGPT` : `How ChatGPT describes ${brand}`;
-  const body = behind
-    ? `${hi}
-
-I asked ChatGPT and Perplexity ${m.overall.promptsTotal} questions your buyers ask, like "${lostPrompt}".
-
-${top.name} came up in ${topN} of ${total} answers. ${brand} came up in ${mine}.
-
-Here's the full breakdown, with the answers and the pages the AI cited (free, no signup):
-${link}
-
-I built a tool that maps exactly which pages AI reads before recommending a competitor, and what to fix. Happy to walk you through it if useful.
-
-${env.FOUNDER_NAME}
-
-P.S. Not relevant? Reply "no" and I won't follow up.`
-    : `${hi}
-
-I asked ChatGPT and Perplexity ${m.overall.promptsTotal} questions your buyers ask. ${brand} came up in ${mine} of ${total} answers${top ? `, ahead of ${top.name} (${topN})` : ""}. Nice.
-
-Here's what the AI actually said, and the pages it cited (free, no signup):
-${link}
-
-Worth checking whether that holds on Gemini, Claude and Google's AI Overviews too. That's what the full report covers.
-
-${env.FOUNDER_NAME}
-
-P.S. Not relevant? Reply "no" and I won't follow up.`;
-  return { subject, body, behind, mine, topN, total, top: top?.name ?? null };
-}
-
 async function ProspectsInner(props: PageProps<"/admin/prospects">) {
   await io();
   if (!(await isAdmin())) redirect("/admin");
   const sp = await props.searchParams;
+  // Every draft carries the legal footer (postal address + opt-out); without POSTAL_ADDRESS there are no drafts.
+  const sender: Sender = { name: env.FOUNDER_NAME, postalAddress: POSTAL_ADDRESS, site: appUrl };
   const db = await getDb();
   const all = await db.select().from(schema.prospects).orderBy(desc(schema.prospects.createdAt)).limit(500);
   const ids = all.map((p) => p.teaserReportId).filter((x): x is string => !!x);
@@ -191,6 +98,12 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
         Paste target companies. Each gets a free check (about 1 minute, a few cents of API cost). Nothing is emailed to them: you get a personalised draft based on their real
         result to review and send yourself. Up to {MAX_BATCH} per batch.
       </p>
+      {!POSTAL_ADDRESS && (
+        <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+          No drafts until <code>POSTAL_ADDRESS</code> is set in Vercel: every cold email needs your postal address and an opt-out line (CAN-SPAM, CASL). Don&apos;t send outreach
+          without it.
+        </p>
+      )}
       {sp.added && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Started {sp.added} free checks. Refresh in a minute or two.</p>}
       <nav className="mt-4 flex flex-wrap gap-2 text-sm" aria-label="Prospect views">
         {(
@@ -233,9 +146,10 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
           const r = p.teaserReportId ? byId.get(p.teaserReportId) : undefined;
           const m = r?.metrics as StoredMetrics | null | undefined;
           const ready = r?.status === "complete" && m;
-          const d = ready ? draftEmail(p, r!, m!) : null;
+          const st = ready ? checkStats(m!) : null;
+          const d = ready ? checkDraft(p, r!, m!, sender) : null;
           const lbInfo = (p.personalization as LbInfo | null)?.leaderboard ? (p.personalization as LbInfo) : null;
-          const ld = !d && lbInfo ? leaderboardDraft(p, lbInfo) : null;
+          const ld = !ready && lbInfo ? leaderboardDraft(p, lbInfo, sender) : null;
           return (
             <div key={p.id} className="card p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -249,7 +163,7 @@ async function ProspectsInner(props: PageProps<"/admin/prospects">) {
                     {p.segment ? `${p.segment} · ` : ""}
                     {r
                       ? ready
-                        ? `score ${r.score} · mentioned in ${d!.mine}/${d!.total}${d!.top ? ` · ${d!.top} ${d!.topN}/${d!.total}` : ""}`
+                        ? `score ${r.score} · mentioned in ${st!.mine}/${st!.total}${st!.top ? ` · ${st!.top} ${st!.topN}/${st!.total}` : ""}`
                         : `check: ${r.status}`
                       : lbInfo
                         ? `leaderboard #${lbInfo.rank} of ${lbInfo.of} · ${Math.round(lbInfo.share * 100)}% vs ${lbInfo.leader} ${Math.round(lbInfo.leaderShare * 100)}%`
