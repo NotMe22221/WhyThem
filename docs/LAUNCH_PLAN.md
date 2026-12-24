@@ -1,81 +1,89 @@
 # WhyThem launch plan (Hackmas: Dec 21 → Jan 20)
 
-The goal is profit, so start with the channels that cost nothing. Every dollar spent on ads is subtracted from your score.
+The goal is profit, so start with the channels that cost nothing. Every dollar spent on ads is subtracted from the score.
+
+The day-by-day checklist is `marketing/LAUNCH_WEEK.md`; post and email templates are in `marketing/LAUNCH_KIT.md`; Product Hunt is in `marketing/PRODUCT_HUNT.md`. This file covers who buys, the daily outreach loop and the cold-email rules.
 
 ## Who buys
 
 | Buyer | Why they pay | Offer to lead with |
 |---|---|---|
-| SaaS founders and marketers at 5–200-person B2B companies | "ChatGPT recommends our competitor" is a board-level worry in 2026 | Free check → $149 Pro |
-| Small SEO and content agencies (1–20 people) | Clients ask for "AI search" and they have nothing to sell | $399 10-pack, which works out to $39.90 a report they resell for $300+ |
-| Funded startups after a launch | They need to show up in "best X tools" answers | Pro + re-run add-on |
+| SaaS founders and marketers at 5–200-person B2B companies | "ChatGPT recommends our competitor" is a board-level worry in 2026 | Free check → Pro Report (from $49, early-buyer pricing) |
+| Small SEO and content agencies (1–20 people) | Clients ask for "AI search" and they have nothing to sell yet | One free white-label report, then the 10-pack ($399, $39.90 a report) |
+| Funded startups after a launch | They need to show up in "best X tools" answers | Pro Report, or done-for-you (from $199) |
 
-Lead with the **agency pack** and its free trial report. One agency sale ($399) is worth eight Snapshots.
+Lead with the **agency pack** and its free trial report. One 10-pack ($399) is worth eight Pro Reports at the starting price.
 
-## Week 1 (Dec 21–27): foundations and the first 50 warm touches
+**How to position the agency offer.** Agencies compare us with monthly agency tools (for example, Knowatoa's white-label audit plan is $99 a month for 20 audits; SE Visible's Agency plan is $319–$399 a month; prices checked Dec 24 2026 on knowatoa.com/pricing and visible.seranking.com/pricing). Don't fight them on engines or data volume. WhyThem is the **per-client audit**: no seat, no monthly fee, credits that never expire, under your logo, for the few prospects and renewals a month where an audit wins the deal. "Use both if you track monthly" is an honest answer.
 
-1. **Sample report.**
-   - Go to `/admin` → **Run sample report** on a well-known company in your niche (for example a popular scheduling or CRM tool).
-   - Link to it everywhere.
-2. **Founder presence.**
-   - Set `FOUNDER_NAME` in Vercel.
-   - Add one sentence about who you are to the homepage FAQ "Who's behind this?". A real name builds trust at launch.
-3. **Your own network.**
-   - Run free checks for 20–30 companies you know, from `/admin/prospects`.
-   - Send each founder their result personally: LinkedIn DM, email, or Slack communities you're already in.
-4. **Post once on LinkedIn and X** (drafts below). Use a screenshot of a real result with the company's permission, or your own site's result.
+## Prices (as on https://www.whythem.dev/pricing)
+
+- Free check: 5 questions on ChatGPT + Perplexity, about 60 seconds, no sign-up.
+- Snapshot from $9, Pro Report from $49, done-for-you from $199. Each goes up $30 after every 10 real paid sales, to a maximum of $500. Quote the price on /pricing on the day you write.
+- Agency packs (fixed): $129 for 3, $399 for 10, $999 for 25 Snapshots + 5 Pro. One free trial report per agency.
+
+## Week 1 (Dec 21–27): foundations and the first warm touches
+
+1. **Sample report.** `/admin` → **Create the public sample report** (about $6). Link to `/sample` everywhere.
+2. **Founder presence.** Set `FOUNDER_NAME` in Vercel and add one sentence about who you are to the "Who's behind this?" FAQ. A real name builds trust at launch.
+3. **Your own network.** Run free checks for 20–30 companies you know, from `/admin/prospects`, and send each founder their result personally (LinkedIn DM, email, or Slack communities you're already in).
+4. **Post once on LinkedIn and X** (`marketing/SOFT_LAUNCH.md`). Use a screenshot of a real result only with the company's permission, or your own site's result.
 
 ## Weeks 2–3 (Dec 28 – Jan 10): outbound with the prospects tool
 
-**The daily loop takes about 45 minutes:**
+**The daily loop takes about 45 minutes** (15 a day from Jan 4; lighter over the holidays):
 
 1. Find 15 companies:
    - G2 / Capterra category pages
    - Recent Product Hunt launches
    - "Best X tools" listicles in a niche (the companies listed lower down are hungry)
    - Agencies from Clutch or Google "SEO agency + city"
-2. Paste them into `/admin/prospects` with a first name and email.
-3. After about 2 minutes, review each draft. Edit the first line so it sounds like you, then send it from your own inbox.
-4. Mark each one **sent**. Follow up once after 3–4 days with a single line: "Did you get a chance to look? Happy to run the full report on 50 questions if useful."
+2. Paste them into `/admin/prospects`, with a first name and a contact route for each.
+3. After about 2 minutes, review each draft. Edit the first line so it sounds like you, check the footer below is on it, then send it from your own inbox.
+4. Mark each one **sent**. Follow up once after 3–4 days with a single short note, then stop.
 
 **Cold-email rules (deliverability and law):**
 - Send from a secondary domain you own (for example `getwhythem.com`), not your main one. Warm it up and keep to 20–30 a day at first.
-- Plain text, one link, no images. The drafts are already like this.
-- **CAN-SPAM (US):** include a physical postal address in your signature and honour opt-outs. The drafts already include "reply 'no' and I won't follow up".
-- **EU/UK:** B2B outreach needs a legitimate-interest basis. Be careful with EU contacts, or skip them.
+- Plain text, one link, no images.
+- **Every cold email ends with this footer.** CAN-SPAM requires a valid physical postal address and an opt-out in every commercial email, including business-to-business; CASL (Canada) requires your business name, a current mailing address plus an email or website, and an unsubscribe mechanism:
+
+  > [your name], WhyThem · https://www.whythem.dev
+  > [your postal address]
+  > Not relevant? Reply "unsubscribe" and I won't email you again.
+
+  Use the same address as `POSTAL_ADDRESS` in Vercel (a PO box or virtual mailbox is fine).
+- Honour opt-outs the same day (the legal limit is 10 business days in the US and Canada) and set that prospect to **skip** so they're never emailed again.
+- **Canada:** only addresses the person or company published themselves, with no "no unsolicited email" note, about something relevant to their role. **Australia / New Zealand:** contact forms, or role addresses they publish themselves; record where you found each. **EU/UK:** skip, or contact forms only.
+- Accurate subject lines; no "Re:" or "Fwd:" on a first email.
 - Never buy lists. Never send the same email to hundreds of people.
 
-**Agencies get a different first line:**
+**Agencies get a different first line** (full template in `marketing/LAUNCH_KIT.md` §7a):
 
-> I ran your client-facing AI visibility check on {agency}.com itself. ChatGPT recommended {competitor} in X of 10 answers. We make white-label versions of this report for agencies: $49.90 each, your logo, no subscription. Want 2 free ones to try on a client?
+> I ran your client-facing AI visibility check on {agency}.com itself: ChatGPT recommended {competitor} in X of 10 answers. We make white-label versions of this report for agencies: $39.90 a report in a 10-pack ($129 for 3), your logo, no subscription. Want a free one on a client you're pitching?
 
-Giving an agency 2 free reports is fine as a sales cost. Create them from your own agency account. They're not purchases, so they don't affect verified revenue.
+The free trial report comes from the agency's own trial on `/agencies` (one per agency). It's not a purchase, so it doesn't affect verified revenue.
 
-## Launch posts (edit into your own voice)
+## Launch posts
 
-**LinkedIn / X:**
+All posts are in `marketing/SOFT_LAUNCH.md` (Dec 23), `marketing/LAUNCH_KIT.md` (LinkedIn, X, Indie Hackers, Show HN, Reddit) and `marketing/PRODUCT_HUNT.md` (launch day). Short LinkedIn / X version:
 
 > I asked ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions buyers ask before choosing a {category} tool.
 >
-> {Competitor} came up in 82% of answers. {Brand} came up in 18%.
+> {Competitor} came up in {X}% of answers. {Brand} came up in {Y}%.
 >
 > The reason usually isn't your website. It's the 5–10 "best of" lists, review pages and Reddit threads the AI reads first.
 >
-> I built a free check that shows who AI recommends instead of you, and which pages it's reading: whythem.vercel.app (60 seconds, no card).
+> I built a free check that shows who AI recommends instead of you, and which pages it's reading: whythem.dev (60 seconds, no sign-up).
 
-**Indie Hackers / Hacker News "Show":**
+Use real numbers from a real check only.
 
-> Show: WhyThem. See who ChatGPT recommends instead of you (one-time report, no subscription)
->
-> Explain the method (many questions × engines × runs, confidence ranges, cited-source mapping), why it's one-time instead of $99/mo monitoring, and what you learned. These communities reward honesty about the build.
-
-**Reddit:** only post where self-promotion is allowed (r/SaaS weekly threads, r/startups "share your startup" threads). Answer "how do I get mentioned by ChatGPT?" questions helpfully first, and mention the tool only if it's relevant.
+**Reddit:** only where self-promotion is allowed; the one list is in `marketing/LAUNCH_KIT.md` §10. Answer "how do I get mentioned by ChatGPT?" questions helpfully first, and mention the tool only if it's relevant.
 
 ## Week 4 (Jan 11–20): convert and collect
 
-- Email everyone who ran a free check but didn't buy:
+- Follow up everyone who ran a free check, gave their email and didn't buy (the site sends its own tips once `POSTAL_ADDRESS` is set; don't double up):
   - Use their teaser link and the exact numbers.
-  - Optionally add a deadline offer before Jan 20, created as a Stripe promotion code.
+  - A genuine deadline offer before Jan 20 can be a Stripe promotion code; say the real end date, never a fake countdown.
   - Use the reply-style tone, not marketing.
 - Ask every buyer for one sentence of feedback. Add real quotes, with permission, to the homepage. Never invent testimonials (FTC rule, Oct 2024).
 - Check `/admin` every day: profit, engine failures, refunds.
@@ -90,4 +98,4 @@ Giving an agency 2 free reports is fine as a sales cost. Create them from your o
 | Cost per free check | Cents | `/admin` costs by provider |
 | Refunds | 0 | `/admin` |
 
-Example: at 30 checks a day, 4% conversion and an average order of about $150, revenue is about $180 a day before costs. One agency pack a week adds about $500.
+Example, at starting prices: 30 checks a day at 4% conversion is about one sale a day; at a $49 Pro Report that's about $50 a day before costs. One agency 10-pack a week adds $399. The prices rise with sales, so revenue per sale grows as volume does.

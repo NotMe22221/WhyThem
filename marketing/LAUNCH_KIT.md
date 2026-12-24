@@ -1,98 +1,97 @@
 # WhyThem launch kit
 
-Everything here is ready to paste. **[Brackets]** mark the bits only you can fill in: your name, your story, real numbers.
+Everything here is ready to paste. **[Brackets]** mark the bits only you can fill in: your name, your story, real numbers, your postal address.
+
+Which file is for what:
+- **This file**: product facts, post and email templates, directory copy, channels.
+- **`LAUNCH_WEEK.md`**: the day-by-day checklist from Dec 24 to Jan 6.
+- **`PRODUCT_HUNT.md`**: the only Product Hunt sheet (form, gallery, first comment, launch-day plan).
+- **`SOFT_LAUNCH.md`**: the Dec 23 soft-launch posts. **`CONTENT_PACK.md`**: video captions and data posts. **`DFY_PLAYBOOK.md`**: how to deliver done-for-you.
+- **`../docs/LAUNCH_PLAN.md`**: buyers, the daily outreach loop and the cold-email rules.
 
 **Before you post anything**
-- Check every number against the live site. The facts below match it as of Dec 23 2026.
+- Check every number against the live site, https://www.whythem.dev. The facts below match it as of Dec 24 2026.
 - Never invent testimonials, user counts or results.
 - Name AI products in plain text only: no logos, nothing implying a partnership. Add "Not affiliated with any AI provider" where it fits.
-- Prices use early-buyer pricing: Snapshot from $9, Pro from $49, done-for-you from $199; each goes up $30 after every 10 real sales (max $500). The counter only moves on real paid orders. Never invent scarcity, and no countdown timers.
+- Prices use early-buyer pricing: Snapshot from $9, Pro from $49, done-for-you from $199; each goes up $30 after every 10 real sales (max $500). Only real paid orders move a price. Quote the price on /pricing on the day you post, never invent scarcity, and no countdown timers.
+- Every statistic needs its named source. Use the wording in "Statistics we use" below, word for word.
 
 ## Product facts (single source of truth)
 
 | | |
 |---|---|
-| Free check | 5 buyer questions on ChatGPT + Perplexity, about 60 seconds, emailed copy, shareable result card |
-| Snapshot | From $9 (early-buyer pricing): 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan |
-| Pro Report | **From $49** (early-buyer pricing, +$30 every 10 sales, max $500). 50 questions × 6 engines (adds a live web answer), 3 runs on the main engines. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
-| Every paid report | Action plan checklist (share on WhatsApp or LinkedIn; export to calendar, Notion, Trello or Asana), every raw AI answer with its sources, 7-day money-back guarantee |
-| Agencies | One free white-label trial report; $129 for 3, $399 for 10 ($39.90 each); $999 for 25 Snapshot + 5 Pro. Credits never expire. 30% referral commission on purchases made through your link |
-| Method | Live answers with web search on, up to 3 runs per question (ChatGPT, Gemini, Perplexity), mention *rate* with confidence ranges (not a fake "rank"), fix plan ranked by published evidence |
-| Site | https://www.whythem.dev · leaderboards at /ai-leaderboard · method at /methodology |
+| Free check | 5 buyer questions on ChatGPT + Perplexity, about 60 seconds, no sign-up, optional emailed copy, shareable result card |
+| Snapshot | **From $9** (early-buyer pricing): 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan. Optional re-run add-on, $39 |
+| Pro Report | **From $49** (early-buyer pricing). 50 questions × 5 engines (ChatGPT, Gemini and Perplexity asked 3 times each) + a live web answer on the top 10 questions. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
+| Done-for-you | **From $199** (early-buyer pricing). The Pro Report plus the comparison page and FAQ written, pitches to the editors of the top 5 pages AI cites, and a recorded walkthrough, within 7 days or a full refund. Up to 5 a week |
+| Every paid report | Action plan checklist (share on WhatsApp or LinkedIn; export to calendar, Notion, Trello or Asana), every raw AI answer with its sources, 7-day money-back guarantee (Snapshot and Pro) |
+| Agencies | One free white-label trial report; $129 for 3 ($43 each), $399 for 10 ($39.90 each), $999 for 25 Snapshot + 5 Pro. Credits never expire. 30% referral commission on purchases made through your link |
+| Pricing rule | Each product starts low and rises $30 after every 10 real paid sales, up to $500. Agency packs are fixed prices |
+| Method | Live answers with web search on, up to 3 runs per question (ChatGPT, Gemini, Perplexity), mention *rate* with confidence ranges (not a made-up "rank"), fix plan ranked by published evidence |
+| Site | https://www.whythem.dev · leaderboards at /ai-leaderboard · method at /methodology · sample at /sample |
 
 **One-liner:** See who ChatGPT recommends instead of you, and what to fix.
 
-**Boilerplate (50 words):** WhyThem shows businesses who ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews recommend instead of them. It asks the questions buyers ask, live and several times each, maps the pages AI cites, and turns the gaps into a ranked fix plan. One-time reports from $49. Free check in 60 seconds.
+**Boilerplate (50 words):** WhyThem is a free AI visibility checker. It shows who ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews recommend instead of you, asking the questions buyers ask, live and several times each. Full reports map the pages AI cites and rank the fixes. Paid once, from $9. Independent, not affiliated with any AI provider.
+
+### Statistics we use (only these, only with the source)
+
+| Say | Source (put the link in a comment or reply) |
+|---|---|
+| 51% of B2B software buyers now start their research in an AI chatbot more often than in Google. | G2 AI Search Insight Report, 2026 (1,076 buyers): https://company.g2.com/news/g2-research-the-answer-economy |
+| Asked the same question, AI tools gave the same list of brands less than 1% of the time. | SparkToro & Gumshoe study, January 2026: https://searchengineland.com/ai-recommendation-lists-rarely-repeat-study-468076 |
+| 66% of agencies report increased client demand for AI search services. | AgencyAnalytics 2026 Agency Benchmarks: https://agencyanalytics.com/company/newsroom/press-release-agency-benchmarks-report-2026 |
+| Published price guides list $1,500–$5,000 for a consultant GEO audit. | GTM 80/20, "How Much Does a GEO Audit Cost": https://www.gtm8020.com/blog/geo-audit-cost |
+
+Don't write "half of buyers", "(G2, 2025)", "one study found" or "buyers stopped Googling" on its own: say the 51% line with its source instead. Never claim llms.txt or schema markup improves AI visibility.
 
 ---
 
 ## 1. LinkedIn launch post (founder voice)
 
-> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026).
+> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2 AI Search Insight Report, 2026).
 >
 > So I asked ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions buyers ask about [a category you know], live, several times each.
 >
 > The same 3–4 brands came up again and again. Most companies in the category never came up at all, and almost none of them know.
 >
-> That's why I built WhyThem:
+> That's why I built WhyThem, a free AI visibility checker:
 > → who AI recommends instead of you, per engine
 > → the exact pages AI reads before it decides (the "best of" lists, review sites and threads you're missing from)
-> → a ranked fix plan, plus a free re-run to prove it worked
+> → a ranked fix plan, and on Pro a free re-run to check it worked
 >
 > Free 60-second check: whythem.dev
-> One-time reports, no subscription. Early-buyer pricing: Pro starts at $49 and goes up $30 after every 10 sales.
+> Full reports are paid once, no subscription. Early-buyer pricing: each report starts low and goes up $30 after every 10 sales (Pro is [current Pro price] today).
 >
 > [One sentence about why you care / who you are.]
 
-Attach `videos/whythem-cut30-evergreen-1x1-captioned.mp4` (square, captioned). Post it natively, not as a YouTube link.
+Attach `videos/whythem-cut30-evergreen-1x1-captioned.mp4` (square, captioned). Post it natively, not as a YouTube link. Put the G2 link in the first comment.
 
 ## 2. X thread
 
 1. Asked ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews "[buyer question in your category]", live, several times each. The same few brands win almost every answer. 🧵
-2. AI answers vary run to run. One study found the same list of brands repeated in fewer than 1% of runs. So "where do I rank in ChatGPT?" is the wrong question. The right one is "how often am I mentioned?"
+2. AI answers vary run to run. In a SparkToro & Gumshoe study, the same list of brands came back in fewer than 1 in 100 runs. So "where do I rank in ChatGPT?" is the wrong question. The right one is "how often am I mentioned?"
 3. And *why* those brands? AI leans on third-party pages: "best of" lists, review sites, YouTube comparisons, a few threads. Get onto those pages and you get into the answers.
-4. I built WhyThem to show exactly that for any company: who AI recommends instead of you, the pages it cites, and a ranked fix plan.
-5. Free check in 60 seconds → whythem.dev (early buyers pay less: Pro goes up $30 every 10 sales.)
+4. I built WhyThem, a free checker that shows it for any company: who AI recommends instead of you, the pages it cites, and a ranked fix plan.
+5. Free check in 60 seconds → whythem.dev (Independent tool, not affiliated with any AI provider.)
+6. (Reply with the study link: https://searchengineland.com/ai-recommendation-lists-rarely-repeat-study-468076)
 
 ## 3. Product Hunt
 
-- **Name:** WhyThem
-- **Launch date:** **Tuesday Dec 29** at 12:01 AM PT (scheduled), with a second wave Jan 4–5 when buyers are back at work. Full paste sheet and day plan: `PRODUCT_HUNT.md`.
-- **Account:** create a *personal* PH account **today**. New accounts must wait a week before posting, unless they subscribe to the PH newsletter. Company accounts can't post.
-- **Positioning:** present it as a tool ("see who AI recommends instead of you" + public leaderboards). PH editors don't feature "reports" or products "mainly built for immediate monetization".
-- **Never ask for upvotes**, in any form. Launches get removed for it. Ask for feedback instead.
-- **Tagline (≤60 chars):** See who ChatGPT recommends instead of you
-- **Description (≤500):** use the long description in section 9. The full paste sheet is in `PRODUCT_HUNT.md`.
-- **Topics:** Marketing, SEO, Artificial Intelligence, Analytics
-- **Gallery:**
-  1. Hero: the result share card from a real free check (paste a results link and save the preview image)
-  2. Report scorecard
-  3. Who wins + per-engine table
-  4. Pages AI cites (outreach list)
-  5. Action plan
-  6. Before/after re-run
-  7. Video: `whythem-promo-16x9.mp4`
-- **First comment (maker):**
-  > Hi PH, I'm [name]. I kept seeing founders paste one ChatGPT screenshot and panic, or celebrate. One answer tells you almost nothing: answers change every time you ask.
-  >
-  > WhyThem asks the same buyer questions many times across 5–6 engines, reports how *often* you're mentioned (with confidence ranges), and shows which third-party pages the engines read before recommending your competitors. The fix plan is ranked by published evidence, not by what's easiest to sell.
-  >
-  > It's one-time, not another monthly tool. The free check takes 60 seconds. Ask me anything about the method. I'd love feedback on the questions it generates for your category.
+Everything is in **`PRODUCT_HUNT.md`**: the launch is **Tue Dec 29, 12:01 AM PT**, with a second wave on **Mon Jan 4 – Tue Jan 5**. That file holds the only gallery list, the description, the first comment and the hour-by-hour plan. Don't keep a second copy here.
+
+Positioning, in one line: **a free AI visibility checker (plus public leaderboards), with paid one-time reports behind it.** Product Hunt's featuring guidelines say they don't feature "reports" or "services", so the tool, the method and the free data lead; done-for-you stays out of the gallery and the first comment.
 
 ## 4. Show HN (only if you're comfortable with technical scrutiny)
 
-> ⚠️ **Hacker News bans AI-written or AI-edited posts and comments.** Treat the text below as notes only: write the post and every reply yourself, in your own words. Post on a Sunday around 7pm ET. The free check now works without an email, which HN expects.
+> ⚠️ **Hacker News bans AI-written or AI-edited posts and comments.** Treat the text below as notes only: write the post and every reply yourself, in your own words. Post on a Sunday around 7pm ET. The free check works without an email, which HN expects.
 
 - **Title:** Show HN: WhyThem – measure how often AI assistants recommend your company
-- **Text:**
-  > I built a tool that asks ChatGPT (consumer app, via a SERP-data provider), Gemini, Perplexity, Claude (with web search) and Google AI Overviews the questions buyers ask, several runs each. It then computes each brand's mention rate with Wilson confidence intervals and maps the cited sources.
-  >
-  > A few things I learned:
-  > - App and API answers differ a lot.
-  > - Lists almost never repeat between runs, but mention *rates* are fairly stable.
-  > - Most "AI SEO" advice (schema, llms.txt) has weak or no evidence behind it.
-  >
-  > The method page lists everything, and each report links every raw answer. There's a free check; paid reports are one-time. Happy to go deep on the measurement.
+- **Notes for your own text:**
+  - What it asks: ChatGPT (consumer app, via a SERP-data provider), Gemini, Perplexity, Claude (with web search) and Google AI Overviews, several runs each.
+  - What it computes: each brand's mention rate with Wilson confidence intervals, and the cited sources.
+  - What you learned: app and API answers differ a lot; lists almost never repeat between runs, but mention *rates* are fairly stable.
+  - The method page lists everything, and each report links every raw answer. Free check; paid reports are one-time.
 - HN dislikes marketing language and sign-up walls. Lead with the method, answer every comment, and don't ask friends to upvote (it gets flagged).
 
 ## 5. Indie Hackers / build-in-public post (week 2–3)
@@ -100,52 +99,73 @@ Attach `videos/whythem-cut30-evergreen-1x1-captioned.mp4` (square, captioned). P
 > **Title:** I built an AI-visibility tool in [N] days for a profit-ranked hackathon: here's what's working
 >
 > - What it does (one line).
-> - Why one-time pricing instead of $99/mo (the category is full of subscriptions).
+> - Why one-time pricing that rises with sales, instead of $99/mo (the category is full of subscriptions).
 > - Real numbers: [free checks run], [paid reports], [revenue], [cost per report]. Only real numbers.
 > - What worked and what didn't (be specific: channels, conversion from free check to paid).
 > - Ask: "What would make you pay for this?"
 
-## 6. Reddit (read each sub's rules first; most ban plain links)
+## 6. Reddit
 
-Lead with data, not the product. Example for r/SEO, r/marketing or r/SaaS weekly threads:
+Read each sub's sidebar before every post; rules change. The table in section 10 is the only list of where to post. Lead with data, not the product. Data-post template (only in subs that allow it):
 
 > **I asked 5 AI assistants the same [category] buyer questions, several runs each. Here's who they recommend and the pages they cite.**
 >
 > [Paste the top 5 from a WhyThem leaderboard + the top 5 cited pages.]
 >
 > Takeaways:
-> - Lists change run to run, so measure frequency.
+> - Lists change run to run, so measure how often a brand is mentioned, not one answer.
 > - AI leans on third-party "best of" pages and YouTube comparisons more than on brand sites.
-> - Schema/llms.txt showed no measurable effect in the controlled tests I could find.
 >
 > Happy to run the same check for anyone's category in the comments.
 
 Only link the site if the sub allows it, or when someone asks.
 
-## 7. Email templates (send from your own inbox, after you approve each list)
+## 7. Email templates (send from your own inbox, one at a time)
 
-### a) Agency (cold, 1st touch)
+### The footer every cold email needs (CAN-SPAM, CASL)
 
-> **Subject:** white-label AI visibility reports for [Agency]
+US law (CAN-SPAM) applies to business-to-business email too: every commercial email needs your **valid physical postal address** and a way to opt out ([FTC guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business)). Canada (CASL) also needs your business name, a current mailing address plus an email or website, and an unsubscribe mechanism, handled within 10 business days ([ISED](https://ised-isde.canada.ca/site/canada-anti-spam-legislation/en/node/7)). End **every** template below with:
+
+> [your name], WhyThem · https://www.whythem.dev
+> [your postal address]
+> Not relevant? Reply "unsubscribe" and I won't email you again.
+
+- `[your postal address]` is the same address set as `POSTAL_ADDRESS` in Vercel (a PO box or virtual mailbox is fine). Never send without it.
+- Honour every opt-out the same day and keep a do-not-contact list (set the prospect to **skip** in `/admin/prospects`, and never re-add that domain).
+- Subject lines must be accurate. No "Re:" or "Fwd:" on a first email.
+- **Canada:** only email an address the person or company published themselves, with no "no unsolicited email" note next to it, about something relevant to their role. Otherwise use their contact form.
+- **Australia and New Zealand:** use the contact form, or a role address they publish themselves (info@, hello@). Note in the prospect list where you found it.
+- **EU/UK:** skip, or contact forms only.
+
+### a) Agency (cold, first touch: one link, one ask, under 90 words)
+
+> **Subject:** AI visibility reports under [Agency]'s brand
 >
 > Hi [first name],
 >
-> Clients keep asking agencies "why doesn't ChatGPT recommend us?". WhyThem answers it under your brand: we ask ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions their buyers ask, show who gets recommended instead, which pages the AI reads, and a ranked fix plan you can sell as a project.
+> Are [Agency]'s clients asking why ChatGPT recommends their competitors instead of them?
 >
-> 10 white-label reports are $399 ($39.90 each; 3 for $129), credits never expire, and you earn 30% on anything your clients buy through your link. Your first report is free: whythem.dev/agencies
+> WhyThem answers that under your logo: we ask five AI engines the questions their buyers ask, show who gets recommended instead and which pages the engines read, then rank the fixes. You sell it as your audit. Example: whythem.dev/sample
 >
-> Want me to run one free on a client you're pitching this month?
+> Want me to run one free, white-labelled, on a client you're pitching? Just reply with the domain.
 >
-> [name]
-> P.S. Not relevant? Reply "no" and I won't follow up.
+> [footer]
 
-**Follow-up (day 4):** "Quick nudge: happy to run that free white-label report on any client. Just send me the domain."
+**Follow-up (day 4, the only one), with the numbers:**
+
+> Hi [first name], one more note and then I'll leave it. Packs are $129 for 3 reports, $399 for 10 ($39.90 each) or $999 for 25; no subscription, credits never expire, and you earn 30% on anything clients buy through your link. It's a per-client audit you resell, not another monthly tracking seat. The free report on a client you're pitching still stands: reply with the domain.
+>
+> [footer]
+
+**If they say "we already use a monitoring tool":** "Keep it. Monthly tools track a number over time; WhyThem is the one-off audit you sell to win or renew a client: who AI recommends instead, the pages to get onto, and a fix plan under your logo. No seat to pay for in the months you don't need one." Don't claim more engines or better data than a named competitor; just say what WhyThem is.
 
 ### b) SaaS vendor from a leaderboard
 
-Use the drafts generated in `/admin/prospects` after **Create outreach drafts** on a published leaderboard. They already contain the vendor's real rank and share.
+Use the drafts generated in `/admin/prospects` after **Create outreach drafts** on a published leaderboard. Before sending: lead with the share of answers ("came up in X% of answers; [leader] in Y%"), not a "#rank" in the subject, and make sure the footer above is on it.
 
 ### c) People who ran a free check but didn't buy (day 2)
+
+Check `/admin` first: once `POSTAL_ADDRESS` is set, the site sends its own day-1 and day-3 tips. Don't double up; send this by hand only to people who didn't get those.
 
 > **Subject:** your AI check for [brand]: the part I didn't show you
 >
@@ -153,39 +173,44 @@ Use the drafts generated in `/admin/prospects` after **Create outreach drafts** 
 >
 > Your free check showed [brand] in [X] of [Y] AI answers ([leader]: [Z]). The free version only asks ChatGPT and Perplexity 5 questions.
 >
-> The Pro Report asks 50 across 6 engines (ChatGPT, Gemini and Perplexity 3 times each) and lists the exact pages AI reads before it picks [leader], with drafted pitches to get you onto them. It's $99 until Jan 15 (then $149), one-time, with a 7-day money-back guarantee and a free re-run to prove the fixes worked.
+> The Pro Report asks 50 across 5 engines (ChatGPT, Gemini and Perplexity 3 times each), plus a live web answer, and lists the exact pages AI reads before it picks [leader], with drafted pitches to get you onto them. It's [current Pro price from /pricing] right now, paid once, with a 7-day money-back guarantee and a free re-run to check the fixes worked.
 >
 > [checkout link from their results page]
 >
-> [name]
+> [footer]
 
-Send only to people who gave their email for the check, one follow-up, with an easy opt-out.
+Send only to people who gave their email for the check, one follow-up.
 
 ### d) Newsletter or creator pitch
 
 > **Subject:** data for your readers: who AI recommends for [category] (Dec 2026)
 >
 > Hi [name], I run WhyThem. We asked 5 AI assistants [N] buyer questions about [category], live and several times each. The full ranking, the pages they cite and every question are here: [leaderboard link]. Free to use with credit. Happy to pull a custom cut for your audience, or run a free report on your own brand.
+>
+> [footer]
+
+### e) "Best AI visibility tools" lists and directories
+
+See `DOGFOODING.md`: the specific lists, how to reach each, and the pitch.
 
 ---
 
 ## 8. Which video goes where
 
-| Video | Best for | Caption angle |
-|---|---|---|
-| **`whythem-launch-film-evergreen-16x9.mp4`** | **Product Hunt (via YouTube), homepage, YouTube, X, LinkedIn** | **The flagship: 64s with voiceover and music. Captions: `whythem-launch-film.srt`** |
-| **`whythem-launch-film-evergreen-9x16-captioned.mp4`** | **Reels, TikTok, Shorts** | **Same film on the real mobile site, with burned-in captions for muted autoplay** |
-| `whythem-launch-film-evergreen-1x1-captioned.mp4` | LinkedIn and X feed, Instagram feed | Square version, captioned |
-| `whythem-cut30-evergreen-{16x9,9x16-captioned,1x1-captioned}.mp4` | Ads, LinkedIn, X | 32-second cut: problem → who wins → fix plan → offer (`-evergreen` versions after Jan 15) |
-| `whythem-cut15-{16x9,9x16-captioned,1x1-captioned}.mp4` | Stories, short ads, bumpers | 16-second cut: problem → who wins → free check |
-| `whythem-explainer.mp4` | Homepage (already embedded), email, README | 61-second evergreen explainer, web-optimised, captions in `whythem-explainer.vtt` |
-| `whythem-launch-film-evergreen-*.mp4` | Everywhere (use these: prices now move with sales) | Same film without the $99 line (61s; captions `whythem-launch-film-evergreen.srt`) |
-| `whythem-promo-9x16` / `-16x9` | Reels/Shorts; X/LinkedIn | the full story |
-| `whythem-agency-9x16` / `-4x5` | LinkedIn to agencies, DMs | white-label, from $39.90 a report, first one free |
-| `whythem-plan-*` | LinkedIn | "your fix plan, run as a team" |
-| `whythem-rerun-*` | LinkedIn, X | "did your fixes work? prove it" |
+All files are in `marketing/videos/`. None of them shows a price that moves with sales.
 
-Post one video a day, rotating, with a different hook each time. Put captions in the post text too.
+| Video | Length, sound | Best for |
+|---|---|---|
+| **`whythem-launch-film-evergreen-16x9.mp4`** | 62 s, voiceover + music; captions `whythem-launch-film-evergreen.srt` / `.vtt` | **Product Hunt (via YouTube)**, YouTube, X, LinkedIn |
+| `whythem-launch-film-evergreen-9x16-captioned.mp4` | 62 s, voiceover, burned-in captions | Reels, TikTok, Shorts |
+| `whythem-launch-film-evergreen-1x1-captioned.mp4` | 62 s, voiceover, burned-in captions | LinkedIn, X and Instagram feeds |
+| `whythem-cut30-evergreen-16x9.mp4` / `-9x16-captioned` / `-1x1-captioned` | 29 s, voiceover; captions `whythem-cut30-evergreen.srt` | LinkedIn and X posts (the 1:1 is the default post video), Reels |
+| `whythem-cut15-16x9.mp4` / `-9x16-captioned` / `-1x1-captioned` | 16 s, voiceover; captions `whythem-cut15.srt` | Stories, bumpers |
+| `whythem-explainer.mp4` | 62 s, web-optimised; captions `whythem-explainer.vtt` | Homepage (already embedded), email, README |
+| `whythem-promo-9x16.mp4` / `-16x9.mp4` | 22 s, silent, on-screen text | Reels/Shorts; X/LinkedIn ("Your buyer asked AI who to choose") |
+| `whythem-agency-9x16.mp4` / `-4x5.mp4` | 18 s, silent, on-screen text | LinkedIn to agencies, agency DMs (white-label, from $39.90 a report, first one free) |
+
+Post one video a day, rotating, with a different hook each time. Put the key line in the post text too.
 
 ---
 
@@ -202,29 +227,37 @@ Each line's character count is checked to fit its limit.
 - **≤100 chars:** Find out who ChatGPT, Gemini & Perplexity recommend instead of you, and what to fix.
 - **≤160 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews your buyers' questions, then shows who they recommend instead of you and how to fix it.
 - **≤260 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews the questions your buyers ask, live and several times each. See who they recommend instead of you, the pages they cite, and a ranked fix plan. Free 60-second check; one-time reports.
-- **Long (≤500):** Half of B2B software buyers now start their search in an AI chatbot. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the third-party pages the engines cite, and turns the gaps into a ranked, evidence-backed fix plan with a free re-run to prove it worked. Free check in 60 seconds; one-time reports from $49.
+- **Long (≤500; 489):** 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026). WhyThem is a free AI visibility checker that shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the pages the engines cite, and ranks the fixes by evidence. Free check in 60 seconds; one-time reports from $9.
 - **Assets (marketing/assets/):**
-  - `logo-512.png`, `logo-240.png`, `logo-128.png`, `wordmark-1200x400.png`
-  - Screenshots `01-home.png` … `06-raw-answers.png` (1270×760 @2x, marked "Example data")
-  - Videos in `marketing/videos/`
-
+  - `logo-512.png`, `logo-240.png`, `logo-128.png`, `wordmark-1200x400.png`, `thumbnail-240.gif`
+  - Screenshots `01-home.png` … `06-raw-answers.png` (2540×1520, marked "Example data"). Re-capture `01-home.png` with `capture-home.cjs` whenever prices have moved.
+  - Videos in `marketing/videos/` (section 8)
 
 ---
 
-## 10. Launch calendar (Dec 23 → Jan 20)
+## 10. Channels
+
+### Calendar
 
 | When | Do |
 |---|---|
-| **Wed Dec 23** | **Soft launch** (posts in `SOFT_LAUNCH.md`): LinkedIn + X with the 30-second square video, Indie Hackers, r/SideProject. Start directory profiles: **G2**, **Capterra**, **SaaSHub**, **AlternativeTo** (slow queue), **Crunchbase**, **Future Tools**. |
-| **Dec 24–26** | In `/admin`: fresh sample report, 3–5 leaderboards. Upload the launch film to YouTube. |
-| **Sun Dec 27** | Fill in the Product Hunt draft (form, gallery, video link). First comment ready. |
-| **Mon Dec 28** | Message the 10–20 people you lined up ("launching tomorrow, I'd love your feedback"). Run a free check on the live site. |
-| **Tue Dec 29** | **Product Hunt launch.** Hour-by-hour plan in `PRODUCT_HUNT.md`; reply to every comment all day. |
-| **Dec 30–31** | Reply to late comments; fix anything people found confusing. Light outreach. |
-| **Mon Jan 4 – Tue Jan 5** | **Second wave:** "launched last week, here's what I learned" post with real numbers; follow-up email to consented free-check users; daily outreach restarts (15 a day). |
-| **Thu Jan 7, ~7pm ET** | Show HN, written by you, not AI (only if you're comfortable with technical scrutiny). |
+| **Wed Dec 23** | Soft launch (posts in `SOFT_LAUNCH.md`). Directory profiles started. |
+| **Dec 24 → Jan 6** | Day by day in **`LAUNCH_WEEK.md`**: Product Hunt on **Tue Dec 29**, second wave **Mon Jan 4 – Tue Jan 5**. |
 | **Jan 7–12** | Peerlist launch. Data pitches with leaderboard links (Search Engine Land news tip, SEOFOMO, Qwoted). Slack promo channels (Superpath #promotion, CRO Growth Hacks #shameless_plug). Agency outreach batch 2. Ask first buyers for a G2 review. |
-| **Jan 13–20** | Share real milestones ("Pro is now $X after N reports") only if true. Indie Hackers milestone post with real revenue. Final agency push before the contest closes on Jan 20. |
+| **Sun Jan 10, ~7pm ET** | Show HN, written by you, not AI (only if you're comfortable with technical scrutiny). |
+| **Jan 13–20** | Share real milestones ("Pro is now $X after N sales") only if true. Indie Hackers milestone post with real revenue. Final agency push before the contest closes on Jan 20. |
+
+### Reddit: the one list (re-check each sidebar before posting)
+
+| Subreddit | What's allowed |
+|---|---|
+| r/SideProject | Share the project |
+| r/EntrepreneurRideAlong | Share the project, with a story |
+| r/indiehackers | "Self Promotion" flair |
+| r/startups | The quarterly / "share your startup" thread only |
+| r/Entrepreneur | Feedback Friday only |
+| r/SEO, r/marketing, r/SaaS, r/GrowthHacking, r/digital_marketing | **No product posts.** Answer "how do I show up in ChatGPT?" questions helpfully; mention WhyThem only if someone asks. Use a weekly promo thread only if the sidebar has one. |
+| r/GEO_ai, r/AISearchMarketers, r/aeo | Rules not checked yet: read the sidebar; data posts only if allowed. |
 
 ### Skip or deprioritise (from the research)
 
@@ -236,18 +269,7 @@ Each line's character count is checked to fit its limit.
 | Futurepedia | Submit page 404 |
 | Microlaunch, TinyLaunch | Closed |
 | Ben's Bites, TLDR Marketing, The Neuron, Marketing Brew | Paid ads only |
-| r/SEO, r/marketing, r/SaaS, r/GrowthHacking | Ban self-promotion. Comment helpfully there; don't post the product. |
-| There's An AI For That ($49), Toolify ($99) | Paid. Only worth it if one sale covers the fee, and remember fees count against profit. |
-
-### Allowed self-promotion spots
-
-- r/SideProject
-- r/EntrepreneurRideAlong
-- r/indiehackers (Self Promotion flair)
-- r/startups (quarterly thread only)
-- r/Entrepreneur (Feedback Friday only)
-
-Re-check each sidebar before posting.
+| There's An AI For That ($49), Toolify ($99) | Paid. Only worth it if one sale covers the fee, and fees count against profit. |
 
 ---
 
@@ -257,6 +279,7 @@ In `marketing/private/` (git-ignored because the repo is public):
 - **`agencies.csv`**: 71 small SEO/GEO/B2B agencies (UK, US, AU, CA, NZ, IE), with why each fits and their public contact page.
   - Several already sell AI-search audits, so pitch them the white-label pack and the referral programme, not a report.
 - **`saas.csv`**: 76 SMB challenger SaaS companies across 10 categories, each with the leader they probably lose to in AI answers. That's a guess; the free check confirms it.
-- **`*-paste-batches.txt`**: domains in batches of 15, ready for `/admin/prospects`. Set the segment to **agency** for agencies: their drafts lead with the agency's own result and the white-label offer.
+- **`*-paste-batches.txt`**: domains in batches of 15, ready for `/admin/prospects`. Set the segment to **agency** for agencies.
+- Add two columns by hand as you go: **`contact_name`** (so drafts don't open with "Hi,") and **`contact_route`** (where you found the address or form: needed for Canada, Australia and New Zealand).
 
-Find each company's contact person yourself (LinkedIn or the contact page), and keep to the cold-email rules in `LAUNCH_PLAN.md`.
+Find each company's contact person yourself (LinkedIn or the contact page), and keep to the email rules in section 7.

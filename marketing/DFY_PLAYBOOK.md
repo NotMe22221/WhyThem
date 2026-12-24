@@ -1,4 +1,6 @@
-# Done-for-you playbook ($490)
+# Done-for-you playbook (from $199, early-buyer pricing)
+
+The price follows slot pricing like the reports: from $199, up $30 after every 10 real sales (max $500), and always at least $100 more than the Pro Report.
 
 The promise on the site: **within 7 days of payment, or a full refund.**
 - The full Pro Report
@@ -61,6 +63,10 @@ Capacity: we say "up to 5 a week". Stop selling (hide the section on `/pricing`)
 > I work with [Brand]. [One sentence on why it fits that list specifically, e.g. "it's the only one of the tools you list with X"]. Happy to send a demo login, screenshots or pricing details if you're updating the piece.
 >
 > [your name], on behalf of [Brand]
+> WhyThem · [your postal address]
+> Not the right person, or not interested? Reply "unsubscribe" and I won't email you again.
+
+   This is a commercial email to someone who didn't ask for it, so it needs the postal address and opt-out line (CAN-SPAM; CASL for Canadian sites). Use the same address as `POSTAL_ADDRESS` in Vercel. If an editor opts out, don't contact them again for any customer.
 
 4. Follow up once after 4 days if there's no reply. Never more than once.
 5. Log each pitch (page, contact route, date, reply) in a short table in the Google Doc.
