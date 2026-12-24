@@ -16,6 +16,8 @@ import { startAgencyCheckout } from "@/lib/agency-checkout";
 import { REF_COOKIE, REF_RE, recordReferral } from "@/lib/referrals";
 import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
+import { dfyBlockMessage, dfyUpgradeFor, dfyUpgradePriceCents, isDfyUpgrade } from "@/lib/dfy-upgrade";
+import { startDevDfyUpgrade } from "@/lib/fulfill";
 
 const ReportBody = z.object({
   tier: z.enum(["snapshot", "pro"]),
@@ -32,6 +34,12 @@ const ReportBody = z.object({
   priceToken: z.string().max(300).optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
+});
+/** Pro Report -> Done-for-you for an existing, paid Pro report (owner token). No new run. */
+const DfyUpgradeBody = z.object({
+  dfyFor: z.string().min(10).max(64),
+  token: z.string().min(10).max(200),
+  priceToken: z.string().max(300).optional(),
 });
 const AgencyBody = z.object({
   tier: z.enum(["agency3", "agency10", "agency25"]),
@@ -56,6 +64,13 @@ export async function POST(req: NextRequest) {
     // (Top-ups for a signed-in agency go through the dashboard's server action, with the agency from the session.)
     const res = await startAgencyCheckout({ tier: p.data.tier, email: p.data.email, agencyDomain: domain, consent: !!p.data.consent, ref });
     return "url" in res ? Response.json({ url: res.url }) : Response.json({ error: res.error, code: res.code, detail: res.detail }, { status: res.status });
+  }
+
+  /* ---------- Pro -> Done-for-you upgrade ---------- */
+  if (json && typeof json === "object" && "dfyFor" in json) {
+    const p = DfyUpgradeBody.safeParse(json);
+    if (!p.success) return Response.json({ error: "This upgrade link isn't valid. Open it again from your report." }, { status: 400 });
+    return dfyUpgradeCheckout(p.data, ref);
   }
 
   /* ---------- Snapshot / Pro ---------- */
@@ -168,5 +183,94 @@ export async function POST(req: NextRequest) {
   }
   await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
   await track("checkout_started", { tier: p.data.tier, domain: r.domain }, r.id);
+  return Response.json({ url: session.url });
+}
+
+/**
+ * Done-for-you for a Pro report that's already paid and built: charge the live Done-for-you price minus the Pro
+ * payment, and (once paid) start the done-for-you work from that report. Nothing is re-run.
+ */
+async function dfyUpgradeCheckout(body: z.infer<typeof DfyUpgradeBody>, ref: string | undefined) {
+  const db = await getDb();
+  const up = await dfyUpgradeFor(body.dfyFor, body.token);
+  if (!isDfyUpgrade(up)) {
+    const msg = dfyBlockMessage(up.blocked) ?? "This report can't be upgraded to Done-for-you. Reply to your order email and we'll sort it out.";
+    return Response.json({ error: msg, code: up.blocked }, { status: up.blocked === "not_found" ? 404 : 409 });
+  }
+  const r = up.report;
+  const [slots, recent] = await Promise.all([liveSlots(), recentSlots()]);
+  const dfyCents = honouredPriceCents(shownPriceCents(body.priceToken, "dfy"), recent.dfy.priceCents, slots.dfy.priceCents);
+  const amount = dfyUpgradePriceCents(dfyCents, up.paidCents);
+  const credit = dfyCents - amount;
+  const email = r.email ?? "";
+
+  // Pressing Pay again replaces the earlier upgrade session for this report.
+  const s0 = stripe();
+  const older = await db
+    .select({ id: schema.orders.id, session: schema.orders.stripeCheckoutSessionId })
+    .from(schema.orders)
+    .where(and(eq(schema.orders.reportId, r.id), eq(schema.orders.tier, "dfy"), eq(schema.orders.status, "pending"), isNotNull(schema.orders.stripeCheckoutSessionId)));
+  for (const o of older) {
+    if (s0 && o.session) await s0.checkout.sessions.expire(o.session).catch(() => {});
+    await db.update(schema.orders).set({ status: "superseded" }).where(and(eq(schema.orders.id, o.id), inArray(schema.orders.status, ["pending"])));
+  }
+
+  const [order] = await db
+    .insert(schema.orders)
+    .values({
+      tier: "dfy",
+      reportId: r.id,
+      amountCents: amount,
+      addons: [],
+      metadata: {
+        email,
+        domain: r.domain,
+        consent: false,
+        listCents: amount,
+        // Done-for-you for this existing report: fulfilment starts the work and never queues a new run.
+        dfyFor: r.id,
+        proOrderId: up.proOrderId,
+        creditCents: credit,
+        dfyCents,
+        ...(ref ? { ref } : {}),
+      },
+    })
+    .returning();
+
+  const done = `${appUrl}/checkout/done?r=${r.id}&t=${encodeURIComponent(r.accessToken)}`;
+  const s = stripe();
+  if (!s) {
+    if (isProd || has.stripe) return Response.json({ error: "Payments are not configured." }, { status: 503 });
+    // Local development without Stripe: the order stays unpaid (never counted); the work is flagged as if paid.
+    await db.update(schema.orders).set({ status: "dev_unpaid" }).where(eq(schema.orders.id, order.id));
+    await startDevDfyUpgrade(order.id, email);
+    return Response.json({ url: done });
+  }
+  let session;
+  try {
+    session = await createCheckout(s, {
+      mode: "payment",
+      line_items: [
+        lineItem(
+          `WhyThem Done-for-you — ${r.domain}`,
+          amount,
+          `Done-for-you for your Pro Report, with your ${dollars(credit)} Pro payment counted: comparison and FAQ pages written, pitches to the top 5 pages AI cites, walkthrough video. Delivered within 7 days.`,
+        ),
+      ],
+      ...(email ? { customer_email: email } : {}),
+      customer_creation: "always",
+      allow_promotion_codes: true,
+      metadata: { orderId: order.id, reportId: r.id, tier: "dfy" },
+      payment_intent_data: { metadata: { orderId: order.id, reportId: r.id } },
+      ...sessionExtras(GUARANTEE.dfy),
+      success_url: `${done}&paid=1`,
+      cancel_url: `${appUrl}/checkout?tier=dfy&dfyFor=${r.id}&dt=${encodeURIComponent(r.accessToken)}`,
+    });
+  } catch (err) {
+    const e = describeStripeError(err);
+    return Response.json({ error: e.message, code: e.type, detail: e.detail }, { status: 502 });
+  }
+  await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
+  await track("checkout_started", { tier: "dfy", upgrade: "pro", domain: r.domain }, r.id);
   return Response.json({ url: session.url });
 }

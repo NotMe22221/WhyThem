@@ -1,9 +1,11 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { getReport, rateLimit, tokenOk, track } from "@/lib/reports";
 import { sendReportReady } from "@/lib/email";
+
+export const maxDuration = 300;
 
 const Body = z.object({ t: z.string().min(10).max(200), email: z.string().email().max(200), consent: z.boolean().optional() });
 const DISPOSABLE = /@(mailinator|guerrillamail|10minutemail|tempmail|yopmail|trashmail|sharklasers|getnada|dispostable)\./i;
@@ -32,7 +34,28 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/teaser/[id]
     .where(and(eq(schema.reports.id, r.id), isNull(schema.reports.email)))
     .returning({ id: schema.reports.id });
   if (!set.length) return Response.json({ error: "This result has already been emailed. Check your inbox." }, { status: 409 });
-  await track("email_captured", { consent, at: "results" }, r.id);
+  await track("email_captured", { consent, at: r.status === "complete" ? "results" : "progress" }, r.id);
   if (r.status === "complete") await sendReportReady(r.id).catch((e) => console.error("[email]", e));
+  // Captured while a run holds the report: that run read it without an email, so it won't send the result. Wait for
+  // it here (a free check takes about a minute) and send it once it's ready. A run that hasn't started yet reads the
+  // email itself and sends it, so nothing is sent twice.
+  else if (r.status !== "failed" && r.lockedUntil && new Date(r.lockedUntil) > new Date()) after(() => sendWhenReady(r.id));
   return Response.json({ ok: true });
+}
+
+const WAIT_MS = 270_000;
+const STEP_MS = 3_000;
+
+async function sendWhenReady(id: string, wait = WAIT_MS) {
+  const until = Date.now() + wait;
+  while (Date.now() < until) {
+    await new Promise((res) => setTimeout(res, STEP_MS));
+    const now = await getReport(id).catch(() => null);
+    if (!now || now.status === "failed") return;
+    if (now.status === "complete") {
+      await sendReportReady(id).catch((e) => console.error("[email]", e));
+      return;
+    }
+  }
+  console.warn(`[email] free check ${id} not finished after ${Math.round(wait / 1000)}s: result email not sent`);
 }

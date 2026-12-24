@@ -205,7 +205,7 @@ export default function Home() {
             </p>
             <p className="text-ink-soft">
               So WhyThem asks the questions your buyers ask, many times, across the AI engines they use, and reports how <em>often</em> you&apos;re mentioned, not a
-              made-up rank. Every number links to the raw AI answers behind it, so you can check our maths. And the fix plan is ranked by published evidence, not by what&apos;s
+              made-up rank. Every raw AI answer behind the numbers is included, so you can check our maths. And the fix plan is ranked by published evidence, not by what&apos;s
               easiest to sell you.
             </p>
             <p className="text-ink-soft">It&apos;s a one-time report because most companies first need to know where they stand and what to fix, not another monthly dashboard.</p>

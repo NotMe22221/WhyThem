@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GUARANTEE } from "@/lib/guarantee";
 import { IconCheck, IconChevron, IconClock, IconLock, IconPlus, IconX } from "@/components/app/icons";
 import { IntentTag, Spinner, Stepper } from "@/components/app/checkout-parts";
+import { OFFER } from "@/lib/offer-copy";
 
 type Tier = "snapshot" | "pro";
 type Prompt = { text: string; intent: string };
@@ -20,9 +21,9 @@ type Draft = {
 type Row = Prompt & { k: number };
 
 const INCLUDED: Record<Tier, string[]> = {
-  snapshot: ["30 buyer questions × 5 AI engines", "Competitor share of voice and leaderboard", "Map of the pages AI cites", "Technical checks", "30/60/90-day fix plan"],
+  snapshot: [OFFER.snapshot, "Competitor share of voice and leaderboard", "Map of the pages AI cites", "Technical checks", "30/60/90-day fix plan"],
   pro: [
-    "50 buyer questions × 6 engines (ChatGPT, Gemini and Perplexity asked 3 times each)",
+    OFFER.pro,
     "Outreach list: the cited pages that leave you out",
     "Fact-check of what AI says about you",
     "Fix kit: FAQ, comparison page, pitch emails",
@@ -32,7 +33,7 @@ const INCLUDED: Record<Tier, string[]> = {
 };
 /** Same list as the done-for-you section on /pricing. */
 const DFY_INCLUDED = [
-  "The full Pro Report (50 questions on 6 engines; ChatGPT, Gemini and Perplexity asked 3 times each)",
+  `The full Pro Report: ${OFFER.pro}`,
   "Your comparison page and FAQ page, written from your own facts and ready to publish",
   "Personalised pitches to the editors of the top 5 pages AI cites in your category, with a follow-up",
   "A recorded walkthrough of your results and what to do next",
@@ -77,6 +78,11 @@ export function CheckoutFlow(props: {
   const [newComp, setNewComp] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [payInView, setPayInView] = useState(true);
+  const [editEmail, setEditEmail] = useState(false);
+  // Coming from the free result with everything we need: skip step 1 and draft the questions straight away.
+  const [auto, setAuto] = useState(() => !props.initialDraft && !props.upgrade && !!props.teaserId && !!props.teaserToken && !!props.initialDomain && !!props.initialEmail);
+  const autoStarted = useRef(false);
+  const draftCtrl = useRef<AbortController | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -110,14 +116,17 @@ export function CheckoutFlow(props: {
     return () => io.disconnect();
   }, [draft]);
 
-  async function prepare(e: React.FormEvent) {
-    e.preventDefault();
+  async function prepare(e?: React.FormEvent) {
+    e?.preventDefault();
     if (busy) return;
     setBusy("draft");
     setError(null);
+    const ctrl = new AbortController();
+    draftCtrl.current = ctrl;
     try {
       const res = await fetch("/api/draft", {
         method: "POST",
+        signal: ctrl.signal,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ tier, domain, email: email || undefined, teaserId: props.teaserId, teaserToken: props.teaserToken, upgradeFrom: props.upgrade?.id, upgradeToken: props.upgrade?.token }),
       });
@@ -125,14 +134,31 @@ export function CheckoutFlow(props: {
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
       focusHeading.current = true;
       setDraft(data);
+      // The one-step path is done: if the buyer goes back to step 1 ("Change website"), show the form, not the drafting card.
+      setAuto(false);
       setPrompts(withKeys(data.prompts));
       setCompetitors(data.competitors);
       setShowAll(false);
     } catch (err) {
-      setError((err as Error).message);
+      if (!ctrl.signal.aborted) setError((err as Error).message);
+      setAuto(false);
     } finally {
+      if (draftCtrl.current === ctrl) draftCtrl.current = null;
       setBusy(null);
     }
+  }
+
+  useEffect(() => {
+    if (!auto || autoStarted.current) return;
+    autoStarted.current = true;
+    void prepare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival from the free result
+  }, [auto]);
+
+  /** Leave the one-step path: stop drafting and show step 1 with the site and email filled in. */
+  function changeSite() {
+    draftCtrl.current?.abort();
+    setAuto(false);
   }
 
   async function pay(e: React.FormEvent) {
@@ -239,14 +265,35 @@ export function CheckoutFlow(props: {
               </p>
             ) : props.upgrade ? (
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
-                <span className="font-medium text-foreground">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro.</span> Same competitors, 50 questions, 6 engines.
+                <span className="font-medium text-foreground">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro.</span> Same competitors, {OFFER.proShort}.
               </p>
             ) : (
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">Pick a report, tell us your site, then check the questions we&apos;ll ask AI before you pay.</p>
             )}
 
-            {canChooseTier && <div className="mt-6 max-w-md">{tierPicker(false)}</div>}
+            {canChooseTier && !auto && <div className="mt-6 max-w-md">{tierPicker(false)}</div>}
 
+            {auto ? (
+              <div className="card mt-6 max-w-xl p-5 sm:p-6" role="status" aria-live="polite">
+                <p className="flex items-start gap-3 font-medium">
+                  <Spinner className="mt-0.5 h-5 w-5 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    Using your free check for {domain}… drafting your {props.maxPrompts[tier]} questions
+                  </span>
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  This takes about 30 seconds. Next you&apos;ll see the questions and competitors we&apos;ll test, and can edit them before you pay.
+                </p>
+                <p className="mt-4 flex flex-wrap items-center gap-x-2 border-t border-line pt-4 text-sm text-muted">
+                  <span className="min-w-0 break-words">
+                    {domain} · {email}
+                  </span>
+                  <button type="button" className="btn-link min-h-11 px-1" onClick={changeSite}>
+                    Change<span className="sr-only"> website or email</span>
+                  </button>
+                </p>
+              </div>
+            ) : (
             <form onSubmit={prepare} className="card mt-6 max-w-xl space-y-5 p-5 sm:p-6">
               <div>
                 <label htmlFor="co-domain" className="field-label">
@@ -297,6 +344,7 @@ export function CheckoutFlow(props: {
                 </p>
               </div>
             </form>
+            )}
           </div>
 
           <aside className="lg:pt-2">
@@ -387,6 +435,7 @@ export function CheckoutFlow(props: {
               onClick={() => {
                 focusHeading.current = true;
                 setError(null);
+                setAuto(false);
                 setDraft(null);
               }}
             >
@@ -518,7 +567,11 @@ export function CheckoutFlow(props: {
                   <IconPlus /> Add a question
                 </button>
               )}
-              {!showAll && hidden > 0 && <span className="text-sm text-muted">{hidden} more ready to go</span>}
+              {!showAll && hidden > 0 && (
+                <span className="text-sm text-muted">
+                  Showing {visible.length} of {active.length}
+                </span>
+              )}
             </div>
           </section>
         </div>
@@ -565,7 +618,7 @@ export function CheckoutFlow(props: {
                   <button type="button" className="font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-foreground" onClick={() => setTier("pro")}>
                     Get the Pro Report instead for ${PRICE.pro - PRICE.snapshot} more
                   </button>
-                  : 50 questions (we&apos;ll add 20 to yours), a 6th engine, ChatGPT, Gemini and Perplexity asked 3 times each, the named pages to get onto with drafted pitches, a fact-check of
+                  : 50 questions (we&apos;ll add 20 to yours), ChatGPT, Gemini and Perplexity asked 3 times each, live web answers on your top 10, the named pages to get onto with drafted pitches, a fact-check of
                   what AI says about you, the fix kit, and a free re-run.
                 </p>
               )}
@@ -598,12 +651,33 @@ export function CheckoutFlow(props: {
             </dl>
 
             <div className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="co-email-2" className="field-label">
-                  Email for the report
-                </label>
-                <input id="co-email-2" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-              </div>
+              {editEmail || !email ? (
+                <div>
+                  <label htmlFor="co-email-2" className="field-label">
+                    Email for the report
+                  </label>
+                  <input id="co-email-2" className="input" type="email" value={email} onChange={(e) => {
+                      setEmail(e.target.value);
+                      setEditEmail(true);
+                    }}
+                    required
+                    autoComplete="email"
+                    autoFocus={editEmail}
+                  />
+                </div>
+              ) : (
+                <div className="text-sm">
+                  <p className="text-muted">Report goes to</p>
+                  <p className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-medium" title={email}>
+                      {email}
+                    </span>
+                    <button type="button" className="btn-link min-h-11 shrink-0 px-1" onClick={() => setEditEmail(true)}>
+                      edit<span className="sr-only"> email</span>
+                    </button>
+                  </p>
+                </div>
+              )}
               <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <span>If I don&apos;t finish, email me a link to my saved checkout, plus one reminder a day later. Unsubscribe in one click.</span>

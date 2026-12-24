@@ -4,6 +4,7 @@ import { PricingCards } from "@/components/PricingCards";
 import { CompareTable } from "@/components/marketing/CompareTable";
 import { CheckIcon, ChevronDownIcon, RefreshIcon, ShieldIcon, WrenchIcon } from "@/components/ui/icons";
 import { GUARANTEE } from "@/lib/guarantee";
+import { OFFER } from "@/lib/offer-copy";
 import { JsonLd } from "@/components/JsonLd";
 import { promo } from "@/lib/promos";
 import { getSlots } from "@/lib/slots";
@@ -84,7 +85,7 @@ export default function Pricing() {
         <AnswerFirst />
         <p className="mt-4 max-w-[62ch] leading-relaxed text-muted">
           AI-search audits from agencies often cost hundreds to thousands of dollars, and monitoring tools charge every month to watch a number. Most companies first need
-          to know where they stand and what to fix. That&apos;s what this is: live answers from 5 AI engines (6 on Pro), a ranked fix plan, and on Pro a free re-run to
+          to know where they stand and what to fix. That&apos;s what this is: live answers from 5 AI engines (plus live web answers on Pro), a ranked fix plan, and on Pro a free re-run to
           prove it worked.
         </p>
         <p className="mt-5 text-sm text-muted">
@@ -128,7 +129,7 @@ export default function Pricing() {
           </div>
           <ul className="space-y-4 text-[15px] leading-snug lg:col-span-7 lg:border-l lg:border-white/10 lg:pl-14">
             {[
-              "The full Pro Report (50 questions on 6 engines; ChatGPT, Gemini and Perplexity asked 3 times each)",
+              `The full Pro Report: ${OFFER.pro}`,
               "Your comparison page and FAQ page, written from your own facts and ready to publish",
               "Personalised pitches to the editors of the top 5 pages AI cites in your category, with a follow-up",
               "A recorded walkthrough of your results and what to do next",

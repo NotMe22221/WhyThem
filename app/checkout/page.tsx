@@ -11,6 +11,8 @@ import { slotLine } from "@/lib/ladder";
 import { getReport, tokenOk } from "@/lib/reports";
 import { getDb, schema } from "@/lib/db";
 import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
+import { dfyBlockMessage, dfyUpgradeFor, dfyUpgradePriceCents, isDfyUpgrade } from "@/lib/dfy-upgrade";
+import { DfyUpgradeCheckout } from "./DfyUpgradeCheckout";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
@@ -53,6 +55,34 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
     if (t && tokenOk(t.accessToken, s("tt"))) initialEmail = t.email ?? "";
   }
   const slots = await liveSlots();
+
+  // Pro Report -> Done-for-you for an existing report (linked from the report and the plan).
+  if (s("tier") === "dfy" && s("dfyFor")) {
+    const dfy = await dfyUpgradeFor(s("dfyFor"), s("dt"));
+    if (isDfyUpgrade(dfy)) {
+      const r = dfy.report;
+      const toPay = dfyUpgradePriceCents(slots.dfy.priceCents, dfy.paidCents);
+      const brand = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
+      return (
+        <DfyUpgradeCheckout
+          reportId={r.id}
+          token={s("dt")}
+          brand={brand}
+          domain={r.domain}
+          email={r.email}
+          dfyCents={slots.dfy.priceCents}
+          creditCents={slots.dfy.priceCents - toPay}
+          toPayCents={toPay}
+          priceToken={priceToken("dfy", slots.dfy.priceCents)}
+          slotNote={slotLine(slots.dfy)}
+          reportHref={`/r/${r.id}?t=${encodeURIComponent(s("dt"))}`}
+        />
+      );
+    }
+    const msg = dfyBlockMessage(dfy.blocked);
+    if (msg) return <Notice text={msg} href={`/r/${s("dfyFor")}?t=${encodeURIComponent(s("dt"))}`} />;
+  }
+
   const up = await upgradableSnapshot(s("upgrade"), s("ut"));
   if (up) initialEmail = up.email ?? initialEmail;
   const saved = up ? null : await savedDraft(s("draft"), s("dt"));
@@ -61,7 +91,7 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
     <CheckoutFlow
       upgrade={up ? { id: up.id, token: s("ut"), creditCents: await upgradeCreditCents(up, slots.pro.priceCents) } : undefined}
       initialTier={tier}
-      initialDfy={s("dfy") === "1" && !up}
+      initialDfy={(s("dfy") === "1" || s("tier") === "dfy") && !up}
       initialDomain={saved?.domain ?? s("domain")}
       initialEmail={saved?.email || initialEmail}
       initialDraft={saved?.draft}
@@ -72,6 +102,21 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
       priceTokens={{ snapshot: priceToken("snapshot", slots.snapshot.priceCents), pro: priceToken("pro", slots.pro.priceCents), dfy: priceToken("dfy", slots.dfy.priceCents) }}
       slotNotes={{ snapshot: slotLine(slots.snapshot), pro: slotLine(slots.pro), dfy: slotLine(slots.dfy) }}
     />
+  );
+}
+
+/** An owner's upgrade link that can't be used right now: say why, and lead back to the report. */
+function Notice({ text, href }: { text: string; href: string }) {
+  return (
+    <div className="mx-auto max-w-2xl px-5 pb-24 pt-14 sm:pt-20">
+      <h1 className="text-3xl font-semibold tracking-tight text-balance">Done-for-you</h1>
+      <p role="status" className="mt-4 text-[15px] leading-relaxed text-muted">
+        {text}
+      </p>
+      <a href={href} className="btn-primary mt-8">
+        Back to your report
+      </a>
+    </div>
   );
 }
 

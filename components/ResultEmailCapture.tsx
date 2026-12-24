@@ -2,8 +2,12 @@
 import { useRef, useState } from "react";
 import { IconCheck } from "@/components/app/icons";
 
-/** Asks for an email after the results are shown (not before), with an unticked opt-in for follow-ups. */
-export function ResultEmailCapture({ id, token }: { id: string; token: string }) {
+/**
+ * Asks for an email for a free check, with an unticked opt-in for follow-ups. "result": under the finished result.
+ * "progress": while the check is still running, so someone who closes the tab (or an in-app browser) still gets it.
+ */
+export function ResultEmailCapture({ id, token, variant = "result", onDone }: { id: string; token: string; variant?: "result" | "progress"; onDone?: () => void }) {
+  const progress = variant === "progress";
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
@@ -24,21 +28,24 @@ export function ResultEmailCapture({ id, token }: { id: string; token: string })
       return;
     }
     setState("done");
+    onDone?.();
   }
 
   if (state === "done")
     return (
       <div className="card-muted mt-4 flex items-start gap-2.5 p-5 text-sm" role="status">
         <IconCheck className="mt-0.5 h-4 w-4 text-accent" />
-        <p className="font-medium">Sent. Check your inbox for your results and the 3 fixes to start with.</p>
+        <p className="font-medium">
+          {progress ? "Got it. We'll email you the link as soon as your result is ready (usually within a minute)." : "Sent. Check your inbox for your results and the 3 fixes to start with."}
+        </p>
       </div>
     );
   return (
     <form onSubmit={submit} className="card-muted mt-4 p-5 sm:p-6" aria-labelledby="rec-h">
       <h2 id="rec-h" className="text-base font-semibold">
-        Email me this result and the 3 fixes to start with
+        {progress ? "Closing this tab? Get the result by email" : "Email me this result and the 3 fixes to start with"}
       </h2>
-      <p className="mt-1 text-sm text-muted">So you can share it with your team or come back to it later.</p>
+      <p className="mt-1 text-sm text-muted">{progress ? "1 email with your result link, plus optional tips." : "So you can share it with your team or come back to it later."}</p>
       <label htmlFor="rec-email" className="field-label mt-4">
         Your email
       </label>
@@ -57,7 +64,7 @@ export function ResultEmailCapture({ id, token }: { id: string; token: string })
           aria-describedby={error ? "rec-error" : undefined}
         />
         <button className="btn-ghost whitespace-nowrap aria-disabled:cursor-wait aria-disabled:opacity-70" aria-disabled={state === "busy" || undefined}>
-          {state === "busy" ? "Sending…" : "Email it to me"}
+          {state === "busy" ? "Sending…" : progress ? "Email me the result" : "Email it to me"}
         </button>
       </div>
       {error && (

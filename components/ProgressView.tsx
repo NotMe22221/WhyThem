@@ -1,9 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { IconAlert, IconCheck, IconMail, IconRefresh } from "@/components/app/icons";
 import { Spinner } from "@/components/app/checkout-parts";
+import { ResultEmailCapture } from "@/components/ResultEmailCapture";
+import { POLL_TIMEOUT_MS, RECONNECT_AFTER_FAILURES, pollDelay } from "@/lib/poll";
 
 type P = {
   step: string;
@@ -32,6 +34,7 @@ export function ProgressView({
   kind = "paid",
   initialStatus,
   supportEmail,
+  canCaptureEmail = false,
 }: {
   id: string;
   token: string;
@@ -45,6 +48,8 @@ export function ProgressView({
   kind?: "teaser" | "paid";
   initialStatus?: string;
   supportEmail?: string | null;
+  /** Free check, owner, no email yet: offer to email the result so closing the tab doesn't lose it. */
+  canCaptureEmail?: boolean;
 }) {
   const router = useRouter();
   const [p, setP] = useState<P | null>(initial);
@@ -53,26 +58,60 @@ export function ProgressView({
     busy: false,
     error: null,
   });
+  const [failures, setFailures] = useState(0);
+  const [captured, setCaptured] = useState(false);
+  const failRef = useRef(0);
 
+  // Poll for progress. Each request times out (a hung request after a network switch or a backgrounded app would
+  // otherwise stop polling for good), failures back off 2.5s, 5s, then 10s, and coming back to the tab or back
+  // online polls at once.
   useEffect(() => {
     if (initialStatus === "failed") return;
     let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight = false;
+    const schedule = (ms: number) => {
+      clearTimeout(timer);
+      if (!stop) timer = setTimeout(tick, ms);
+    };
     const tick = async () => {
+      if (stop || inFlight) return;
+      inFlight = true;
+      clearTimeout(timer);
+      const ctrl = new AbortController();
+      const abort = setTimeout(() => ctrl.abort(), POLL_TIMEOUT_MS);
       try {
-        const res = await fetch(`/api/report/${id}?t=${encodeURIComponent(token)}`, { cache: "no-store" });
-        const data = await res.json().catch(() => ({}));
+        const res = await fetch(`/api/report/${id}?t=${encodeURIComponent(token)}`, { cache: "no-store", signal: ctrl.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
         if (stop) return;
+        failRef.current = 0;
+        setFailures(0);
         if (data.progress !== undefined) setP(data.progress);
         if (data.status) setStatus(data.status);
         if (data.status === "complete") return router.refresh();
         if (data.status === "failed") return;
-      } catch {}
-      if (!stop) setTimeout(tick, 2500);
+      } catch {
+        if (stop) return;
+        failRef.current++;
+        setFailures(failRef.current);
+      } finally {
+        clearTimeout(abort);
+        inFlight = false;
+      }
+      schedule(pollDelay(failRef.current));
     };
-    const t = setTimeout(tick, 1500);
+    const now = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    document.addEventListener("visibilitychange", now);
+    window.addEventListener("online", now);
+    schedule(1500);
     return () => {
       stop = true;
-      clearTimeout(t);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", now);
+      window.removeEventListener("online", now);
     };
   }, [id, token, router, initialStatus]);
 
@@ -146,6 +185,8 @@ export function ProgressView({
   }
 
   const idx = STEPS.findIndex(([k]) => k === status);
+  // Stays mounted after sending, so the "Sent" confirmation remains on screen.
+  const offerEmail = canCaptureEmail && kind === "teaser" && !emailed;
   const pctDone = p?.step === "running_engines" && p.total > 0 ? Math.round((p.done / p.total) * 100) : null;
   return (
     <div className="mx-auto max-w-2xl px-5 pb-24 pt-14 sm:pt-20">
@@ -207,14 +248,22 @@ export function ProgressView({
           </div>
         )}
       </div>
+      {failures >= RECONNECT_AFTER_FAILURES && (
+        <p role="status" className="mt-4 flex items-center gap-2 text-sm text-amber-900">
+          <Spinner className="h-4 w-4" /> Reconnecting… your report keeps building on our side.
+        </p>
+      )}
       <p className="mt-6 flex gap-2.5 text-sm leading-relaxed text-muted">
         <IconMail className="mt-0.5 h-4 w-4" />
         <span>
-          {emailed
+          {emailed || captured
             ? "It's safe to close this page. We'll email you the link when it's ready, and this page updates by itself."
-            : "This page updates by itself. Bookmark it to come back to your results later."}
+            : offerEmail
+              ? "Keep this tab open, or add your email and we'll send the link."
+              : "This page updates by itself. Keep this tab open to see the results."}
         </span>
       </p>
+      {offerEmail && <ResultEmailCapture id={id} token={token} variant="progress" onDone={() => setCaptured(true)} />}
     </div>
   );
 }

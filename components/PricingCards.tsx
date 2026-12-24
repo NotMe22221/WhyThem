@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Price, SlotNote } from "@/components/SlotPrice";
 import { GUARANTEE } from "@/lib/guarantee";
+import { OFFER } from "@/lib/offer-copy";
 import { ArrowRightIcon, CheckIcon, LockIcon } from "@/components/ui/icons";
 
 export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { id: string; token: string } }) {
@@ -21,7 +22,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
           price={<Price tier="snapshot" />}
           note={<SlotNote tier="snapshot" className="mt-1.5 text-[13px] font-medium text-accent" />}
           tagline="Where you stand today."
-          items={["30 buyer questions × 5 AI engines", "Competitor share of voice", "Map of the pages AI cites", "Technical checks", "30/60/90-day plan"]}
+          items={[OFFER.snapshot, "Competitor share of voice", "Map of the pages AI cites", "Technical checks", "30/60/90-day plan"]}
           href={q("snapshot")}
           cta="Get the Snapshot"
         />
@@ -32,8 +33,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
           note={<SlotNote tier="pro" className="mt-1.5 text-[13px] font-medium text-accent" />}
           tagline="Everything you need to win the answer."
           items={[
-            "50 buyer questions × 5 engines (ChatGPT, Gemini and Perplexity asked 3 times each)",
-            "+ a 6th engine on your top 10 questions: live web-search answers",
+            OFFER.pro,
             "Outreach list: the pages to get onto",
             "Fact-check of what AI says about you",
             "Fix kit: FAQ, comparison page, pitch emails",
@@ -65,7 +65,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
           <a href="https://peec.ai/pricing" target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-foreground">
             December 2026
           </a>
-          ). This is a one-time report: pay once, keep it. Every number links to the raw AI answers behind it.{" "}
+          ). This is a one-time report: pay once, keep it. {OFFER.proof}{" "}
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
             <LockIcon size={13} />
             Secure payment by Stripe.
