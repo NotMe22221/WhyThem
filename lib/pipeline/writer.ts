@@ -5,6 +5,7 @@ import type { BrandProfile } from "./site";
 import type { Metrics } from "@/lib/analysis/scoring";
 import type { Fix, OutreachTarget } from "@/lib/analysis/recommendations";
 import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
+import { engineCoverage, withCoverage } from "@/lib/analysis/coverage";
 
 /* ---------- Factual audit (Pro) ---------- */
 const AuditSchema = z.object({
@@ -140,17 +141,19 @@ export async function writeSummary(
   reportId: string,
 ): Promise<{ headline: string; summary: string }> {
   const fallback = templateSummary(brandName, metrics, fixes, outreachCount);
+  // Only engines that produced answers go to the model: an unavailable engine must never read as "0%".
+  const coverage = engineCoverage(metrics.engines);
   const r = await structured({
     schema: SummarySchema,
     name: "summary",
     reportId,
     system:
-      "You write the executive summary of an AI search visibility report for a busy founder. Plain English, specific numbers, no hype, no promises about rankings or traffic. headline ≤ 12 words; summary 4–5 sentences. Terminology: mention rate = share of AI *answers* that mention the brand (say \"mentioned in 80% of ChatGPT answers\", never \"80% of mentions\"); share of voice = share of all brand mentions. Only state facts present in the data. If the sample is small (fewer than 20 answers), say it is a quick check.",
+      "You write the executive summary of an AI search visibility report for a busy founder. Plain English, specific numbers, no hype, no promises about rankings or traffic. headline ≤ 12 words; summary 4–5 sentences. Terminology: mention rate = share of AI *answers* that mention the brand (say \"mentioned in 80% of ChatGPT answers\", never \"80% of mentions\"); share of voice = share of all brand mentions. Only state facts present in the data. If the sample is small (fewer than 20 answers), say it is a quick check. Only discuss the engines listed in perEngineMentionRate; never describe any other engine as 0% or as not mentioning the brand (a separate sentence about engines without data is added automatically).",
     user: JSON.stringify({
       brand: brandName,
       score: metrics.score,
       grade: metrics.grade,
-      perEngineMentionRate: Object.fromEntries(Object.values(metrics.engines).map((e) => [ENGINE_LABELS[e.engine as EngineId]?.label ?? e.engine, Math.round(e.mentionRate * 100) + "%"])),
+      perEngineMentionRate: coverage.mentionRates,
       topCompetitors: metrics.brands.filter((b) => !b.isTarget).slice(0, 3).map((b) => ({ name: b.name, sov: Math.round(b.sov * 100) + "%" })),
       yourSov: Math.round(metrics.overall.sov * 100) + "%",
       promptsWon: `${metrics.overall.promptsWon}/${metrics.overall.promptsTotal}`,
@@ -159,7 +162,8 @@ export async function writeSummary(
       topFixes: fixes.slice(0, 3).map((f) => f.title),
     }),
   });
-  return r ?? fallback;
+  const out = r ?? fallback;
+  return { ...out, summary: withCoverage(out.summary, metrics.engines) };
 }
 
 export function templateSummary(brandName: string, m: Metrics, fixes: Fix[], outreachCount: number) {
