@@ -1,5 +1,6 @@
 /** Issue → fix library. Ordered by evidence tier (A off-site, B technical gates, C content/facts, D hygiene). */
 import type { Metrics } from "./scoring";
+import { uniq, withArticle } from "./grammar";
 import type { SiteAnalysis } from "@/lib/pipeline/site";
 
 export type Fix = {
@@ -122,7 +123,7 @@ export function buildFixes(args: {
       id: "review-sites",
       tier: "A",
       title: "Strengthen your review-site profiles",
-      why: `Review sites made up ${pct(share.review ?? 0)} of the pages AI cited${reviews.length ? `, including ${reviews.slice(0, 3).map((r) => r.domain).join(", ")}` : ""}.`,
+      why: `Review sites made up ${pct(share.review ?? 0)} of the pages AI cited${reviews.length ? `, including ${uniq(reviews.map((r) => r.domain)).slice(0, 3).join(", ")}` : ""}.`,
       how: `${site.profile.isLocalBusiness ? "For a local business, Google Business Profile and Yelp matter most: complete them (hours, services, photos) and keep reviews coming." : "Start with the review sites AI actually cited for you (section 5). For B2B software that is usually G2 and Capterra; for consumer brands, Trustpilot."} Run a review request to recent happy customers (one short email, direct link) and respond to existing reviews.`,
       impact: "High",
       effort: "Medium",
@@ -176,7 +177,7 @@ export function buildFixes(args: {
       tier: "A",
       title: "Get reviewed and compared on YouTube",
       why: `${(share.youtube ?? 0) > 0 ? `YouTube was ${pct(share.youtube ?? 0)} of citations. ` : ""}Across ~75K brands, YouTube mentions had the strongest link to AI visibility of any signal measured, and YouTube is a top source for Google's AI answers.`,
-      how: `First, third-party creators: send ${brandName} to YouTubers who already review ${site.profile.category} (look for “best ${site.profile.category}” and “${topCompetitor ?? "competitor"} review” videos) and offer access or a demo. Then your own channel: a fair “${brandName} vs ${topCompetitor ?? "alternatives"}” and a “how to choose a ${site.profile.category}” video, with the buyer question in the title and a full description.`,
+      how: `First, third-party creators: send ${brandName} to YouTubers who already review ${site.profile.category} (look for “best ${site.profile.category}” and “${topCompetitor ?? "competitor"} review” videos) and offer access or a demo. Then your own channel: a fair “${brandName} vs ${topCompetitor ?? "alternatives"}” and a “how to choose ${withArticle(site.profile.category)}” video, with the buyer question in the title and a full description.`,
       impact: "High",
       effort: "Large",
       phase: 60,

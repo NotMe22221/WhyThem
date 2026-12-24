@@ -1,10 +1,12 @@
 import "server-only";
 import { and, eq, isNull, lt, or, sql, inArray } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, env, isProd } from "@/lib/env";
 import { analyzeSite, discoverCompetitors, type Competitor, type SiteAnalysis } from "./site";
 import { generatePrompts, type GeneratedPrompt } from "./prompts";
 import { extractBatch, type Extraction } from "./extract";
+import { runPool, shouldStoreRun } from "./pool";
 import { PRESETS, WEB_ANSWER_MAX_PROMPTS, type ReportKind } from "./presets";
 import { factAudit, writeFixKit, writeSummary, type FactError } from "./writer";
 import { resolveEngine } from "@/lib/engines/adapters";
@@ -155,8 +157,9 @@ export async function prepare(report: Report) {
   let site: SiteAnalysis;
   const [brandRow] = await db.select().from(schema.brands).where(eq(schema.brands.domain, report.domain));
   const fresh = brandRow?.siteAnalysis && Date.now() - new Date(brandRow.updatedAt).getTime() < 14 * 864e5;
-  // A re-run must re-read the site: that's where the customer made their fixes.
-  const forceFresh = report.source === "rerun";
+  // A re-run must re-read the site: that's where the customer made their fixes. Once this re-run (or any
+  // later run for the domain) has re-read it, later chunks of the same re-run reuse that fresh analysis.
+  const forceFresh = report.source === "rerun" && !(brandRow && new Date(brandRow.updatedAt).getTime() >= new Date(report.createdAt).getTime());
   if (fresh && !forceFresh && (!preset.deepSite || (brandRow.siteAnalysis as { deep?: boolean }).deep)) {
     site = brandRow.siteAnalysis as SiteAnalysis;
     await progress(reportId, "site_analysis", `Using recent analysis of ${report.domain}`);
@@ -227,7 +230,8 @@ async function execute(report: Report, deadline: number) {
   const engines = Object.keys(preset.runs) as EngineId[];
   const resolved = engines.map((e) => ({ e, r: resolveEngine(e) })).filter((x) => x.r);
   const anyDemo = resolved.some((x) => x.r!.demo);
-  if (anyDemo && isProd && report.orderId && env.DEMO_MODE !== "force") {
+  // Paid reports and agency credit reports (paid for through a pack, so no orderId) never get demo data.
+  if (anyDemo && isProd && (report.orderId || report.agencyId) && env.DEMO_MODE !== "force") {
     throw new Error("Engine keys missing in production — refusing to deliver demo data for a paid report.");
   }
   if (anyDemo) await db.update(schema.reports).set({ demo: true }).where(eq(schema.reports.id, reportId));
@@ -250,60 +254,63 @@ async function execute(report: Report, deadline: number) {
   let done = jobs.length - todo.length;
   await progress(reportId, "running_engines", `Asking ${resolved.length} AI engines ${jobs.length} questions…`, done, jobs.length);
 
-  let spent = Number(report.costUsd) || 0;
+  // Start from everything this report has already spent (earlier chunks, site analysis, LLM calls):
+  // reports.costUsd is only written at completion, so it would reset the guard every chunk.
+  let spent = await reportCost(reportId);
+  const budgetCap = preset.budgetUsd * 2;
   const engineByKey = new Map(resolved.map((x) => [x.e, x.r!]));
-  let idx = 0;
   let didWork = false; // every chunk makes progress, however small the budget
-  const worker = async () => {
-    let first = true;
-    while (idx < todo.length && (first || Date.now() < deadline)) {
-      first = false;
-      didWork = true;
-      const j = todo[idx++];
-      if (spent > preset.budgetUsd * 2) throw new Error(`Budget exceeded ($${spent.toFixed(2)})`);
-      const eng = engineByKey.get(j.engine)!;
-      const opts = { reportId, demoContext, seed: `${reportId}|${j.run}`, countryCode: "US", locationCode: 2840, languageCode: "en" };
-      let res = await eng.adapter.run(j.text, opts);
-      // Transient failures (timeouts, empty answers, 5xx after HTTP retries): try the question again, twice at most.
-      for (let attempt = 1; attempt <= 2 && !res.ok && !res.noResult && spent <= preset.budgetUsd * 2; attempt++) {
-        spent += res.costUsd;
-        if (res.costUsd > 0 && j.engine !== "web_answer") {
-          await logCost({ reportId, provider: providerOf(res.via ?? eng.adapter.id, res.model), operation: `engine_${res.via ?? eng.adapter.id}_retry`, costUsd: res.costUsd });
-        }
-        console.warn(`[engine] ${eng.adapter.id} failed (${res.error ?? "unknown"}), retry ${attempt}`);
-        await new Promise((r) => setTimeout(r, 1500 * attempt));
-        res = await eng.adapter.run(j.text, opts);
-      }
+  // runPool stops every worker once one throws and waits for the calls already in flight before
+  // rethrowing, so the lock is released only when no paid call is still running (a resumed chunk
+  // can never repeat calls that are still in flight).
+  const runJob = async (j: Job, state: { aborted: boolean }) => {
+    didWork = true;
+    if (spent > budgetCap) throw new Error(`Budget exceeded ($${spent.toFixed(2)})`);
+    const eng = engineByKey.get(j.engine)!;
+    const opts = { reportId, demoContext, seed: `${reportId}|${j.run}`, countryCode: "US", locationCode: 2840, languageCode: "en" };
+    let res = await eng.adapter.run(j.text, opts);
+    // Transient failures (timeouts, empty answers, 5xx after HTTP retries): try the question again, twice at most.
+    for (let attempt = 1; attempt <= 2 && !res.ok && !res.noResult && !state.aborted && spent <= budgetCap; attempt++) {
       spent += res.costUsd;
       if (res.costUsd > 0 && j.engine !== "web_answer") {
-        await logCost({ reportId, provider: providerOf(res.via ?? eng.adapter.id, res.model), operation: `engine_${res.via ?? eng.adapter.id}`, costUsd: res.costUsd });
+        await logCost({ reportId, provider: providerOf(res.via ?? eng.adapter.id, res.model), operation: `engine_${res.via ?? eng.adapter.id}_retry`, costUsd: res.costUsd });
       }
-      await db
-        .insert(schema.engineRuns)
-        .values({
-          reportId,
-          promptId: j.promptId,
-          engine: j.engine,
-          run: j.run,
-          ok: res.ok,
-          noResult: !!res.noResult,
-          answerText: res.answerText.slice(0, 20000),
-          citations: res.citations.slice(0, 40),
-          model: res.model,
-          collectedVia: eng.demo ? "demo" : res.via && res.via !== j.engine ? `fallback:${res.via}` : eng.adapter.id !== j.engine ? `fallback:${eng.adapter.id}` : res.collectedVia,
-          latencyMs: res.latencyMs,
-          costUsd: res.costUsd.toFixed(6),
-          error: res.error?.slice(0, 500),
-        })
-        .onConflictDoNothing();
-      done++;
-      if (done % 5 === 0 || done === jobs.length) {
-        await progress(reportId, "running_engines", undefined, done, jobs.length);
-      }
+      console.warn(`[engine] ${eng.adapter.id} failed (${res.error ?? "unknown"}), retry ${attempt}`);
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      res = await eng.adapter.run(j.text, opts);
+    }
+    spent += res.costUsd;
+    if (res.costUsd > 0 && j.engine !== "web_answer") {
+      await logCost({ reportId, provider: providerOf(res.via ?? eng.adapter.id, res.model), operation: `engine_${res.via ?? eng.adapter.id}`, costUsd: res.costUsd });
+    }
+    // Another worker threw and this failure skipped its retries: don't record it as done (cost is
+    // logged above), so the resumed attempt asks the question again.
+    if (!shouldStoreRun(res, state.aborted)) return;
+    await db
+      .insert(schema.engineRuns)
+      .values({
+        reportId,
+        promptId: j.promptId,
+        engine: j.engine,
+        run: j.run,
+        ok: res.ok,
+        noResult: !!res.noResult,
+        answerText: res.answerText.slice(0, 20000),
+        citations: res.citations.slice(0, 40),
+        model: res.model,
+        collectedVia: eng.demo ? "demo" : res.via && res.via !== j.engine ? `fallback:${res.via}` : eng.adapter.id !== j.engine ? `fallback:${eng.adapter.id}` : res.collectedVia,
+        latencyMs: res.latencyMs,
+        costUsd: res.costUsd.toFixed(6),
+        error: res.error?.slice(0, 500),
+      })
+      .onConflictDoNothing();
+    done++;
+    if (done % 5 === 0 || done === jobs.length) {
+      await progress(reportId, "running_engines", undefined, done, jobs.length);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(24, Math.max(1, todo.length)) }, worker));
-  if (idx < todo.length) throw new TimeUp();
+  const started = await runPool(todo, 24, (first) => first || Date.now() < deadline, runJob);
+  if (started < todo.length) throw new TimeUp();
   await alertOnEngineFailures(report, jobs.length);
   await progress(reportId, "extracting", "Reading every answer for brands, quotes and sources…");
 
@@ -474,9 +481,21 @@ async function execute(report: Report, deadline: number) {
     })
     .where(eq(schema.reports.id, reportId));
   await progress(reportId, "complete", "Your report is ready.");
+  refreshPublicPages(report);
   await db.insert(schema.events).values({ name: "report_completed", reportId, props: { kind, cost: totalCost, demo: anyDemo } });
   if (totalCost > preset.budgetUsd) console.warn(`[runner] report ${reportId} cost $${totalCost.toFixed(2)} > budget $${preset.budgetUsd}`);
   if (report.email && kind !== "leaderboard") await sendReportReady(reportId).catch((e) => console.error("[email]", e));
+}
+
+/** Public pages built from reports (leaderboards, /sample) are cached: refresh them when their report completes. */
+function refreshPublicPages(report: Report) {
+  try {
+    if (report.kind === "leaderboard") revalidateTag("leaderboards", "max");
+    if (report.source === "sample") revalidateTag("sample", "max");
+  } catch (e) {
+    // Outside a request (scripts/smoke.ts) there is no cache to refresh; the pages pick it up on their own schedule.
+    console.warn("[runner] couldn't refresh cached pages", e instanceof Error ? e.message : e);
+  }
 }
 
 /** How each engine's answers were actually collected: the most common source among its successful runs (fallbacks included). */
@@ -573,6 +592,8 @@ export async function resumeStalled(limit = 3) {
         lt(schema.reports.attempts, 4),
       ),
     )
+    // Paid reports first, then oldest first: free checks never hold up a customer's report.
+    .orderBy(sql`(${schema.reports.orderId} is not null or ${schema.reports.agencyId} is not null) desc`, schema.reports.createdAt)
     .limit(limit);
   for (const r of rows) await runReport(r.id);
   return rows.length;

@@ -1,5 +1,18 @@
 import { parse } from "tldts";
 
+/**
+ * Registrable domain of a host. Hosting-platform subdomains listed in the
+ * private section of the Public Suffix List (mystore.myshopify.com,
+ * my-app.vercel.app, janedoe.github.io, studio.webflow.io, mybiz.wixsite.com…)
+ * stay as the full host instead of collapsing to the platform. The platform's
+ * own host ("vercel.app") still resolves to itself.
+ */
+function registrable(host: string) {
+  const p = parse(host, { allowPrivateDomains: true });
+  if (p.domain) return p;
+  return parse(host);
+}
+
 /** Normalize user input ("https://www.Acme.com/pricing") → registrable domain ("acme.com"). */
 export function normalizeDomain(input: string): string | null {
   const raw = input.trim().toLowerCase();
@@ -11,8 +24,8 @@ export function normalizeDomain(input: string): string | null {
   } catch {
     return null;
   }
-  const p = parse(host);
-  if (!p.domain || p.isIp || !p.isIcann) return null;
+  const p = registrable(host);
+  if (!p.domain || p.isIp || !(p.isIcann || p.isPrivate)) return null;
   if (["localhost", "example.com", "example.org", "test.com"].includes(p.domain)) return null;
   return p.domain;
 }
@@ -20,7 +33,7 @@ export function normalizeDomain(input: string): string | null {
 export function domainOfUrl(url: string): string {
   try {
     const host = new URL(url).hostname.toLowerCase();
-    return parse(host).domain ?? host.replace(/^www\./, "");
+    return registrable(host).domain ?? host.replace(/^www\./, "");
   } catch {
     return "";
   }

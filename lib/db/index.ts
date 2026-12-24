@@ -3,6 +3,8 @@ import path from "node:path";
 import { env } from "@/lib/env";
 import * as schema from "./schema";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { migrationPending } from "./migrations";
 
 export type DB = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -18,8 +20,12 @@ async function create(): Promise<DB> {
     const { drizzle } = await import("drizzle-orm/neon-http");
     const { migrate } = await import("drizzle-orm/neon-http/migrator");
     const db = drizzle(neon(env.DATABASE_URL), { schema });
-    // Idempotent: applies only migrations not yet recorded in drizzle.__drizzle_migrations.
-    await migrate(db, { migrationsFolder: MIGRATIONS });
+    // One round trip per cold start: compare the newest applied migration with the newest one in this
+    // build, and only run the migrator (3+ sequential queries and file reads) when something is pending.
+    if (await neonMigrationPending(db)) {
+      // Idempotent: applies only migrations not yet recorded in drizzle.__drizzle_migrations.
+      await migrate(db, { migrationsFolder: MIGRATIONS });
+    }
     return db as unknown as DB;
   }
   if (process.env.VERCEL || process.env.NODE_ENV === "production") {
@@ -35,6 +41,15 @@ async function create(): Promise<DB> {
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder: MIGRATIONS });
   return db as unknown as DB;
+}
+
+async function neonMigrationPending(db: { execute: (q: ReturnType<typeof sql>) => Promise<unknown> }) {
+  try {
+    const res = (await db.execute(sql`select created_at from drizzle.__drizzle_migrations order by created_at desc limit 1`)) as { rows?: { created_at: string | number }[] };
+    return migrationPending(res.rows?.[0]?.created_at);
+  } catch {
+    return true; // no migrations table yet (fresh database)
+  }
 }
 
 export function getDb(): Promise<DB> {

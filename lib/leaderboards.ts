@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import type { StoredMetrics } from "@/lib/view";
@@ -51,6 +51,37 @@ export function rankRows(r: Report, prev?: Report | null): LeaderRow[] {
     });
 }
 
+type Board = typeof schema.leaderboards.$inferSelect;
+export type BoardSnapshot = { lb: Board; report: Report; prev: Report | null; prompts: string[] };
+
+const complete = (r: Report | undefined | null): r is Report => !!r && r.status === "complete" && !!r.metrics;
+
+/**
+ * The public view of a board, cached for days and refreshed when a board is saved in /admin or a
+ * leaderboard report completes (tag "leaderboards"). "none" means no board has this slug (real 404);
+ * "draft" boards are only shown to admins. While a refresh is running, the last complete snapshot is
+ * shown, so a published board never turns into "still being built".
+ */
+export async function getBoardPublic(slug: string): Promise<{ status: "none" } | { status: "draft" } | { status: "published"; data: BoardSnapshot | null }> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("leaderboards", `leaderboard:${slug}`);
+  const db = await getDb();
+  const [lb] = await db.select().from(schema.leaderboards).where(eq(schema.leaderboards.slug, slug));
+  if (!lb) return { status: "none" };
+  if (!lb.published) return { status: "draft" };
+  const ids = [lb.reportId, lb.prevReportId].filter((x): x is string => !!x);
+  const reports = ids.length ? await db.select().from(schema.reports).where(inArray(schema.reports.id, ids)) : [];
+  const cur = reports.find((r) => r.id === lb.reportId);
+  const before = reports.find((r) => r.id === lb.prevReportId);
+  const report = complete(cur) ? cur : complete(before) ? before : null;
+  if (!report) return { status: "published", data: null };
+  const prev = report === cur && complete(before) ? before : null;
+  const prompts = (await db.select({ text: schema.prompts.text }).from(schema.prompts).where(eq(schema.prompts.reportId, report.id)).orderBy(asc(schema.prompts.position))).map((p) => p.text);
+  return { status: "published", data: { lb, report, prev, prompts } };
+}
+
+/** Uncached, any board (admin preview). */
 export async function getLeaderboard(slug: string) {
   const db = await getDb();
   const [lb] = await db.select().from(schema.leaderboards).where(eq(schema.leaderboards.slug, slug));
@@ -62,7 +93,7 @@ export async function getLeaderboard(slug: string) {
   return { lb, report: r, prev: prev?.status === "complete" ? prev : null, prompts };
 }
 
-/** Published boards for the sitemap, llms.txt and links: cached, refreshed as soon as a board is saved in /admin. */
+/** Published boards for the index, sitemap, llms.txt and links: cached, refreshed as soon as a board is saved in /admin. */
 export async function publishedBoards(): Promise<{ slug: string; category: string; updatedAt: string }[]> {
   "use cache";
   cacheLife("hours");

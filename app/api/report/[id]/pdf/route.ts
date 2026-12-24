@@ -1,31 +1,29 @@
 import { NextRequest } from "next/server";
-import { ensureShareToken, getReport, reportAccess } from "@/lib/reports";
-import { toView } from "@/lib/view-load";
-import { appUrl } from "@/lib/env";
-import { fetchPdfImage, renderReportPdf } from "@/lib/pdf/report";
+import { ensureShareToken, getReport, rateLimit, reportAccess } from "@/lib/reports";
+import { cachedReportPdf, pdfVersion } from "@/lib/pdf/cache";
 
 export const maxDuration = 60;
 
-/** Real PDF download of a finished report (same secret-token access as the report page). */
+/** Downloads per report per hour: plenty for a person (and their client), not for a loop. */
+const PDF_PER_HOUR = 30;
+
+/** Real PDF download of a finished report: owner link (?t=) or read-only share link (?s=). */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/report/[id]/pdf">) {
   const { id } = await ctx.params;
-  const t = req.nextUrl.searchParams.get("t");
   const r = await getReport(id);
-  // Owner (?t=) or read-only share link (?s=).
-  if (!r || !reportAccess(r, t, req.nextUrl.searchParams.get("s")) || r.status !== "complete" || !r.metrics) return new Response("Not found", { status: 404 });
+  if (!r || !reportAccess(r, req.nextUrl.searchParams.get("t"), req.nextUrl.searchParams.get("s")) || r.status !== "complete" || !r.metrics) {
+    return new Response("Not found", { status: 404 });
+  }
+  if (!(await rateLimit(`pdf:${id}`, PDF_PER_HOUR, 3600e3))) {
+    return new Response("Too many downloads of this report in the last hour. Please try again later.", { status: 429, headers: { "retry-after": "3600" } });
+  }
 
-  const view = toView(r);
-  const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
-  const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
   try {
     // PDFs get forwarded, so they only ever carry the read-only share link, never the owner token
     // (which can start the re-run, take the upgrade credit and edit the action plan).
     const share = await ensureShareToken(r);
-    const pdf = await renderReportPdf(view, {
-      links: { report: `${appUrl}/r/${r.id}?s=${encodeURIComponent(share)}` },
-      previous,
-      agencyLogo: await fetchPdfImage(view.whiteLabel?.logoUrl),
-    });
+    const pdf = await cachedReportPdf(r.id, pdfVersion(r), share);
+    if (!pdf) return new Response("Not found", { status: 404 });
     const slug = r.domain.replace(/[^a-z0-9.-]/gi, "-");
     return new Response(new Uint8Array(pdf), {
       headers: {

@@ -239,7 +239,7 @@ export async function analyzeSite(domain: string, opts: { reportId: string; deep
   return {
     domain,
     brandName: profile.brandName || brandName,
-    logo: cdev.brandLogo(brand) ?? `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
+    logo: await compactLogo(cdev.brandLogo(brand), domain),
     primaryColor: cdev.brandPrimaryColor(brand),
     industries: cdev.brandIndustries(brand),
     description: brand?.description,
@@ -253,6 +253,26 @@ export async function analyzeSite(domain: string, opts: { reportId: string; deep
     profile,
     usedContextDev: !!brand || scraped.length > 0 || urls.length > 0,
   };
+}
+
+/** Largest logo file we'll show in the 40 px report header slot (brand logos are often 512 px PNGs of ~50 KB). */
+const MAX_LOGO_BYTES = 20_000;
+
+/**
+ * The logo is only shown at 40×40, so a heavy brand logo is replaced by Google's 128 px favicon for the
+ * domain (about 1–5 KB). Checked with a HEAD request; if the size is unknown the brand logo is kept.
+ */
+export async function compactLogo(url: string | undefined, domain: string, fetcher: typeof fetch = fetch): Promise<string> {
+  const favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+  if (!url || !/^https:\/\//i.test(url)) return favicon;
+  try {
+    const res = await fetcher(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return favicon;
+    const len = Number(res.headers.get("content-length") ?? 0);
+    return len > MAX_LOGO_BYTES ? favicon : url;
+  } catch {
+    return url;
+  }
 }
 
 function check(id: string, label: string, ok: boolean | null | undefined, weight: number, detail: string): TechCheck {

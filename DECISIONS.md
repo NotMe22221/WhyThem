@@ -18,7 +18,10 @@
 6. **Recommendations are ranked by evidence, not by what's easy to sell.**
    - Off-site presence (lists, reviews, Reddit, Wikipedia, YouTube) comes first, then technical blockers, then content.
    - llms.txt and schema markup are labelled as optional hygiene with no proven effect.
-7. **PDFs come from the browser's print-to-PDF** with print CSS, instead of a headless Chromium on the server. This keeps functions small and cheap.
+7. **PDFs are rendered on the server with @react-pdf** (lib/pdf/report.tsx), not with a headless Chromium, which keeps the function small.
+   - A render takes about 1 s of CPU, so the file is cached per report version in the shared remote cache (`'use cache: remote'`, lib/pdf/cache.ts). The version hashes completedAt, the white-label settings and the stored report data, so an edit or re-brand renders a fresh file.
+   - Downloads are rate-limited to 30 per report per hour.
+   - The browser's Print > Save as PDF stays as a fallback, with print CSS (repeated table headers, fix details expanded).
 8. **The schedule uses a `path` target protected by `CRON_SECRET`.** A Next.js App Router route's build-output function path isn't stable enough to target directly. The route refuses requests in production if the secret is missing.
 9. **Cache Components are on.**
    - Dynamic pages render inside Suspense boundaries.

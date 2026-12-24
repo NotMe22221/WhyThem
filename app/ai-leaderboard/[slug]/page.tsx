@@ -2,8 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { io } from "next/cache";
-import { getLeaderboard, rankRows } from "@/lib/leaderboards";
+import { getBoardPublic, getLeaderboard, publishedBoards, rankRows, type BoardSnapshot } from "@/lib/leaderboards";
 import { isAdmin } from "@/lib/session";
 import { appUrl } from "@/lib/env";
 import { engineLabel, engineShort } from "@/components/report/parts";
@@ -15,29 +14,60 @@ import type { StoredMetrics } from "@/lib/view";
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const monthYear = (d: Date) => d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
+/** Returned when no board is published yet: an empty list is a build error under Cache Components. */
+const PLACEHOLDER = "__none__";
+
+/** Published boards are prerendered at build; boards published later render on first visit and are then cached. */
+export async function generateStaticParams() {
+  const boards = await publishedBoards();
+  return boards.length ? boards.map((b) => ({ slug: b.slug })) : [{ slug: PLACEHOLDER }];
+}
+
 export async function generateMetadata(props: PageProps<"/ai-leaderboard/[slug]">): Promise<Metadata> {
-  await io();
   const { slug } = await props.params;
-  const d = await getLeaderboard(slug);
-  if (!d?.report?.completedAt) return { title: "AI leaderboard", robots: { index: false } };
-  const when = monthYear(d.report.completedAt);
+  const b = slug === PLACEHOLDER ? null : await getBoardPublic(slug);
+  if (b?.status !== "published" || !b.data?.report.completedAt) return { title: "AI leaderboard", robots: { index: false } };
+  const { lb, report } = b.data;
+  const when = monthYear(report.completedAt!);
   return {
-    title: `Who AI recommends for ${d.lb.category} (${when})`,
-    description: `Which ${d.lb.category} brands ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews recommend, how often, and the pages they cite. Live answers, ${when}.`,
-    robots: d.lb.published ? undefined : { index: false, follow: false },
+    title: `Who AI recommends for ${lb.category} (${when})`,
+    description: `Which ${lb.category} brands ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews recommend, how often, and the pages they cite. Live answers, ${when}.`,
     alternates: { canonical: `${appUrl}/ai-leaderboard/${slug}` },
   };
 }
 
-async function LeaderboardInner(props: PageProps<"/ai-leaderboard/[slug]">) {
-  await io();
+export default async function LeaderboardPage(props: PageProps<"/ai-leaderboard/[slug]">) {
   const { slug } = await props.params;
-  const d = await getLeaderboard(slug);
-  if (!d || (!d.lb.published && !(await isAdmin()))) notFound();
-  const { lb, report: r, prev, prompts } = d;
-  if (!r || r.status !== "complete" || !r.metrics) {
-    return <div className="mx-auto max-w-3xl px-5 py-24 text-center text-muted">This leaderboard is still being built ({r?.status ?? "not started"}).</div>;
+  if (slug === PLACEHOLDER) notFound();
+  // Cached read, outside Suspense: unknown slugs get a real 404 status, and published boards are in the HTML.
+  const b = await getBoardPublic(slug);
+  if (b.status === "none") notFound();
+  if (b.status === "draft") {
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <DraftPreview slug={slug} />
+      </Suspense>
+    );
   }
+  if (!b.data) return <Building status="running" />;
+  return <Board slug={slug} published {...b.data} />;
+}
+
+/** Unpublished boards: admins only (reads the admin cookie, so it renders per request). */
+async function DraftPreview({ slug }: { slug: string }) {
+  if (!(await isAdmin())) notFound();
+  const d = await getLeaderboard(slug);
+  if (!d) notFound();
+  const { lb, report: r, prev, prompts } = d;
+  if (!r || r.status !== "complete" || !r.metrics) return <Building status={r?.status ?? "not started"} />;
+  return <Board slug={slug} published={false} lb={lb} report={r} prev={prev} prompts={prompts} />;
+}
+
+function Building({ status }: { status: string }) {
+  return <div className="mx-auto max-w-3xl px-5 py-24 text-center text-muted">This leaderboard is still being built ({status}).</div>;
+}
+
+function Board({ slug, published, lb, report: r, prev, prompts }: BoardSnapshot & { slug: string; published: boolean }) {
   const m = r.metrics as StoredMetrics;
   const rows = rankRows(r, prev);
   const engines = m.usableEngines;
@@ -65,8 +95,9 @@ async function LeaderboardInner(props: PageProps<"/ai-leaderboard/[slug]">) {
 
   return (
     <article className="mx-auto max-w-5xl px-5 py-12">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      {!lb.published && <p className="mb-6 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">Preview: not published (only admins can see this page).</p>}
+      {/* Escape "<" so a brand name can never close the script tag. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      {!published && <p className="mb-6 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">Preview: not published (only admins can see this page).</p>}
       <p className="eyebrow">
         <Link href="/ai-leaderboard" className="hover:underline">
           AI leaderboards
@@ -190,13 +221,5 @@ async function LeaderboardInner(props: PageProps<"/ai-leaderboard/[slug]">) {
         </aside>
       </div>
     </article>
-  );
-}
-
-export default function LeaderboardPage(props: PageProps<"/ai-leaderboard/[slug]">) {
-  return (
-    <Suspense fallback={<PageLoading />}>
-      <LeaderboardInner {...props} />
-    </Suspense>
   );
 }

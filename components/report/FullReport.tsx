@@ -10,6 +10,7 @@ import { ReportNav } from "@/components/app/ReportNav";
 import { IconAlert, IconArrow, IconCheck, IconChevron, IconLock, IconShare, IconX } from "@/components/app/icons";
 import { CopyButton } from "./CopyButton";
 import { PrintButton } from "./PrintButton";
+import { PrintExpand } from "./PrintExpand";
 import { ShareBar } from "@/components/ShareBar";
 import { Changes } from "./Changes";
 import { intentLabel } from "@/components/app/checkout-parts";
@@ -67,6 +68,7 @@ export function FullReport({
   return (
     <div style={{ ["--brand" as string]: brandColor }}>
       {wl && <style>{".site-chrome{display:none}"}</style>}
+      <PrintExpand />
       {r.demo && (
         <div className="no-print bg-amber-100 px-5 py-2 text-center text-sm text-amber-900">
           Demo data: engine answers in this report are synthetic because API keys aren&apos;t configured. Don&apos;t share it as real results.

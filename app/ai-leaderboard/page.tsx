@@ -1,21 +1,24 @@
 import { pageMeta } from "@/lib/seo";
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { io } from "next/cache";
-import { listLeaderboards } from "@/lib/leaderboards";
-import { PageLoading } from "@/components/PageLoading";
+import { publishedBoards } from "@/lib/leaderboards";
 
-export const metadata: Metadata = pageMeta({
+const META = pageMeta({
   title: "AI leaderboards: who ChatGPT recommends in each category",
   description:
     "Leaderboards of the brands ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews recommend in each category, with every question asked and every page cited.",
   path: "/ai-leaderboard",
 });
 
-async function IndexInner() {
-  await io();
-  const rows = await listLeaderboards(true);
+/** The index is kept out of search results until the first board is published. */
+export async function generateMetadata(): Promise<Metadata> {
+  const boards = await publishedBoards();
+  return boards.length ? META : { ...META, robots: { index: false, follow: true } };
+}
+
+/** Prerendered from the cached board list; refreshed when a board is saved or a leaderboard report completes. */
+export default async function LeaderboardIndex() {
+  const rows = await publishedBoards();
   return (
     <div className="mx-auto max-w-4xl px-5 py-16">
       <p className="eyebrow">AI leaderboards</p>
@@ -29,20 +32,12 @@ async function IndexInner() {
           <li key={r.slug}>
             <Link href={`/ai-leaderboard/${r.slug}`} className="card block p-5 hover:border-foreground">
               <p className="font-medium">{r.category}</p>
-              <p className="mt-1 text-xs text-muted">Updated {r.updatedAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+              <p className="mt-1 text-xs text-muted">Updated {new Date(r.updatedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
             </Link>
           </li>
         ))}
         {!rows.length && <li className="text-sm text-muted">The first leaderboards are coming soon.</li>}
       </ul>
     </div>
-  );
-}
-
-export default function LeaderboardIndex() {
-  return (
-    <Suspense fallback={<PageLoading />}>
-      <IndexInner />
-    </Suspense>
   );
 }
