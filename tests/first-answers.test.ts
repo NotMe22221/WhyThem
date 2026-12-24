@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { answerSnippet, domainNames, namesBrand, pickFirstAnswers, SNIPPET_MAX } from "@/lib/teaser";
 import { PH_WINDOW, phHeadScript, phLive, phUrl } from "@/lib/site";
+import { appChrome } from "@/components/ui/app-chrome";
 
 describe("first answers: snippet cleaning", () => {
   it("strips markdown, links (keeping their text), URLs and citation markers", () => {
@@ -124,5 +125,34 @@ describe("Product Hunt launch bar", () => {
     expect(run("2026-12-29T12:00:00Z", true)).toBe(false);
     expect(run("2026-12-28T12:00:00Z", false)).toBe(false);
     expect(run("2027-01-03T12:00:00Z", false)).toBe(false);
+  });
+});
+
+describe("compact app chrome", () => {
+  it("the head script in app/layout.tsx applies the same rule as appChrome()", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+    const m = src.match(/const APP_CHROME_SCRIPT = (`[^`]*`);/);
+    expect(m).toBeTruthy();
+    const script = new Function(`return ${m![1]}`)() as string;
+    const cases: [string, string, string | null][] = [
+      ["/r/abc", "?t=x", "owner"],
+      ["/r/abc/answers", "?s=x", "guest"],
+      ["/p/abc", "?t=x", "owner"],
+      ["/p/abc", "?s=x", "guest"],
+      ["/checkout", "?tier=pro", "checkout"],
+      ["/refer", "?r=1&t=2", "owner"],
+      ["/reports", "", "guest"],
+      ["/t/abc", "?t=x", null],
+      ["/", "", null],
+      ["/report", "", null],
+      ["/pricing", "", null],
+    ];
+    for (const [pathname, search, want] of cases) {
+      const attrs: Record<string, string> = {};
+      new Function("location", "document", script)({ pathname, search }, { documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } });
+      expect(attrs["data-app"] ?? null, pathname + search).toBe(want);
+      expect(appChrome(pathname, search), pathname + search).toBe(want);
+    }
   });
 });

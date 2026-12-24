@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { CloseIcon, LockIcon, MenuIcon } from "@/components/ui/icons";
+import { applyAppChrome } from "@/components/ui/app-chrome";
 
 const LINKS = [
   { href: "/pricing", label: "Pricing" },
@@ -23,6 +24,11 @@ const isCurrent = (current: string | null, href: string) => current === href || 
  */
 export function NavBar({ current }: { current: string | null }) {
   const menu = useRef<HTMLDetailsElement>(null);
+
+  // Compact app chrome follows client-side navigations too (e.g. home → checkout → back to home).
+  useEffect(() => {
+    if (current !== null) applyAppChrome(current, window.location.search);
+  }, [current]);
 
   // The mobile menu is a native <details>, so it opens before (and without) JavaScript. Once hydrated, it also closes
   // on Escape, on a tap outside and on a link click, and focus goes back to the toggle.
@@ -48,7 +54,14 @@ export function NavBar({ current }: { current: string | null }) {
       const t = e.target as HTMLElement | null;
       const interactive = !!t?.closest('a,button,input,select,textarea,summary,label,[tabindex]:not([tabindex="-1"])');
       close(false);
-      if (!interactive) setTimeout(() => menu.current?.querySelector("summary")?.focus(), 0);
+      if (interactive) return;
+      // Touch fires its compatibility mouse events (and their focus change) after pointerup, so wait for the click.
+      const refocusToggle = () => {
+        clearTimeout(expire);
+        setTimeout(() => menu.current?.querySelector("summary")?.focus(), 0);
+      };
+      const expire = setTimeout(() => document.removeEventListener("click", refocusToggle, true), 1000);
+      document.addEventListener("click", refocusToggle, { capture: true, once: true });
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
