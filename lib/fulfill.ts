@@ -38,11 +38,17 @@ type Meta = OrderMoneyMeta & {
   kind?: "snapshot" | "pro";
   prompts?: { text: string; intent: string }[];
   competitors?: unknown;
-  earlyRefund?: { amountRefunded: number; chargeAmount: number };
+  /** A refund or dispute Stripe delivered before the payment was recorded (out of order), replayed after the claim. */
+  earlyRefund?: { amountRefunded: number; chargeAmount: number; pi?: string };
+  earlyDispute?: EarlyDispute;
+  /** Second payments for this already-paid order (e.g. a recovery-link copy): never counted, refunded by the owner. */
+  duplicatePayments?: string[];
   welcomeSentAt?: string;
   dfy?: unknown;
 };
+type EarlyDispute = { id: string; status: string; amount: number; pi: string; fees: number[] };
 const metaOf = (o: { metadata: unknown }) => (o.metadata ?? {}) as Meta;
+const FINAL_DISPUTE = ["won", "lost", "warning_closed"];
 
 /** jsonb merge of `patch` into orders.metadata in SQL, so concurrent writers never clobber each other's keys. */
 const mergeMeta = (patch: Record<string, unknown>) => sql`coalesce(${schema.orders.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`;
@@ -140,20 +146,61 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
     if (claimed.length) {
       await track("order_paid", { tier: order.tier, amount: money.amountCents, list: money.listCents, livemode: session.livemode }, order.reportId ?? undefined);
       refreshSlots(); // a slot was taken: pages show the new price at once
-      // A refund that Stripe delivered before this event (out of order) is applied now.
-      const early = metaOf(claimed[0]).earlyRefund;
-      if (early) await applyRefund(order.id, early.amountRefunded, early.chargeAmount);
+      await replayEarlyEvents(metaOf(claimed[0]), order.id, pi);
+    } else {
+      // Lost the race to another delivery: if that one was a DIFFERENT payment for this order, this one is a duplicate.
+      const [now] = await db.select().from(schema.orders).where(eq(schema.orders.id, order.id));
+      if (now && isDuplicatePayment(now, pi)) return flagDuplicatePayment(now, pi!, session);
     }
-  } else if (order.stripePaymentIntentId && pi && order.stripePaymentIntentId !== pi) {
-    // A second, separate payment for an order that's already paid (e.g. the original session and a recovery-link copy
-    // both paid). It's real money: tell the owner to refund it.
-    await sendAdminAlert(
-      `Duplicate payment for order ${order.id}`,
-      `Order ${order.id} (${order.tier}) was already paid with ${order.stripePaymentIntentId}, and another payment came in: ${pi} (session ${session.id}, ${((session.amount_total ?? 0) / 100).toFixed(2)} ${session.currency ?? "usd"}).\n\nRefund the duplicate in Stripe (the refund webhook will not find an order for it).\n\nAdmin: ${appUrl}/admin`,
-    ).catch((e) => console.error("[dup alert]", e));
-    return;
+  } else if (isDuplicatePayment(order, pi)) {
+    return flagDuplicatePayment(order, pi!, session);
   }
   await fulfilOrder(order.id, { email, session });
+}
+
+/**
+ * Refund and dispute events that Stripe delivered before this payment was recorded (out of order) are applied now,
+ * if they belong to this payment. fulfilOrder then brings credits and commission in line with them.
+ */
+async function replayEarlyEvents(meta: Meta, orderId: string, pi: string | null) {
+  const r = meta.earlyRefund;
+  if (r && (!r.pi || r.pi === pi)) await applyRefund(orderId, r.amountRefunded, r.chargeAmount);
+  const d = meta.earlyDispute;
+  if (d && d.pi === pi) {
+    const dispute = { id: d.id, status: d.status, amount: d.amount, payment_intent: d.pi, balance_transactions: d.fees.map((fee) => ({ fee })) };
+    await onDispute(null, dispute as unknown as Stripe.Dispute);
+  }
+  const stray = [r?.pi, d?.pi].filter((x): x is string => !!x && x !== pi);
+  if (stray.length) {
+    await sendAdminAlert(
+      `Refund or dispute on another payment for order ${orderId}`,
+      `Order ${orderId} was just paid with ${pi ?? "no payment"}, but a refund or dispute arrived earlier for a different payment of the same order (${[...new Set(stray)].join(", ")}). It was NOT applied to this order. Check both payments in Stripe.\n\nAdmin: ${appUrl}/admin`,
+    ).catch((e) => console.error("[early event alert]", e));
+  }
+}
+
+/** A paid payment that isn't the one this (already paid) order recorded. */
+const isDuplicatePayment = (order: Order, pi: string | null) => !!pi && order.stripePaymentIntentId !== pi && (REVENUE_STATUSES as readonly string[]).includes(order.status);
+
+/**
+ * A second, separate payment for an order that's already paid (e.g. the original session and a recovery-link copy
+ * both paid). It's real money but never counted: remember it so a refund or dispute of it is never applied to the
+ * order's own payment, and tell the owner (once) to refund it.
+ */
+async function flagDuplicatePayment(order: Order, pi: string, session: Stripe.Checkout.Session) {
+  const db = await getDb();
+  const O = schema.orders;
+  const list = sql`coalesce(${O.metadata}->'duplicatePayments', '[]'::jsonb)`;
+  const added = await db
+    .update(O)
+    .set({ metadata: sql`coalesce(${O.metadata}, '{}'::jsonb) || jsonb_build_object('duplicatePayments', ${list} || ${JSON.stringify([pi])}::jsonb)` })
+    .where(and(eq(O.id, order.id), sql`not (${list} @> ${JSON.stringify([pi])}::jsonb)`))
+    .returning({ id: O.id });
+  if (!added.length) return; // a repeated delivery of the same duplicate: already flagged
+  await sendAdminAlert(
+    `Duplicate payment for order ${order.id}`,
+    `Order ${order.id} (${order.tier}) was already paid with ${order.stripePaymentIntentId ?? "no payment (100% promotion code)"}, and another payment came in: ${pi} (session ${session.id}, ${((session.amount_total ?? 0) / 100).toFixed(2)} ${session.currency ?? "usd"}).\n\nRefund the duplicate (${pi}) in Stripe. It was never counted as revenue, and its refund is recognised as the duplicate's: the order's own payment, credits and commission stay as they are.\n\nAdmin: ${appUrl}/admin`,
+  ).catch((e) => console.error("[dup alert]", e));
 }
 
 /** Payment for a delayed method failed: the order is marked so it's never counted, and the owner can follow up. */
@@ -206,6 +253,10 @@ async function fulfilOrder(orderId: string, ctx: { email: string; session?: Stri
     // After fulfilment, so an agency's own top-up already carries its agencyId and earns no commission (CODE-12).
     const [fresh] = await db.select().from(O).where(eq(O.id, order.id));
     if (fresh) await recordReferral(fresh, ctx.email).catch((e) => console.error("[referral]", e));
+    // A partial refund recorded before fulfilment (out-of-order events) had no credits or commission to adjust yet:
+    // bring both in line with it now that they exist.
+    await syncAgencyCredits(order.id);
+    await syncReferral(order.id).catch((e) => console.error("[referral]", e));
     await db
       .update(O)
       .set({ metadata: sql`(coalesce(${O.metadata}, '{}'::jsonb) - 'fulfilLease') || ${JSON.stringify({ fulfilledAt: new Date().toISOString() })}::jsonb` })
@@ -394,9 +445,11 @@ export async function createMagicLink(email: string, agencyId: string) {
 
 /**
  * The order behind a payment. Normally found by its PaymentIntent; if the refund or dispute arrives before the
- * checkout event (Stripe doesn't guarantee order), find it through the Checkout Session's metadata instead.
+ * checkout event (Stripe doesn't guarantee order), find it through the Checkout Session's metadata instead. That
+ * session may be a second payment for an order that was already paid with ANOTHER payment (a recovery-link copy):
+ * such a duplicate was never counted, so its refund or dispute must never touch the order ("duplicate").
  */
-async function orderForPayment(s: Stripe | null, piId: string): Promise<Order | null> {
+async function orderForPayment(s: Stripe | null, piId: string): Promise<Order | "duplicate" | null> {
   const db = await getDb();
   const [o] = await db.select().from(schema.orders).where(eq(schema.orders.stripePaymentIntentId, piId)).limit(1);
   if (o) return o;
@@ -406,7 +459,9 @@ async function orderForPayment(s: Stripe | null, piId: string): Promise<Order | 
     const orderId = list.data[0]?.metadata?.orderId;
     if (!orderId) return null;
     const [byId] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
-    return byId ?? null;
+    if (!byId) return null;
+    if ((byId.stripePaymentIntentId && byId.stripePaymentIntentId !== piId) || metaOf(byId).duplicatePayments?.includes(piId)) return "duplicate";
+    return byId;
   } catch (e) {
     console.error("[fulfill] order lookup by payment intent failed", e);
     return null;
@@ -440,13 +495,18 @@ export async function onRefund(s: Stripe | null, charge: Stripe.Charge) {
   const piId = piOf(charge);
   if (!piId) return;
   const order = await orderForPayment(s, piId);
+  if (order === "duplicate") {
+    // The owner refunding a duplicate payment, as the "Duplicate payment" alert asked: it was never counted.
+    console.info(`[refund] ${piId} is a duplicate payment that was never counted; order unchanged`);
+    return;
+  }
   if (!order) return;
   if (!(REVENUE_STATUSES as readonly string[]).includes(order.status)) {
     // Refund delivered before the payment was recorded: keep it; onCheckoutCompleted applies it after claiming.
     const db = await getDb();
     await db
       .update(schema.orders)
-      .set({ stripePaymentIntentId: piId, metadata: mergeMeta({ earlyRefund: { amountRefunded: charge.amount_refunded, chargeAmount: charge.amount } }) })
+      .set({ stripePaymentIntentId: piId, metadata: mergeMeta({ earlyRefund: { amountRefunded: charge.amount_refunded, chargeAmount: charge.amount, pi: piId } }) })
       .where(eq(schema.orders.id, order.id));
     return;
   }
@@ -462,11 +522,33 @@ export async function onDispute(s: Stripe | null, dispute: Stripe.Dispute) {
   const piId = piOf(dispute);
   if (!piId) return;
   const order = await orderForPayment(s, piId);
-  if (!order || !(REVENUE_STATUSES as readonly string[]).includes(order.status)) return;
+  if (order === "duplicate") {
+    // A dispute on a second payment that was never counted: the order and its payment are untouched, but the owner
+    // has to answer it in Stripe (and pays its fee).
+    await sendAdminAlert(
+      `Dispute ${dispute.status} on a duplicate payment ${piId}`,
+      `Stripe dispute ${dispute.id} (${((dispute.amount ?? 0) / 100).toFixed(2)}) is on ${piId}, a second payment for an order that was already paid with another payment. That payment was never counted as revenue, so no order was changed. Answer the dispute in Stripe (it was a duplicate charge; refunding it settles it).\n\nAdmin: ${appUrl}/admin`,
+    ).catch((e) => console.error("[dispute alert]", e));
+    return;
+  }
+  if (!order) return;
   const db = await getDb();
   const meta = metaOf(order);
+  const final = (st?: string) => !!st && FINAL_DISPUTE.includes(st);
+  if (!(REVENUE_STATUSES as readonly string[]).includes(order.status)) {
+    // Dispute delivered before the payment was recorded: keep the latest state; onCheckoutCompleted replays it after
+    // claiming (so a disputed payment isn't fulfilled until the dispute is won).
+    if (!([...CLAIMABLE_STATUSES, "payment_failed"] as string[]).includes(order.status)) return;
+    const was = meta.earlyDispute;
+    if (was?.id === dispute.id && final(was.status) && !final(dispute.status)) return;
+    const early: EarlyDispute = { id: dispute.id, status: dispute.status, amount: dispute.amount, pi: piId, fees: ((dispute.balance_transactions ?? []) as { fee?: number | null }[]).map((b) => b.fee ?? 0) };
+    await db
+      .update(schema.orders)
+      .set({ stripePaymentIntentId: piId, metadata: mergeMeta({ earlyDispute: early }) })
+      .where(eq(schema.orders.id, order.id));
+    return;
+  }
   const prev = meta.dispute?.id === dispute.id ? meta.dispute : undefined;
-  const final = (st?: string) => st === "won" || st === "lost" || st === "warning_closed";
   // Out-of-order events: never let an older "needs_response" overwrite a final outcome.
   const status = prev && final(prev.status) && !final(dispute.status) ? prev.status : dispute.status;
   const bts = (dispute.balance_transactions ?? []) as { fee?: number | null }[];
@@ -486,6 +568,8 @@ export async function onDispute(s: Stripe | null, dispute: Stripe.Dispute) {
   await syncAgencyCredits(order.id);
   await syncReferral(order.id).catch((e) => console.error("[referral]", e));
   refreshSlots();
+  // A payment disputed before it was recorded was never fulfilled: deliver it once the money is back (dispute won).
+  if (meta.earlyDispute && order.status === "disputed" && newStatus !== "disputed") await fulfilOrder(order.id, { email: meta.email ?? "" });
   if (!prev || prev.status !== status) {
     await sendAdminAlert(
       `Dispute ${status}: order ${order.id}`,

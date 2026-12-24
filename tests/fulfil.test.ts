@@ -307,4 +307,77 @@ describe("agency packs (takeover fix, UX-13 top-ups, CODE-10, CODE-12)", () => {
     expect(await sum()).toBe(3870);
     expect(mocks.alerts.some((a) => a.startsWith("Dispute won"))).toBe(true);
   });
+  it("refunding or disputing a duplicate payment (recovery-link copy) never touches the order's own payment", async () => {
+    const o = await packOrder("agency10", { email: "dup@dup-agency.com", agencyDomain: `dup-${uid()}.com` });
+    const piA = `pi_${uid()}`;
+    const piB = `pi_${uid()}`;
+    const email = { email: "dup@dup-agency.com" } as Stripe.Checkout.Session.CustomerDetails;
+    await onCheckoutCompleted(fakeStripe, session(o.id, { amount_total: 39900, payment_intent: piA, customer_details: email }));
+    const ag = (await order(o.id)).agencyId!;
+    expect((await agency(ag)).creditsSnapshot).toBe(10);
+
+    // A recovery copy of the same session is paid too: flagged once, remembered, nothing else changes.
+    sessionsByPi.set(piB, o.id);
+    const copy = session(o.id, { amount_total: 39900, payment_intent: piB, customer_details: email });
+    await onCheckoutCompleted(fakeStripe, copy);
+    await onCheckoutCompleted(fakeStripe, copy);
+    expect(mocks.alerts.filter((a) => a.startsWith("Duplicate payment"))).toHaveLength(1);
+    expect((await order(o.id)).metadata).toMatchObject({ duplicatePayments: [piB] });
+
+    // The owner refunds the duplicate as told; it's also disputed. The original stays paid with all its credits.
+    await onRefund(fakeStripe, { payment_intent: piB, amount: 39900, amount_refunded: 39900 } as Stripe.Charge);
+    await onDispute(fakeStripe, { id: "dp_dup", payment_intent: piB, amount: 39900, status: "needs_response", balance_transactions: [{ fee: 1500 }] } as unknown as Stripe.Dispute);
+    const after = await order(o.id);
+    expect(after.status).toBe("paid");
+    expect(after.refundedCents).toBe(0);
+    expect(after.stripePaymentIntentId).toBe(piA);
+    expect((after.metadata as { dispute?: unknown }).dispute).toBeUndefined();
+    expect((await agency(ag)).creditsSnapshot).toBe(10);
+    expect(mocks.alerts.some((a) => a.startsWith("Dispute needs_response on a duplicate payment"))).toBe(true);
+
+    // Even without the remembered list, a session lookup that leads to an order paid with another payment is refused.
+    const piC = `pi_${uid()}`;
+    sessionsByPi.set(piC, o.id);
+    await onRefund(fakeStripe, { payment_intent: piC, amount: 39900, amount_refunded: 39900 } as Stripe.Charge);
+    expect((await order(o.id)).status).toBe("paid");
+  });
+
+  it("an early partial refund is reflected in the pack's credits and the commission once the pack is fulfilled", async () => {
+    const [referrer] = await db.insert(schema.agencies).values({ domain: `ref3-${uid()}.io`, contactEmail: "ref3@ref.io", refCode: `e${uid()}`.slice(0, 10) }).returning();
+    const o = await packOrder("agency3", { email: "part@part-agency.com", agencyDomain: `part-${uid()}.com`, ref: referrer.refCode });
+    const pi = `pi_${uid()}`;
+    sessionsByPi.set(pi, o.id);
+    await onRefund(fakeStripe, { payment_intent: pi, amount: 12900, amount_refunded: 4300 } as Stripe.Charge);
+    await onCheckoutCompleted(fakeStripe, session(o.id, { amount_total: 12900, payment_intent: pi, customer_details: { email: "part@part-agency.com" } as Stripe.Checkout.Session.CustomerDetails }));
+    const done = await order(o.id);
+    expect(done.status).toBe("partially_refunded");
+    expect(done.refundedCents).toBe(4300);
+    const ag = await agency(done.agencyId!);
+    expect(ag.creditsSnapshot).toBe(2);
+    expect(ag.creditsTeaser).toBe(4);
+    expect(done.metadata).toMatchObject({ creditsRevoked: { snapshot: 1, pro: 0, teaser: 2 } });
+    const rows = await db.select().from(schema.costLedger).where(eq(schema.costLedger.orderId, o.id));
+    expect(Math.round(rows.reduce((s, r) => s + Number(r.costUsd), 0) * 100)).toBe(2580);
+  });
+
+  it("a dispute that arrives before checkout.session.completed is kept and replayed; the pack is delivered once it's won", async () => {
+    const o = await packOrder("agency3", { email: "ed@early-dispute.com", agencyDomain: `edisp-${uid()}.com` });
+    const pi = `pi_${uid()}`;
+    sessionsByPi.set(pi, o.id);
+    const dispute = (status: string) => ({ id: "dp_early", payment_intent: pi, amount: 12900, status, balance_transactions: [{ fee: 1500 }] }) as unknown as Stripe.Dispute;
+    await onDispute(fakeStripe, dispute("needs_response"));
+    expect((await order(o.id)).status).toBe("pending");
+    await onCheckoutCompleted(fakeStripe, session(o.id, { amount_total: 12900, payment_intent: pi, customer_details: { email: "ed@early-dispute.com" } as Stripe.Checkout.Session.CustomerDetails }));
+    let d = await order(o.id);
+    expect(d.status).toBe("disputed");
+    expect(d.metadata).toMatchObject({ dispute: { id: "dp_early", status: "needs_response", feeCents: 1500, amountCents: 12900 } });
+    expect(d.agencyId).toBeNull(); // the money is held: nothing delivered yet
+    expect(mocks.welcomes).toEqual([]);
+
+    await onDispute(fakeStripe, dispute("won"));
+    d = await order(o.id);
+    expect(d.status).toBe("paid");
+    expect((await agency(d.agencyId!)).creditsSnapshot).toBe(3);
+    expect(mocks.welcomes).toEqual(["ed@early-dispute.com"]);
+  });
 });
