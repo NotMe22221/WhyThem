@@ -19,6 +19,9 @@ export const metadata: Metadata = {
   description:
     "WhyThem asks ChatGPT, Perplexity, Gemini, Claude and Google's AI Overviews the questions your buyers ask, and shows who they recommend, which pages they read, and what to fix. One-time report.",
   metadataBase: new URL(appUrl),
+  // Declared here (the files live in public/, not app/) so a page can replace it: white-label report pages use the
+  // agency's logo or a neutral icon instead (components/report/meta.ts). File-based app/ icons would be injected on every page.
+  icons: { icon: [{ url: "/favicon.ico", sizes: "64x64", type: "image/x-icon" }], apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }] },
   openGraph: {
     type: "website",
     siteName: "WhyThem",

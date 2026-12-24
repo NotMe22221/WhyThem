@@ -57,3 +57,16 @@ describe("agenciesForEmail", () => {
     expect(await m.agenciesForEmail("colleague@team.com")).toEqual([own, older]);
   });
 });
+
+describe("agencyNameFromDomain", () => {
+  it("turns a domain slug into a readable name", async () => {
+    const { agencyNameFromDomain } = await import("@/lib/agency-auth");
+    expect(agencyNameFromDomain("brightpixelseo.com")).toBe("Brightpixel SEO");
+    expect(agencyNameFromDomain("north-star-digital.co.uk")).toBe("North Star Digital");
+    expect(agencyNameFromDomain("www.acmemarketing.io")).toBe("Acme Marketing");
+    expect(agencyNameFromDomain("bluefoxdigitalmedia.com")).toBe("Bluefox Digital Media");
+    expect(agencyNameFromDomain("seo.com")).toBe("SEO");
+    expect(agencyNameFromDomain("ogilvy.com")).toBe("Ogilvy");
+    expect(agencyNameFromDomain("web.dev")).toBe("Web");
+  });
+});

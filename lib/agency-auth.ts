@@ -33,6 +33,34 @@ export async function trialsToday() {
   return n;
 }
 
+const ACRONYMS = new Set(["seo", "sem", "ppc", "pr", "ai", "ux", "ui", "hq", "b2b", "cro", "smm", "gtm", "geo", "aeo"]);
+// Words agency names often end with ("brightpixelseo" -> "Brightpixel SEO"). Longest first so "marketing" beats "ing".
+const SUFFIXES = ["marketing", "consulting", "solutions", "creative", "partners", "digital", "studios", "agency", "studio", "design", "growth", "media", "group", "labs", "lab", "web", "seo", "sem", "ppc", "hq", "pr", "co"];
+
+/**
+ * A readable fallback agency name from its domain, used when the brand lookup has no name:
+ * "brightpixelseo.com" -> "Brightpixel SEO", "north-star-digital.co.uk" -> "North Star Digital". The agency confirms or
+ * edits it in the dashboard's setup card before its first report.
+ */
+export function agencyNameFromDomain(domain: string): string {
+  const label = domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[./]/)[0] ?? "";
+  const words: string[] = [];
+  for (const part of label.split(/[-_]+/).filter(Boolean)) {
+    const tail: string[] = [];
+    let rest = part;
+    // Peel at most two known endings, keeping at least 3 letters in front ("seo" alone stays "SEO").
+    for (let i = 0; i < 2; i++) {
+      const suf = SUFFIXES.find((x) => rest.length - x.length >= 3 && rest.endsWith(x));
+      if (!suf) break;
+      tail.unshift(suf);
+      rest = rest.slice(0, -suf.length);
+    }
+    words.push(rest, ...tail);
+  }
+  const name = words.map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+  return name || domain;
+}
+
 export type LinkPayload = { kind: "trial"; domain: string };
 
 export async function createAgencyLink(args: { email: string; agencyId?: string | null; payload?: LinkPayload; ttlMs: number }) {
@@ -99,7 +127,7 @@ async function createTrialAgencyFor(email: string, domain: string): Promise<stri
     .insert(schema.agencies)
     .values({
       customerId: customer?.id ?? null,
-      agencyName: brand?.name ?? domain.split(".")[0],
+      agencyName: brand?.name?.trim() || agencyNameFromDomain(domain),
       domain,
       logoUrl: brandLogo(brand) ?? null,
       primaryColor: brandPrimaryColor(brand) ?? "#111827",
