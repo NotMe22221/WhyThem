@@ -57,11 +57,11 @@ Lead with the **agency pack** and its free trial report. One 10-pack ($399) is w
 - Accurate subject lines; no "Re:" or "Fwd:" on a first email.
 - Never buy lists. Never send the same email to hundreds of people.
 
-**Agencies get a different first line** (full template in `marketing/LAUNCH_KIT.md` §7a):
+**Agencies get a different email:** use `marketing/LAUNCH_KIT.md` §7a as written (one link, one ask, no prices; the pack prices go only in the day-4 follow-up). If you want a personal first line, run a free check on the agency's own site and quote it exactly:
 
-> I ran your client-facing AI visibility check on {agency}.com itself: ChatGPT recommended {competitor} in X of 10 answers. We make white-label versions of this report for agencies: $39.90 a report in a 10-pack ($129 for 3), your logo, no subscription. Want a free one on a client you're pitching?
+> I ran a free AI visibility check on {agency}.com: {competitor} came up in X of 10 ChatGPT and Perplexity answers, and {agency} in Y.
 
-The free trial report comes from the agency's own trial on `/agencies` (one per agency). It's not a purchase, so it doesn't affect verified revenue.
+(The free check asks ChatGPT and Perplexity 5 questions each, so 10 answers in total; never write "X of 10 ChatGPT answers". The drafts in `/admin/prospects` for the agency segment already use this line, in the §7a shape, with the footer.) The free report the email offers is the agency's own trial on `/agencies` (one per agency, checked against their work email), so the agency starts it, not you. It's not a purchase, so it doesn't affect verified revenue.
 
 ## Launch posts
 
@@ -81,7 +81,7 @@ Use real numbers from a real check only.
 
 ## Week 4 (Jan 11–20): convert and collect
 
-- Follow up everyone who ran a free check, gave their email and didn't buy (the site sends its own tips once `POSTAL_ADDRESS` is set; don't double up):
+- The site sends its own tips to free-check users who ticked "send me tips". Follow up by hand only the people in `/admin` → **Hand follow-ups** (ticked the box, never got the automatic tips, didn't buy), then press **Mark sent**. Never email people who only asked for a copy of their result: no consent, and the privacy policy promises not to (`marketing/LAUNCH_KIT.md` §7c):
   - Use their teaser link and the exact numbers.
   - A genuine deadline offer before Jan 20 can be a Stripe promotion code; say the real end date, never a fake countdown.
   - Use the reply-style tone, not marketing.

@@ -145,15 +145,17 @@ US law (CAN-SPAM) applies to business-to-business email too: every commercial em
 >
 > Are [Agency]'s clients asking why ChatGPT recommends their competitors instead of them?
 >
-> WhyThem answers that under your logo: we ask five AI engines the questions their buyers ask, show who gets recommended instead and which pages the engines read, then rank the fixes. You sell it as your audit. Example: whythem.dev/sample
+> WhyThem answers that under your logo: we ask five AI engines the questions their buyers ask, show who gets recommended instead and which pages the engines read, then rank the fixes. You sell it as your audit.
 >
-> Want me to run one free, white-labelled, on a client you're pitching? Just reply with the domain.
+> Your first report is free, under your logo, on a client you're pitching (sign up with your work email, no card): whythem.dev/agencies
 >
 > [footer]
 
+The free report is the agency's own trial on `/agencies` (one per agency, checked against their work email), so you can't start it for them; the link is the ask.
+
 **Follow-up (day 4, the only one), with the numbers:**
 
-> Hi [first name], one more note and then I'll leave it. Packs are $129 for 3 reports, $399 for 10 ($39.90 each) or $999 for 25; no subscription, credits never expire, and you earn 30% on anything clients buy through your link. It's a per-client audit you resell, not another monthly tracking seat. The free report on a client you're pitching still stands: reply with the domain.
+> Hi [first name], one more note and then I'll leave it. Packs are $129 for 3 reports, $399 for 10 ($39.90 each) or $999 for 25; no subscription, credits never expire, and you earn 30% on anything clients buy through your link. It's a per-client audit you resell, not another monthly tracking seat. The free first report still stands: whythem.dev/agencies.
 >
 > [footer]
 
@@ -161,11 +163,13 @@ US law (CAN-SPAM) applies to business-to-business email too: every commercial em
 
 ### b) SaaS vendor from a leaderboard
 
-Use the drafts generated in `/admin/prospects` after **Create outreach drafts** on a published leaderboard. Before sending: lead with the share of answers ("came up in X% of answers; [leader] in Y%"), not a "#rank" in the subject, and make sure the footer above is on it.
+Use the drafts generated in `/admin/prospects` after **Create outreach drafts** on a published leaderboard. They already lead with the share of answers ("came up in X% of answers; [leader] in Y%"), never a "#rank" in the subject, and end with the footer above (`/admin/prospects` makes no drafts at all until `POSTAL_ADDRESS` is set). Read each one before sending.
 
-### c) People who ran a free check but didn't buy (day 2)
+### c) Free-check users who asked for tips but never got them
 
-Check `/admin` first: once `POSTAL_ADDRESS` is set, the site sends its own day-1 and day-3 tips. Don't double up; send this by hand only to people who didn't get those.
+The site sends its own day-1 and day-3 tips, but only to people who ticked "Also send me a few tips…" on the free check, and only once `POSTAL_ADDRESS` is set. Send this by hand **only** to the people in `/admin` → **Hand follow-ups**: they ticked that box, never got the automatic tips (usually because they ran the check before `POSTAL_ADDRESS` was set) and are past day 7, so the site won't email them. Press **Mark sent** after each one so nobody gets it twice.
+
+**Never** send it to someone who gave their email only to get a copy of their result (box left unticked): the privacy policy promises follow-ups only to people who tick the box, and without consent it's unsolicited marketing (CASL, GDPR).
 
 > **Subject:** your AI check for [brand]: the part I didn't show you
 >
@@ -179,7 +183,7 @@ Check `/admin` first: once `POSTAL_ADDRESS` is set, the site sends its own day-1
 >
 > [footer]
 
-Send only to people who gave their email for the check, one follow-up.
+One follow-up per person, only from the **Hand follow-ups** list, with the footer.
 
 ### d) Newsletter or creator pitch
 
@@ -197,7 +201,7 @@ See `DOGFOODING.md`: the specific lists, how to reach each, and the pitch.
 
 ## 8. Which video goes where
 
-All files are in `marketing/videos/`. None of them shows a price that moves with sales.
+All files are in `marketing/videos/`. Snapshot, Pro and done-for-you prices move with real sales, so the launch film, the cut-downs and the homepage explainer show the site with every price and slot count blurred (re-rendered Dec 24 from captures made by `videos/launch/recapture-eg.cjs`; an older download that shows "$19 / $49 / $199" is out of date, don't post it). The promo shows no prices; the agency videos quote the fixed agency pack prices ($39.90 a report in a 10-pack; $129 / $399 / $999), which don't move with sales.
 
 | Video | Length, sound | Best for |
 |---|---|---|
@@ -230,7 +234,7 @@ Each line's character count is checked to fit its limit.
 - **Long (≤500; 489):** 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026). WhyThem is a free AI visibility checker that shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the pages the engines cite, and ranks the fixes by evidence. Free check in 60 seconds; one-time reports from $9.
 - **Assets (marketing/assets/):**
   - `logo-512.png`, `logo-240.png`, `logo-128.png`, `wordmark-1200x400.png`, `thumbnail-240.gif`
-  - Screenshots `01-home.png` … `06-raw-answers.png` (2540×1520, marked "Example data"). Re-capture `01-home.png` with `capture-home.cjs` whenever prices have moved.
+  - Screenshots `01-home.png` … `06-raw-answers.png` (2540×1520, marked "Example data"). None shows a price: `capture-home.cjs` strips prices from `01-home.png`, since they move with sales.
   - Videos in `marketing/videos/` (section 8)
 
 ---

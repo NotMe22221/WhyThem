@@ -38,14 +38,14 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 
 **Gallery** (upload in this order; each is 1270×760 at 2× (2540×1520), from the current site, and labelled "Example data"):
 
-1. `01-home.png`: the free check (the tool) with an example result next to it. It shows the live prices, so re-capture it on Dec 27 if any price has moved: `cd marketing/assets && NODE_PATH=$(npm root -g) node capture-home.cjs`
+1. `01-home.png`: the free check (the tool) with an example result next to it. It shows no prices on purpose (prices move with real sales, and the gallery is permanent). If the homepage changes, re-capture it with `cd marketing/assets && NODE_PATH=$(npm root -g) node capture-home.cjs` (it removes the early-buyer line and the hero's "from $X", and refuses to save if a price or a bot-check page is on screen).
 2. `03-who-wins.png`: who gets recommended instead, per engine
 3. `04-sources.png`: the pages AI reads, with what to do about each
 4. `02-scorecard.png`: the scorecard
 5. `05-action-plan.png`: the action plan you can tick off and share
 6. `06-raw-answers.png`: every raw answer, so the numbers can be checked
 
-**Video:** the YouTube link to `whythem-launch-film-evergreen-16x9.mp4` (61 s, voiceover, captions; no fixed price in it, since prices move with sales).
+**Video:** the YouTube link to `whythem-launch-film-evergreen-16x9.mp4` (61 s, voiceover, captions; every price and slot count in it is blurred, since prices move with sales).
 
 ## First comment (post it the moment the launch goes live)
 
@@ -78,7 +78,7 @@ Edit this into your own voice. People will reply to you, so it has to sound like
 | **Midday** | A short update comment: one thing you learned from the morning's feedback. |
 | **Evening** | Thank-you post on LinkedIn with real numbers (free checks run, feedback themes). Never invent numbers. |
 | **Wed Dec 30** | Reply to late comments. Note what people asked about; fix anything confusing on the site (tell Claude). |
-| **Mon Jan 4 – Tue Jan 5** | **Second wave, for people back at work:** LinkedIn post "Launched last week, here's what I learned" with real numbers and `whythem-cut30-evergreen-1x1-captioned.mp4`; follow-up email to free-check users who gave consent; restart daily outreach. |
+| **Mon Jan 4 – Tue Jan 5** | **Second wave, for people back at work:** LinkedIn post "Launched last week, here's what I learned" with real numbers and `whythem-cut30-evergreen-1x1-captioned.mp4`; hand follow-up email only to the `/admin` → **Hand follow-ups** list (`LAUNCH_KIT.md` §7c); restart daily outreach. |
 
 ## Launch day rules
 

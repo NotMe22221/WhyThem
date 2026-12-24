@@ -19,7 +19,7 @@ One page, one line per job. Details live elsewhere: Product Hunt in `PRODUCT_HUN
 | **Fri Jan 1** | Off. Replies only. |
 | **Sat Jan 2** | **Dogfooding re-run:** press the free re-run on the whythem.dev report. Claim/finish G2, AlternativeTo and SaaSHub profiles (`SEARCH_SETUP.md` §5). Pitch lists 5–8. |
 | **Sun Jan 3** | Write the Jan 4 post and the second-wave email from real numbers. Paste the next 15 domains into `/admin/prospects` so drafts are ready. |
-| **Mon Jan 4** | **Second wave:** LinkedIn "Launched last week, here's what I learned" with real numbers and `whythem-cut30-evergreen-1x1-captioned.mp4`; X version. Follow-up email to free-check users who gave their email and haven't had the automatic one (`LAUNCH_KIT.md` §7c). **Daily outreach restarts: 15 a day** (`docs/LAUNCH_PLAN.md`). Follow up the Dec 30 lists once. |
+| **Mon Jan 4** | **Second wave:** LinkedIn "Launched last week, here's what I learned" with real numbers and `whythem-cut30-evergreen-1x1-captioned.mp4`; X version. Hand follow-up email only to the people in `/admin` → **Hand follow-ups** (ticked "send me tips", never got the automatic ones), then **Mark sent** (`LAUNCH_KIT.md` §7c). Never to people who only asked for a copy of their result. **Daily outreach restarts: 15 a day** (`docs/LAUNCH_PLAN.md`). Follow up the Dec 30 lists once. |
 | **Tue Jan 5** | Post the WhyThem-on-WhyThem before/after, whatever it shows. 15 outreach emails; day-4 follow-ups. One data post from a leaderboard (`CONTENT_PACK.md` §3). |
 | **Wed Jan 6** | 15 outreach emails; follow-ups. Review the two weeks (below) and pick next week's two best channels. Next: Peerlist, data pitches, Show HN on Sun Jan 10 (`LAUNCH_KIT.md` §10). |
 

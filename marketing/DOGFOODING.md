@@ -6,12 +6,13 @@ Set expectations: list edits and a measurable change in AI answers rarely land w
 
 ## 1. Run WhyThem on WhyThem (Dec 26, about $6)
 
-1. From a shell with the production `DATABASE_URL` and engine keys loaded (never commit them), run a Pro report on our own domain:
-   `npm run smoke -- whythem.dev pro`
-   It creates a report with no order, so it is **not revenue** (contest rule: no self-purchases). Its API cost (Pro budget about $6, hard stop $12) is logged in `cost_ledger` and counts against profit, which is correct.
-2. Keep the printed `/r/...` link private. Note the score, mention rate and the top 5 pages in "Where AI gets its information".
-3. Post it (LinkedIn, X, Indie Hackers): "We ran WhyThem on WhyThem. Here's how invisible a 5-day-old tool is to AI." Use the real numbers, including a zero. Don't edit the result.
-4. From day 7 (Jan 2), press the free re-run button on the report (Pro includes one) and post the before/after on Jan 4–5 as part of the second wave. **Report whatever the re-run shows, including no change.**
+1. From a shell with the production `DATABASE_URL` and **all** the engine and LLM keys loaded (never commit them), run a Pro report on our own domain:
+   `NODE_ENV=production EMAIL=you@yourdomain.com npm run smoke -- whythem.dev pro`
+   `NODE_ENV=production` matters: without it, any engine whose key is missing from your shell silently answers with **demo data**. `EMAIL` is where the "report ready" email goes (leave it out for no email; never a made-up address, it bounces). The report has no order, so it is **not revenue** (contest rule: no self-purchases). Its API cost (Pro budget about $6, hard stop $12) is logged in `cost_ledger` and counts against profit, which is correct.
+2. **Check before posting anything.** The script ends with either "OK to publish" or "NOT SAFE TO PUBLISH" and the reasons (exit code 2). Post only after "OK": the printed JSON must show `"demo": false`, every engine with answers, and real competitors (not Northwind, Globex…). If it says not safe, load the missing keys and run it again; never post those numbers.
+3. Keep the printed `/r/...` link private. Note the score, mention rate and the top 5 pages in "Where AI gets its information".
+4. Post it (LinkedIn, X, Indie Hackers): "We ran WhyThem on WhyThem. Here's how invisible a 5-day-old tool is to AI." Use the real numbers, including a zero. Don't edit the result.
+5. From day 7 (Jan 2), press the free re-run button on the report (Pro includes one) and post the before/after on Jan 4–5 as part of the second wave. **Report whatever the re-run shows, including no change.**
 
 ## 2. "Best AI visibility tools" lists to pitch (checked Dec 24 2026)
 
