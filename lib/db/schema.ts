@@ -82,7 +82,9 @@ export const reports = pgTable(
   "reports",
   {
     id: id(),
-    accessToken: text("access_token").notNull(),
+    accessToken: text("access_token").notNull(), // owner token: email capture, checkout prefill, plan edits, re-run
+    /** Read-only token for links the owner shares (results only). Created on first use. */
+    shareToken: text("share_token"),
     kind: text("kind").notNull(), // teaser | snapshot | pro | leaderboard
     status: text("status").notNull().default("draft"),
     progress: jsonb("progress").$type<ReportProgress>(),
@@ -115,7 +117,12 @@ export const reports = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index("reports_domain_idx").on(t.domain), index("reports_status_idx").on(t.status)],
+  (t) => [
+    index("reports_domain_idx").on(t.domain),
+    index("reports_status_idx").on(t.status),
+    // One re-run per report: the database refuses a second one, even with parallel requests.
+    uniqueIndex("reports_one_rerun").on(t.parentReportId).where(sql`${t.source} = 'rerun'`),
+  ],
 );
 
 export type ReportProgress = {
@@ -213,6 +220,8 @@ export const magicLinks = pgTable("magic_links", {
   id: id(),
   email: text("email").notNull(),
   tokenHash: text("token_hash").notNull(),
+  /** What the link does when used, e.g. { kind: "trial", domain } creates the trial agency on first use. */
+  payload: jsonb("payload"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: createdAt(),

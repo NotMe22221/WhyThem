@@ -3,7 +3,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import type { Metadata } from "next";
-import { getReport, tokenOk } from "@/lib/reports";
+import { ensureShareToken, getReport, reportAccess } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
 import { appUrl } from "@/lib/env";
 import { FullReport } from "@/components/report/FullReport";
@@ -24,14 +24,18 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   const { id } = await props.params;
   const sp = await props.searchParams;
   const t = typeof sp.t === "string" ? sp.t : null;
+  const s = typeof sp.s === "string" ? sp.s : null;
   await io();
   const r = await getReport(id);
-  if (!r || !tokenOk(r.accessToken, t) || r.status === "draft") notFound();
+  const access = r ? reportAccess(r, t, s) : null;
+  if (!r || !access || r.status === "draft") notFound();
+  // Shared links (?s=) are read-only: no upgrade credit, re-run, action plan edits or the buyer's email.
+  const owner = access === "owner";
 
   if (r.status !== "complete" || !r.metrics) {
     return (
       <div>
-        {sp.paid === "1" && (
+        {owner && sp.paid === "1" && (
           <div role="status" className="border-b border-emerald-200 bg-emerald-50 px-5 py-3 text-center text-sm text-emerald-900">
             Payment received, thank you. Your report is being built now, and we&apos;ll also email the link to {r.email ?? "you"}.
           </div>
@@ -39,7 +43,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
         <ProgressView
           estimate="Usually takes about 10 minutes. We ask every question several times on each engine."
           id={r.id}
-          token={t!}
+          token={owner ? t! : s!}
           initial={r.progress ?? null}
           initialStatus={r.status}
           kind="paid"
@@ -52,7 +56,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   }
 
   const view = toView(r);
-  const canUpgrade = view.kind === "snapshot" && !view.whiteLabel && !!(await upgradableSnapshot(r.id, t));
+  const canUpgrade = owner && view.kind === "snapshot" && !view.whiteLabel && !!(await upgradableSnapshot(r.id, t));
   const upgradeSlots = canUpgrade ? await liveSlots() : null;
   const upgrade = upgradeSlots ? { pro: upgradeSlots.pro.priceCents, credit: await upgradeCreditCents(r, upgradeSlots.pro.priceCents) } : null;
   const upgradeHref =
@@ -65,7 +69,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   // Re-run: compare with the original report.
   const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
   const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
-  const rr = await rerunStatus(r);
+  const rr = owner ? await rerunStatus(r) : ({ state: "none" } as const);
   const rerun =
     rr.state === "none" ? null : (
       <RerunPanel
@@ -86,12 +90,12 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
     <FullReport
       r={view}
       upgradeHref={upgradeHref}
-      planHref={`/p/${r.id}${q}`}
-      shareUrl={`${appUrl}/r/${r.id}${q}`}
+      planHref={owner ? `/p/${r.id}${q}` : undefined}
+      shareUrl={`${appUrl}/r/${r.id}?s=${encodeURIComponent(await ensureShareToken(r))}`}
       previous={previous}
       rerun={rerun}
-      answersHref={`/r/${r.id}/answers${q}`}
-      pdfHref={`/api/report/${r.id}/pdf${q}`}
+      answersHref={owner ? `/r/${r.id}/answers${q}` : undefined}
+      pdfHref={`/api/report/${r.id}/pdf${owner ? q : `?s=${encodeURIComponent(s!)}`}`}
       upgradeLabel={canUpgrade && upgrade ? `Upgrade to Pro for ${dollars(upgrade.pro - upgrade.credit)} (your ${dollars(upgrade.credit)} counts)` : undefined}
     />
   );

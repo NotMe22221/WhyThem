@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getReport, kickoff, tokenOk } from "@/lib/reports";
+import { getReport, kickoff, reportAccess } from "@/lib/reports";
 
 export const maxDuration = 800;
 
@@ -7,7 +7,9 @@ export const maxDuration = 800;
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/report/[id]">) {
   const { id } = await ctx.params;
   const r = await getReport(id);
-  if (!r || !tokenOk(r.accessToken, req.nextUrl.searchParams.get("t"))) return Response.json({ error: "Not found" }, { status: 404 });
+  // The progress poller sends whichever token the page was opened with (owner or read-only share token) as ?t=.
+  const t = req.nextUrl.searchParams.get("t");
+  if (!r || !reportAccess(r, t, t)) return Response.json({ error: "Not found" }, { status: 404 });
   const stalled =
     ["queued", "site_analysis", "prompting", "running_engines", "extracting", "scoring", "recommending"].includes(r.status) &&
     (!r.lockedUntil || new Date(r.lockedUntil) < new Date()) &&
