@@ -136,7 +136,8 @@ async function rerunPage(id: string, token: string, credit: boolean, proCents: n
   // A Snapshot can instead be upgraded to Pro (50 questions, a re-run included), with what they paid counted.
   const up = r.kind === "snapshot" && r.source !== "rerun" && !r.whiteLabel ? await upgradableSnapshot(r.id, token) : null;
   const upgrade = up ? { toPayCents: proCents - (await upgradeCreditCents(up, proCents)), creditCents: await upgradeCreditCents(up, proCents), href: `/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: token })}` } : null;
-  const rewards = credit && r.email && friendReferralsOn() ? (await readyRewards((await customerFor(r.email)).id)).length : 0;
+  // Rewards already unlocked stay usable even while new referrals are paused.
+  const rewards = credit && r.email ? (await readyRewards((await customerFor(r.email)).id)).length : 0;
   return (
     <RerunCheckout
       reportId={r.id}

@@ -63,16 +63,18 @@ async function ReferInner(props: PageProps<"/refer">) {
   const owner = !!r && tokenOk(r.accessToken, t);
   const back = owner ? `/r/${r!.id}?t=${encodeURIComponent(t)}` : undefined;
 
-  if (!friendReferralsOn()) {
+  const on = friendReferralsOn();
+  const st = owner ? await orderState(r!.orderId) : null;
+  const valid = owner && !!r && !r.agencyId && !r.whiteLabel && !!r.email && !!st?.orderStatus && PAID.includes(st.orderStatus) && (r.kind === "snapshot" || r.kind === "pro");
+  if (!on && !valid) {
     return (
       <Shell back={back}>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight">Referrals are paused</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted">We&apos;ve paused friend referrals for now. Rewards you&apos;ve already unlocked stay usable from your report.</p>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">We&apos;ve paused friend referrals for now. Rewards you&apos;ve already unlocked stay usable.</p>
       </Shell>
     );
   }
-  const st = owner ? await orderState(r!.orderId) : null;
-  if (!owner || !r || r.agencyId || r.whiteLabel || !r.email || !st?.orderStatus || !PAID.includes(st.orderStatus) || (r.kind !== "snapshot" && r.kind !== "pro")) {
+  if (!valid || !r?.email) {
     return (
       <Shell back={back}>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight">Give 20%, get a free re-run</h1>
@@ -87,8 +89,7 @@ async function ReferInner(props: PageProps<"/refer">) {
   }
 
   const customer = await customerFor(r.email);
-  const code = await ensureFriendCode(customer.id);
-  const url = inviteUrl(code);
+  const url = on ? inviteUrl(await ensureFriendCode(customer.id)) : null;
   const { chain } = await checkExtraRerun(r);
   const newest = newestComplete(chain) ?? r;
   const useHref = rerunCheckoutHref(newest, true);
@@ -97,15 +98,23 @@ async function ReferInner(props: PageProps<"/refer">) {
   return (
     <Shell back={back}>
       <p className="kicker mt-4">Referrals</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Give 20%, get a free re-run</h1>
+      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{url ? "Give 20%, get a free re-run" : "Referrals are paused"}</h1>
       <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted">
-        Your friend gets 20% off their first Snapshot or Pro Report. Once they&apos;ve kept it past the 7-day refund window, you get a free re-run of your latest report (up to{" "}
-        {REWARD_CAP} a month).
+        {url ? (
+          <>
+            Your friend gets 20% off their first Snapshot or Pro Report. Once they&apos;ve kept it past the 7-day refund window, you get a free re-run of your latest report (up to{" "}
+            {REWARD_CAP} a month).
+          </>
+        ) : (
+          "We've paused friend referrals for now: invite links don't give a discount and new purchases don't earn rewards. Rewards you've already unlocked stay usable below."
+        )}
       </p>
 
-      <section aria-label="Your invite link" className="card mt-6 p-5 sm:p-6">
-        <InviteShare url={url} />
-      </section>
+      {url && (
+        <section aria-label="Your invite link" className="card mt-6 p-5 sm:p-6">
+          <InviteShare url={url} />
+        </section>
+      )}
 
       <section aria-labelledby="rw-h" className="card mt-6 p-5 sm:p-6">
         <h2 id="rw-h" className="text-base font-semibold">
