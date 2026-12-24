@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seedUpgradePrompts } from "@/app/api/draft/seed";
 import { compareRuns } from "@/lib/compare";
+import { intentMix } from "@/lib/pipeline/prompts";
 
 const INTENTS = ["recommendation", "comparison", "pricing", "problem", "branded"];
 const snapshot = Array.from({ length: 30 }, (_, i) => ({ text: `Snapshot question ${i + 1}?`, intent: INTENTS[i % 5] }));
@@ -26,6 +27,23 @@ describe("Snapshot to Pro question seed", () => {
     const out = seedUpgradePrompts(snapshot, Array.from({ length: 50 }, (_, i) => ({ text: `Pro question ${i}`, intent: "problem" })), 50);
     const now = { metrics: { prompts: out.map((p) => ({ ...p, perEngine: { chatgpt_app: { mentioned: 2, total: 3 } } })) } };
     expect(compareRuns(before, now).questions).toBe(30);
+  });
+
+  it("tops up to the same intent mix a direct Pro gets, though the model returns its questions grouped by intent", () => {
+    const pro = intentMix(50);
+    const grouped = (mix: Record<string, number>, tag: string) =>
+      Object.entries(mix).flatMap(([intent, k]) => Array.from({ length: k }, (_, i) => ({ text: `${tag} ${intent} question ${i + 1}?`, intent })));
+    const count = (qs: { intent: string }[]) => Object.fromEntries(Object.keys(pro).map((k) => [k, qs.filter((q) => q.intent === k).length]));
+    // A real Snapshot (intentMix(30), grouped) and a test Snapshot with 6 of each intent.
+    for (const snap of [grouped(intentMix(30), "Snapshot"), snapshot]) {
+      const out = seedUpgradePrompts(snap, grouped(pro, "Pro"), 50, pro);
+      expect(out).toHaveLength(50);
+      expect(out.slice(0, snap.length)).toEqual(snap);
+      const got = count(out);
+      for (const k of Object.keys(pro)) expect(Math.abs(got[k] - pro[k as keyof typeof pro]), k).toBeLessThanOrEqual(1);
+    }
+    // When the prepared set lacks an intent, the open slots still fill in order.
+    expect(seedUpgradePrompts(snapshot, grouped({ recommendation: 30 }, "Pro"), 50, pro)).toHaveLength(50);
   });
 
   it("never exceeds the Pro count and copes with a short prepared set", () => {

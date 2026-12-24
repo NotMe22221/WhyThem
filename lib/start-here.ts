@@ -33,6 +33,8 @@ const lcFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const pctOf = (x: number) => `${Math.round(x * 100)}%`;
 const shorten = (t: string, n = 70) => (t.length > n ? `${t.slice(0, n - 2).trimEnd()}…` : t);
 const PITCHABLE = new Set(["listicle", "review", "news", "social", "qa"]);
+/** Titles compared loosely ("Answer your buyers' questions" = "answer your buyers’ questions on your site."). */
+const sameAdvice = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
 
 /**
  * The first sentence of a how-to, as one readable line: code blocks become inline text ("Add to robots.txt:
@@ -80,6 +82,7 @@ export function startHere(v: StartHereInput, opts: { planHref?: string } = {}): 
   const rival = m.brands.find((b) => !b.isTarget);
   const me = m.brands.find((b) => b.isTarget);
   const out: StartAction[] = [];
+  const said = (title: string) => out.some((o) => sameAdvice(o.title) === sameAdvice(title));
   const blocked = new Set<StartAction["key"]>();
 
   // 1. Plan task #1 (contract 6), linking to the same task in the action plan (contract 5).
@@ -140,7 +143,8 @@ export function startHere(v: StartHereInput, opts: { planHref?: string } = {}): 
       [inv.hasCaseStudies, "Publish a customer story", `No case studies or customer pages ${checked}.`],
       [inv.hasAbout, "Publish an about page", `No about or company page ${checked}.`],
     ];
-    const hit = missing.find(([ok]) => !ok);
+    // The first missing page whose advice isn't already a card (plan task #1 is often the FAQ fix itself).
+    const hit = missing.find(([ok, title]) => !ok && !said(title));
     return hit ? { key: "gap", title: hit[1], why: hit[2], href: "#content", cta: "See the content gaps" } : null;
   };
   const blocker = (): StartAction | null => {
@@ -160,7 +164,8 @@ export function startHere(v: StartHereInput, opts: { planHref?: string } = {}): 
   for (const make of order) {
     if (out.length >= 3) break;
     const a = make();
-    if (!a || blocked.has(a.key)) continue;
+    // Never the same advice twice, whichever fix or check it came from (COVERS only knows today's fix ids).
+    if (!a || blocked.has(a.key) || said(a.title)) continue;
     out.push(a);
     // One card per kind of work: a comparison draft and a "publish a vs page" gap are the same job.
     if (a.key === "fixkit") blocked.add("gap");

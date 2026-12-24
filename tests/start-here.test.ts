@@ -115,6 +115,21 @@ describe("startHere", () => {
     expect(a.some((x) => x.key === "gap" && x.title.includes(" vs "))).toBe(false);
   });
 
+  it("never shows the FAQ advice twice when the faq fix is plan task #1 (gap falls through to the next missing page)", () => {
+    const fixes = [fix("listicle-gap", 60, "Get onto the lists"), fix("faq", 30, "Answer your buyers' questions on your site")];
+    const inv = { total: 40, hasCompare: true, hasPricing: true, hasFaq: false };
+    const site = { brandName: "Acme", category: "CRM", urlInventory: inv, pages: [], usedContextDev: true };
+    const a = startHere(input({ kind: "snapshot", fixkit: null, fixes, metrics: { outreach: [], site } as never }));
+    expect(a[0]).toMatchObject({ key: "plan", title: "Answer your buyers' questions on your site" });
+    expect(a.filter((x) => /answer your buyers/i.test(x.title))).toHaveLength(1);
+    // With another page missing, the content gap card names that one instead.
+    const b = startHere(input({ kind: "snapshot", fixkit: null, fixes, metrics: { outreach: [], site: { ...site, urlInventory: { ...inv, hasCaseStudies: false } } } as never }));
+    expect(b.map((x) => x.title)).toEqual(["Answer your buyers' questions on your site", "Publish a customer story"]);
+    // Pro with no pitch or fix kit: same rule.
+    const c = startHere(input({ fixkit: null, fixes, metrics: { outreach: [], site } as never }));
+    expect(c.filter((x) => /answer your buyers/i.test(x.title))).toHaveLength(1);
+  });
+
   it("returns nothing to do for an empty report rather than inventing actions", () => {
     const a = startHere(input({ fixes: [], fixkit: null, metrics: { outreach: [], site: { brandName: "Acme", category: "", urlInventory: {}, pages: [], usedContextDev: false } } as never }));
     expect(a).toEqual([]);

@@ -184,8 +184,11 @@ function ReportDoc({ r, links, previous, agencyLogo, stats }: { r: ViewReport; l
           </Text>
         ) : null}
 
+        {/* Page 1: the verdict and its table, then Start here; the questions that moved follow, so they never push
+            the Start here box onto page 2. */}
         {previous ? <ChangesBlock now={r} before={previous} /> : null}
         <StartHereBox actions={startHere(r, { planHref: links.plan })} links={links} />
+        {previous ? <ChangesQuestions now={r} before={previous} /> : null}
 
         <Section n={1} title="Executive scorecard">
           <View style={[s.row, { gap: 10 }]} wrap={false}>
@@ -770,10 +773,6 @@ function ChangesBlock({ now, before }: { now: ViewReport; before: ViewReport }) 
   const upgrade = copy.variant === "snapshot";
   const rows: [string, Change][] = [["Answers that mention you", c.overall], ...c.engines.map((e) => [label(e), c.perEngine[e]] as [string, Change])];
   if (c.ownCitations) rows.push(["Answers that cite your own site", c.ownCitations]);
-  const qs: [string, typeof c.more][] = [
-    ["Now mentioned more", c.more.slice(0, 5)],
-    ["Now mentioned less", c.less.slice(0, 5)],
-  ];
   return (
     <View style={[s.card, { marginTop: 14 }]}>
       <View wrap={false}>
@@ -812,27 +811,43 @@ function ChangesBlock({ now, before }: { now: ViewReport; before: ViewReport }) 
           </View>
         </View>
       ) : null}
-      {c.more.length || c.less.length ? (
-        <View style={[s.row, { gap: 10, marginTop: 8 }]}>
-          {qs.map(([t, items]) =>
-            items.length ? (
-              <View key={t} style={{ flex: 1 }}>
-                <Text style={{ fontSize: 8, fontWeight: 600 }}>{t}</Text>
-                {items.map((q) => (
-                  <View key={q.text} style={{ marginTop: 3 }} wrap={false}>
-                    <Text style={{ fontSize: 7.5, lineHeight: 1.3 }}>{clean(shortQ(q.text))}</Text>
-                    <Text style={[s.small, { color: q.clear ? (q.points > 0 ? C.green : C.red) : C.faint }]}>
-                      {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers · {q.clear ? "clear change" : "± may be noise"}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <View key={t} style={{ flex: 1 }} />
-            ),
-          )}
-        </View>
-      ) : null}
+    </View>
+  );
+}
+
+/** The questions that moved, under the verdict (lib/compare): grey ± unless the change is clear, never green/red on noise. */
+function ChangesQuestions({ now, before }: { now: ViewReport; before: ViewReport }) {
+  const c = compareRuns(before, now, label);
+  const upgrade = changesCopy(before, now, c).variant === "snapshot";
+  const qs: [string, typeof c.more][] = [
+    ["Now mentioned more", c.more.slice(0, 5)],
+    ["Now mentioned less", c.less.slice(0, 5)],
+  ];
+  if (!c.more.length && !c.less.length) return null;
+  return (
+    <View style={[s.card, { marginTop: 12 }]}>
+      <Text style={s.eyebrow} minPresenceAhead={40}>
+        {upgrade ? "Questions that moved since your Snapshot" : "Questions that moved"}
+      </Text>
+      <View style={[s.row, { gap: 10, marginTop: 4 }]}>
+        {qs.map(([t, items]) =>
+          items.length ? (
+            <View key={t} style={{ flex: 1 }}>
+              <Text style={{ fontSize: 8, fontWeight: 600 }}>{t}</Text>
+              {items.map((q) => (
+                <View key={q.text} style={{ marginTop: 3 }} wrap={false}>
+                  <Text style={{ fontSize: 7.5, lineHeight: 1.3 }}>{clean(shortQ(q.text))}</Text>
+                  <Text style={[s.small, { color: q.clear ? (q.points > 0 ? C.green : C.red) : C.faint }]}>
+                    {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers · {q.clear ? "clear change" : "± may be noise"}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View key={t} style={{ flex: 1 }} />
+          ),
+        )}
+      </View>
     </View>
   );
 }

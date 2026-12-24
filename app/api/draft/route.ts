@@ -9,6 +9,7 @@ import { upgradableSnapshot } from "@/lib/upgrade";
 import { getDb, schema } from "@/lib/db";
 import type { Competitor } from "@/lib/pipeline/site";
 import { PRESETS } from "@/lib/pipeline/presets";
+import { intentMix } from "@/lib/pipeline/prompts";
 import { seedUpgradePrompts } from "./seed";
 
 export const maxDuration = 300;
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest) {
       const snapshotQs = stored?.length
         ? stored
         : await db.select({ text: schema.prompts.text, intent: schema.prompts.intent }).from(schema.prompts).where(eq(schema.prompts.reportId, up!.id)).orderBy(asc(schema.prompts.position));
-      const seeded = seedUpgradePrompts(snapshotQs, prep.prompts, PRESETS.pro.promptCount);
+      const seeded = seedUpgradePrompts(snapshotQs, prep.prompts, PRESETS.pro.promptCount, intentMix(PRESETS.pro.promptCount));
       if (snapshotQs.length && seeded.length) {
         await db.delete(schema.prompts).where(eq(schema.prompts.reportId, r.id));
         await db.insert(schema.prompts).values(seeded.map((p, i) => ({ reportId: r.id, text: p.text, intent: p.intent, position: i })));
