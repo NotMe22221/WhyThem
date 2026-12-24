@@ -10,6 +10,8 @@ import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
 import { safeFetch } from "@/lib/http";
 import { fullReportLabel } from "@/lib/plan-free";
+import { changesCopy, compareRuns, type Change } from "@/lib/compare";
+import { startHere, type StartAction } from "@/lib/start-here";
 import { brandedSentence, engineName, engineShortName, factCheckCopy, headlineNumbers, headlineSentence, pts, reportExtras, scoreParts, sortEngines, type AnswerStats } from "@/lib/report-numbers";
 
 /* A real, paper-first PDF of the report, built from the stored report data (no headless browser).
@@ -183,6 +185,7 @@ function ReportDoc({ r, links, previous, agencyLogo, stats }: { r: ViewReport; l
         ) : null}
 
         {previous ? <ChangesBlock now={r} before={previous} /> : null}
+        <StartHereBox actions={startHere(r, { planHref: links.plan })} links={links} />
 
         <Section n={1} title="Executive scorecard">
           <View style={[s.row, { gap: 10 }]} wrap={false}>
@@ -740,33 +743,127 @@ function FixKit({ kit }: { kit: NonNullable<ViewReport["fixkit"]> }) {
   );
 }
 
+/** A move in percentage points: coloured with "clear" only when it's bigger than run-to-run noise, else grey with ±. */
+function Move({ c }: { c: Change }) {
+  const n = Math.abs(c.points);
+  const pts = `${c.points > 0 ? "+" : c.points < 0 ? "-" : ""}${n} pt${n === 1 ? "" : "s"}`;
+  if (!c.clear)
+    return (
+      <Text style={[s.td, { width: 92, color: C.faint }]}>
+        {pts} <Text style={{ fontSize: 6.5 }}>± normal variation</Text>
+      </Text>
+    );
+  return (
+    <Text style={[s.td, { width: 92, color: c.points > 0 ? C.green : C.red, fontWeight: 600 }]}>
+      {c.points > 0 ? "↑" : "↓"} {pts} <Text style={{ fontSize: 6.5 }}>clear {c.points > 0 ? "gain" : "drop"}</Text>
+    </Text>
+  );
+}
+
+const pctOf = (c: { k: number; n: number }) => `${c.n ? Math.round((c.k / c.n) * 100) : 0}%`;
+const shortQ = (t: string, n = 95) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+
+/** Before/after on like-for-like data (lib/compare): the same verdict, scope and noise test as the web report. */
 function ChangesBlock({ now, before }: { now: ViewReport; before: ViewReport }) {
-  const m = now.metrics;
-  const b = before.metrics;
-  const d = (x: number, y: number, points = false) => {
-    const v = points ? Math.round(x) - Math.round(y) : Math.round(x * 100) - Math.round(y * 100);
-    return { v, txt: `${v > 0 ? "+" : ""}${v}${points ? "" : " pts"}`, color: v > 0 ? C.green : v < 0 ? C.red : C.muted };
-  };
-  const engines = sortEngines(Object.keys(m.engines)).filter((e) => m.engines[e]?.answers && b.engines[e]?.answers);
-  const rows: [string, string, string, ReturnType<typeof d>][] = [
-    ["AI Visibility Score", String(before.score), String(now.score), d(now.score, before.score, true)],
-    ["Mentioned in", pct(b.overall.mentionRate), pct(m.overall.mentionRate), d(m.overall.mentionRate, b.overall.mentionRate)],
-    ["Share of voice", pct(b.overall.sov), pct(m.overall.sov), d(m.overall.sov, b.overall.sov)],
-    ...engines.map((e) => [label(e), pct(b.engines[e].mentionRate), pct(m.engines[e].mentionRate), d(m.engines[e].mentionRate, b.engines[e].mentionRate)] as [string, string, string, ReturnType<typeof d>]),
+  const c = compareRuns(before, now, label);
+  const copy = changesCopy(before, now, c);
+  const upgrade = copy.variant === "snapshot";
+  const rows: [string, Change][] = [["Answers that mention you", c.overall], ...c.engines.map((e) => [label(e), c.perEngine[e]] as [string, Change])];
+  if (c.ownCitations) rows.push(["Answers that cite your own site", c.ownCitations]);
+  const qs: [string, typeof c.more][] = [
+    ["Now mentioned more", c.more.slice(0, 5)],
+    ["Now mentioned less", c.less.slice(0, 5)],
   ];
   return (
-    <View style={[s.card, { marginTop: 14 }]} wrap={false}>
-      <Text style={s.eyebrow}>Re-run</Text>
-      <Text style={{ fontSize: 12, fontWeight: 600, marginTop: 2 }}>What changed since {fmtDate(before.completedAt ?? before.createdAt)}</Text>
-      <Text style={[s.small, { marginTop: 2 }]}>Same questions, same engines. Small changes can be normal run-to-run variation.</Text>
-      {rows.map(([l, a, z, dl]) => (
-        <View key={l} style={[s.trow, { marginTop: 1 }]}>
-          <Text style={[s.td, { flex: 1 }]}>{l}</Text>
-          <Text style={[s.td, { width: 60, color: C.muted }]}>{a}</Text>
-          <Text style={[s.td, { width: 60, fontWeight: 600 }]}>{z}</Text>
-          <Text style={[s.td, { width: 60, color: dl.color }]}>{dl.txt}</Text>
+    <View style={[s.card, { marginTop: 14 }]}>
+      <View wrap={false}>
+        <Text style={s.eyebrow}>{copy.eyebrow}</Text>
+        <Text style={{ fontSize: 12, fontWeight: 600, marginTop: 2 }}>{clean(copy.title)}</Text>
+        <Text style={{ fontSize: 10, fontWeight: 600, marginTop: 5, lineHeight: 1.3 }}>{clean(c.verdict)}</Text>
+        <Text style={[s.small, { marginTop: 3 }]}>
+          {clean(copy.scope)} A change only counts as clear when it&apos;s bigger than run-to-run noise (a 95% significance test); smaller moves are grey, marked ±.
+        </Text>
+      </View>
+      {c.overall.before.n > 0 ? (
+        <View style={{ marginTop: 6 }} wrap={false}>
+          <View style={[s.trow, { borderBottomColor: C.line }]}>
+            <Text style={[s.th, { flex: 1 }]}> </Text>
+            <Text style={[s.th, { width: 78 }]}>{upgrade ? "Snapshot" : "Before"}</Text>
+            <Text style={[s.th, { width: 78 }]}>Now</Text>
+            <Text style={[s.th, { width: 92 }]}>Change</Text>
+          </View>
+          {rows.map(([l, d]) => (
+            <View key={l} style={s.trow}>
+              <Text style={[s.td, { flex: 1 }]}>{clean(l)}</Text>
+              <Text style={[s.td, { width: 78, color: C.muted }]}>
+                {pctOf(d.before)} <Text style={{ fontSize: 6.5 }}>({d.before.k}/{d.before.n})</Text>
+              </Text>
+              <Text style={[s.td, { width: 78, fontWeight: 600 }]}>
+                {pctOf(d.now)} <Text style={{ fontSize: 6.5, fontWeight: 400, color: C.muted }}>({d.now.k}/{d.now.n})</Text>
+              </Text>
+              <Move c={d} />
+            </View>
+          ))}
+          <View style={s.trow}>
+            <Text style={[s.td, { flex: 1 }]}>AI Visibility Score</Text>
+            <Text style={[s.td, { width: 78, color: C.muted }]}>{before.score}</Text>
+            <Text style={[s.td, { width: 78, fontWeight: 600 }]}>{now.score}</Text>
+            <Text style={[s.td, { width: 92, color: C.faint, fontSize: 6.5 }]}>{upgrade ? "not like for like" : "not tested for chance"}</Text>
+          </View>
         </View>
-      ))}
+      ) : null}
+      {c.more.length || c.less.length ? (
+        <View style={[s.row, { gap: 10, marginTop: 8 }]}>
+          {qs.map(([t, items]) =>
+            items.length ? (
+              <View key={t} style={{ flex: 1 }}>
+                <Text style={{ fontSize: 8, fontWeight: 600 }}>{t}</Text>
+                {items.map((q) => (
+                  <View key={q.text} style={{ marginTop: 3 }} wrap={false}>
+                    <Text style={{ fontSize: 7.5, lineHeight: 1.3 }}>{clean(shortQ(q.text))}</Text>
+                    <Text style={[s.small, { color: q.clear ? (q.points > 0 ? C.green : C.red) : C.faint }]}>
+                      {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers · {q.clear ? "clear change" : "± may be noise"}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View key={t} style={{ flex: 1 }} />
+            ),
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Compact "Start here" box for page 1: the same three actions as the web report (lib/start-here). */
+function StartHereBox({ actions, links }: { actions: StartAction[]; links: PdfLinks }) {
+  if (!actions.length) return null;
+  // Plan task #1 links to the plan itself; the rest to the same anchor in the online report.
+  const online = (href: string) => (/^https?:/.test(href) ? href : links.report ? `${links.report}${href}` : undefined);
+  return (
+    <View style={[s.card, { marginTop: 12, borderColor: "#BDB8B0" }]} wrap={false}>
+      <Text style={s.eyebrow}>Start here</Text>
+      <View style={[s.row, { gap: 8, marginTop: 4 }]}>
+        {actions.map((a, i) => {
+          const href = online(a.href);
+          return (
+            <View key={a.key} style={{ flex: 1 }}>
+              <Text style={{ fontSize: 8.5, fontWeight: 600, lineHeight: 1.3 }}>
+                {i + 1}. {clean(a.title)}
+              </Text>
+              <Text style={[s.small, { marginTop: 2 }]}>{clean(a.why)}</Text>
+              {a.how ? <Text style={{ fontSize: 7.5, lineHeight: 1.35, marginTop: 2 }}>{clean(a.how)}</Text> : null}
+              {href ? (
+                <Link src={href} style={[s.small, s.link, { marginTop: 2 }]}>
+                  {i === 0 ? "Open in the plan" : a.cta}
+                </Link>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
     </View>
   );
 }

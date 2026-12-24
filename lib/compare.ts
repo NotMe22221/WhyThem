@@ -205,3 +205,46 @@ export function scopeLine(c: Pick<Comparison, "questions" | "engines">) {
   const e = `${c.engines.length} engine${c.engines.length === 1 ? "" : "s"}`;
   return `Compared on the ${q} and ${e} both runs answered.`;
 }
+
+/* ---------------------------------------------------------------- wording shared by the web report and the PDF */
+
+type RunMeta = { kind: string; completedAt: Date | string | null; createdAt: Date | string };
+
+export type ChangesCopy = {
+  /** "snapshot": a Pro Report bought as an upgrade, compared with its Snapshot (no re-run wording anywhere). */
+  variant: "rerun" | "snapshot";
+  eyebrow: string;
+  title: string;
+  /** What was compared, and why the two runs' rates can be compared. */
+  scope: string;
+  /** A line an owner can paste into Slack or LinkedIn. */
+  share: (brand: string, shareUrl: string) => string;
+};
+
+const shortDate = (d: Date | string) => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
+/**
+ * Heading and scope copy for a before/after (sprint contract 4): a Pro Report whose previous run is a Snapshot is a
+ * "since your Snapshot" comparison; anything else is a re-run.
+ */
+export function changesCopy(before: RunMeta, now: Pick<RunMeta, "kind">, c: Pick<Comparison, "questions" | "engines" | "verdict">): ChangesCopy {
+  const date = shortDate(before.completedAt ?? before.createdAt);
+  if (before.kind === "snapshot" && now.kind === "pro") {
+    const q = `${c.questions} question${c.questions === 1 ? "" : "s"}`;
+    const e = `${c.engines.length} engine${c.engines.length === 1 ? "" : "s"}`;
+    return {
+      variant: "snapshot",
+      eyebrow: "Since your Snapshot",
+      title: `What changed since your ${date} Snapshot`,
+      scope: `Compared on the ${q} both reports asked, on the ${e} both ran. The Pro Report asks ChatGPT, Gemini and Perplexity 3 times, so its rates are steadier.`,
+      share: (brand, url) => `We checked our AI visibility again for ${brand}, ${c.questions} questions on ${e}: ${c.verdict} ${url}#changes`,
+    };
+  }
+  return {
+    variant: "rerun",
+    eyebrow: "Re-run",
+    title: `What changed since ${date}`,
+    scope: scopeLine(c),
+    share: (brand, url) => `We re-ran our AI visibility check for ${brand}: ${c.verdict} ${url}#changes`,
+  };
+}

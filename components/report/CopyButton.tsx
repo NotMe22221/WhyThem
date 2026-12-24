@@ -5,7 +5,9 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   const [done, setDone] = useState(false);
   return (
     <button
-      className="no-print rounded-lg border border-line px-3 py-1 text-xs hover:bg-stone-50"
+      type="button"
+      aria-live="polite"
+      className="no-print inline-flex min-h-11 items-center rounded-lg border border-line px-3 text-xs hover:bg-stone-50 sm:min-h-8"
       onClick={async () => {
         await navigator.clipboard.writeText(text);
         setDone(true);

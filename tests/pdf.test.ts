@@ -66,4 +66,17 @@ describe("PDF report", () => {
     const pdf = await renderReportPdf(withNew, { links: { report: "https://www.whythem.dev/r/r1?s=x", answers: "https://www.whythem.dev/r/r1/answers?s=x" }, stats });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   }, 30_000);
+
+  it("renders the before/after for a re-run and for a Snapshot upgrade, with the Start here box", async () => {
+    const before = view({ id: "r0", score: 30, completedAt: new Date("2026-11-20"), kind: "snapshot" });
+    const nowPrompts = [
+      { id: "p1", text: "Best CRM for a small team?", intent: "recommendation", winner: "Us", winnerIsTarget: true, perEngine: { chatgpt_app: { mentioned: 3, total: 3, noResult: 0 } } },
+      { id: "p9", text: "A question only Pro asks with a very long text that goes on and on about teams, budgets, integrations and support needs?", intent: "comparison", winner: null, winnerIsTarget: false, perEngine: { chatgpt_app: { mentioned: 0, total: 3, noResult: 0 } } },
+    ];
+    const now = view({ metrics: { ...view().metrics, prompts: nowPrompts } as never });
+    for (const prev of [before, { ...before, kind: "pro" }]) {
+      const pdf = await renderReportPdf(now, { links: { report: "https://www.whythem.dev/r/r1?s=x", plan: "https://www.whythem.dev/p/r1?s=x" }, previous: prev });
+      expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    }
+  }, 30_000);
 });

@@ -17,6 +17,8 @@ export function toView(r: Row): ViewReport {
     summary: (r.summary as ViewReport["summary"]) ?? { headline: "", summary: "" },
     competitors: (r.competitors as ViewReport["competitors"]) ?? [],
     faqJsonLd: faqJsonLdOf,
+    // Paid reports: "Start with:" names plan task #1, like the "Start here" block and the action plan.
+    startWith: r.kind === "snapshot" || r.kind === "pro",
   });
   const { metrics, summary } = clean;
   return {
