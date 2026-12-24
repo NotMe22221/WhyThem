@@ -34,3 +34,34 @@ describe("whiteLabelMeta", () => {
     noWhyThem(m);
   });
 });
+
+describe("white-label first paint (app/layout.tsx)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  // The constants are template literals in the layout (a layout may only export Next's own fields): evaluate them as written.
+  const constant = (name: string) => {
+    const m = src.match(new RegExp(`const ${name} = (\`[^\`]*\`);`));
+    if (!m) throw new Error(`${name} not found in app/layout.tsx`);
+    return new Function(`return ${m[1]}`)() as string;
+  };
+  const script = constant("PRIVATE_SHELL_SCRIPT");
+  const css = constant("PRIVATE_SHELL_CSS");
+  const marks = (pathname: string) => {
+    const attrs: Record<string, string> = {};
+    const document = { documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } };
+    new Function("location", "document", script)({ pathname }, document);
+    return "data-priv" in attrs;
+  };
+
+  it("marks report, quick-check and plan links (owner or client) before paint", () => {
+    for (const p of ["/r/abc", "/r/abc/answers", "/t/abc", "/p/abc", "/p/abc/tasks.csv"]) expect(marks(p), p).toBe(true);
+  });
+  it("leaves every other page alone", () => {
+    for (const p of ["/", "/agencies", "/agency", "/reports", "/pricing", "/privacy", "/terms", "/t", "/sample", "/guides/x"]) expect(marks(p), p).toBe(false);
+  });
+  it("hides the chrome only while <main> is still streaming, and keeps its space", () => {
+    expect(css).toBe('html[data-priv] body:has(main template[id^="B:"]) .site-chrome{visibility:hidden}');
+    expect(src).toContain("<script dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_SCRIPT }} />");
+    expect(src).toContain("<style dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_CSS }} />");
+  });
+});

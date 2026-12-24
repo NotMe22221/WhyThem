@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFacts, findingLine, joinList, linkedInDm, mailtoHref, outreachEmail } from "@/app/agency/outreach";
+import { checkFacts, clientEmail, findingLine, joinList, linkedInDm, mailtoHref, outreachEmail } from "@/app/agency/outreach";
 
 // Shaped like a stored quick check: 5 questions on 2 engines = 10 answers.
 const metrics = {
@@ -96,5 +96,27 @@ describe("dashboard labels", async () => {
     expect(r.domains).toEqual(["acme.com", "globex.com"]);
     expect(r.over).toBe(2);
     expect(r.invalid).toEqual(["not a domain"]);
+  });
+});
+
+describe("plan links in client deliveries", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { PLAN_VIEWER_LINKS } = await import("@/app/agency/labels");
+  it("are only offered once the /p page accepts the read-only share token (?s=)", () => {
+    // The dashboard puts /p/<id>?s=… in "Copy plan link" and the client email. If /p only accepts ?t=, that link 404s.
+    const plan = readFileSync(new URL("../app/p/[id]/page.tsx", import.meta.url), "utf8");
+    const acceptsShare = /\bsp\.s\b|searchParams\)?\.s\b|reportAccess\([^)]*,\s*s\b/.test(plan);
+    expect(
+      PLAN_VIEWER_LINKS,
+      acceptsShare
+        ? "app/p/[id]/page.tsx now reads ?s=: set PLAN_VIEWER_LINKS = true in app/agency/labels.ts, then curl /p/<id>?s=<shareToken> for a 200"
+        : "PLAN_VIEWER_LINKS is on but app/p/[id]/page.tsx does not read ?s=: agencies would send clients a plan link that 404s",
+    ).toBe(acceptsShare);
+  });
+  it("leave the plan line out of the client email when there is no plan link", () => {
+    const e = clientEmail({ brand: "Acme", kind: "snapshot", clientLink: "https://x/r/1?s=abc", planLink: undefined, sender });
+    expect(e.body).toContain("Report: https://x/r/1?s=abc");
+    expect(e.body).not.toContain("Action plan");
+    expect(e.body).not.toContain("/p/");
   });
 });

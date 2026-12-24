@@ -19,7 +19,7 @@ import { dollars } from "@/lib/ladder";
 import { brandSetupDone, markBrandConfirmed } from "@/lib/agency-auth";
 import { BrandSetup, type BrandValues } from "./BrandSetup";
 import { RowActions, type RowLinks } from "./RowActions";
-import { MAX_BULK, brandReady, kindLabel, parseDomains, shortDate, statusLabel } from "./labels";
+import { MAX_BULK, PLAN_VIEWER_LINKS, brandReady, kindLabel, parseDomains, shortDate, statusLabel } from "./labels";
 import { checkFacts, clientEmail, linkedInDm, mailtoHref, outreachEmail, type FactsMetrics, type Sender } from "./outreach";
 
 export const metadata: Metadata = { title: "Agency dashboard", robots: { index: false } };
@@ -187,10 +187,10 @@ async function rowLinks(r: Row, facts: ReturnType<typeof checkFacts>, sender: Se
     const mail = outreachEmail(facts, client, sender);
     return { owner, client, outreachEmail: `Subject: ${mail.subject}\n\n${mail.body}`, linkedInDm: linkedInDm(facts, client, sender) };
   }
-  // Team plan link (read-only viewers can view the plan and tick tasks): /p/<id>?s=<shareToken>.
-  const plan = `${appUrl}/p/${r.id}?s=${s}`;
+  // Team plan link (read-only viewers can view the plan and tick tasks): /p/<id>?s=<shareToken>. Only once /p accepts ?s=.
+  const plan = PLAN_VIEWER_LINKS ? `${appUrl}/p/${r.id}?s=${s}` : undefined;
   const mail = clientEmail({ brand: facts?.brand ?? r.domain, kind: r.kind, clientLink: client, planLink: plan, sender });
-  return { owner, client, plan, pdf: `/api/report/${r.id}/pdf?t=${encodeURIComponent(r.token)}`, emailClient: mailtoHref("", mail.subject, mail.body) };
+  return { owner, client, ...(plan ? { plan } : {}), pdf: `/api/report/${r.id}/pdf?t=${encodeURIComponent(r.token)}`, emailClient: mailtoHref("", mail.subject, mail.body) };
 }
 
 const NOTICE = "mt-6 rounded-lg p-3 text-sm";

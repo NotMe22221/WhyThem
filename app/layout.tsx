@@ -31,9 +31,25 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+/**
+ * White-label first paint. The header and footer are in the static shell of every page, and a white-label report hides
+ * them with a <style> that only arrives with the streamed report. So on report links (/r, /t, /p: private, possibly an
+ * agency's) the chrome is kept invisible while the page's content is still streaming (a pending Suspense boundary in
+ * <main>). A white-label report's style has arrived by the time that boundary resolves; any other report shows the
+ * chrome again then. Runs before the body paints; without JavaScript or :has() support nothing is hidden.
+ * Tested in tests/meta-whitelabel.test.ts.
+ */
+const PRIVATE_SHELL_SCRIPT = `if(/^\\/(r|t|p)\\//.test(location.pathname))document.documentElement.setAttribute("data-priv","")`;
+const PRIVATE_SHELL_CSS = `html[data-priv] body:has(main template[id^="B:"]) .site-chrome{visibility:hidden}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    // suppressHydrationWarning: the head script may add data-priv to <html> before React hydrates.
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_SCRIPT }} />
+        <style dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_CSS }} />
+      </head>
       <body className="flex min-h-full flex-col font-sans">
         <a href="#main" className="skip-link no-print">
           Skip to content
