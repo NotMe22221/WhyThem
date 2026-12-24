@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findBrands, slugKey, type TrackedBrand } from "@/lib/analysis/matcher";
-import { classifySource, normalizeDomain } from "@/lib/domains";
+import { classifySource, domainOfUrl, normalizeDomain } from "@/lib/domains";
 
 const brands: TrackedBrand[] = [
   { key: "target", name: "Brightdesk", domain: "brightdesk.io", isTarget: true },
@@ -33,6 +33,23 @@ describe("domains", () => {
     expect(normalizeDomain("https://www.Acme-Widgets.com/pricing?x=1")).toBe("acme-widgets.com");
     expect(normalizeDomain("app.acme-widgets.co.uk")).toBe("acme-widgets.co.uk");
     expect(normalizeDomain("not a domain")).toBeNull();
+  });
+  it("keeps hosting-platform subdomains as the full host", () => {
+    expect(normalizeDomain("mystore.myshopify.com")).toBe("mystore.myshopify.com");
+    expect(normalizeDomain("https://my-app.vercel.app/pricing")).toBe("my-app.vercel.app");
+    expect(normalizeDomain("janedoe.github.io")).toBe("janedoe.github.io");
+    expect(normalizeDomain("mysite.netlify.app")).toBe("mysite.netlify.app");
+    expect(normalizeDomain("studio.webflow.io")).toBe("studio.webflow.io");
+    expect(normalizeDomain("mybiz.wixsite.com")).toBe("mybiz.wixsite.com");
+    expect(normalizeDomain("www.mystore.myshopify.com")).toBe("mystore.myshopify.com");
+    // The platform itself still resolves.
+    expect(normalizeDomain("vercel.app")).toBe("vercel.app");
+    // Ordinary multi-label hosts still collapse.
+    expect(normalizeDomain("newsletter.substack.com")).toBe("substack.com");
+  });
+  it("matches citations with the same rule", () => {
+    expect(domainOfUrl("https://mystore.myshopify.com/products/x")).toBe("mystore.myshopify.com");
+    expect(domainOfUrl("https://www.g2.com/products/x")).toBe("g2.com");
   });
   it("classifies common AI sources", () => {
     expect(classifySource("https://www.reddit.com/r/sales/comments/1", undefined, "x.com", [])).toBe("reddit");
