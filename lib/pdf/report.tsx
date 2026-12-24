@@ -86,7 +86,8 @@ function Section({ n, title, intro, children, glue = true }: { n: number; title:
   );
   return (
     <View style={{ marginTop: 22, paddingTop: 12, borderTopWidth: 0.75, borderTopColor: C.line }}>
-      <View wrap={false}>
+      {/* minPresenceAhead: never leave a section title alone at the bottom of a page. */}
+      <View wrap={false} minPresenceAhead={glue ? undefined : 60}>
         {head}
         {glue ? kids[0] : null}
       </View>
@@ -281,7 +282,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
             <Text style={[s.muted, { marginTop: 3 }]}>The fact-check of what AI says about you is included in the Pro Report.</Text>
           ) : m.factErrors.length ? (
             <View style={{ marginTop: 4 }}>
-              <View style={[s.trow, { borderBottomColor: C.ink }]} minPresenceAhead={40} wrap={false}>
+              <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
                 <Text style={[s.th, { flex: 1 }]}>What AI said</Text>
                 <Text style={[s.th, { flex: 1 }]}>What your site says</Text>
                 <Text style={[s.th, { width: 60 }]}>Engine</Text>
@@ -299,65 +300,72 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
           )}
         </Section>
 
-        <Section n={3} title="Who gets recommended instead" intro="Share of voice = a brand's mentions as a share of all tracked-brand mentions. Engine columns show how often each brand appears in that engine's answers.">
-          <View style={[s.trow, { borderBottomColor: C.ink }]} minPresenceAhead={40} wrap={false}>
-            <Text style={[s.th, { flex: 1 }]}>Brand</Text>
-            <Text style={[s.th, { width: 78 }]}>Share of voice</Text>
-            <Text style={[s.th, { width: 40 }]}>Recom.</Text>
-            <Text style={[s.th, { width: 30 }]}>Won</Text>
-            {engines.map((e) => (
-              <Text key={e} style={[s.th, { width: 40, textAlign: "center" }]}>
-                {short(e)}
-              </Text>
-            ))}
-          </View>
-          {m.brands.slice(0, 14).map((b) => (
-            <View key={b.key} style={[s.trow, b.isTarget ? { backgroundColor: C.soft } : {}]} wrap={false}>
-              <Text style={[s.td, { flex: 1, fontWeight: b.isTarget ? 600 : 400 }]}>
-                {clean(b.name)}
-                {b.isTarget ? " (you)" : r.competitors.find((c) => c.key === b.key)?.discovered ? " · discovered" : ""}
-              </Text>
-              <View style={[s.row, { width: 78, alignItems: "center", paddingHorizontal: 4 }]}>
-                <Bar value={b.sov} max={maxSov} color={b.isTarget ? accent : "#A8A29E"} width={44} />
-                <Text style={{ fontSize: 7, marginLeft: 4 }}>{pct(b.sov)}</Text>
-              </View>
-              <Text style={[s.td, { width: 40 }]}>{pct(b.recRate)}</Text>
-              <Text style={[s.td, { width: 30 }]}>{b.promptsWon}</Text>
+        {/* glue={false}: a table can span pages, so it can't be glued to the title (which would make it unbreakable). */}
+        <Section n={3} glue={false} title="Who gets recommended instead" intro="Share of voice = a brand's mentions as a share of all tracked-brand mentions. Engine columns show how often each brand appears in that engine's answers.">
+          {/* One View per table: the fixed header row repeats on every page the table spans. */}
+          <View>
+            <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
+              <Text style={[s.th, { flex: 1 }]}>Brand</Text>
+              <Text style={[s.th, { width: 78 }]}>Share of voice</Text>
+              <Text style={[s.th, { width: 40 }]}>Recom.</Text>
+              <Text style={[s.th, { width: 30 }]}>Won</Text>
               {engines.map((e) => (
-                <Text key={e} style={[s.td, { width: 40, textAlign: "center", fontSize: 7.2 }]}>
-                  {pct(b.perEngine[e])}
+                <Text key={e} style={[s.th, { width: 40, textAlign: "center" }]}>
+                  {short(e)}
                 </Text>
               ))}
             </View>
-          ))}
-        </Section>
-
-        <Section n={4} title="Question-by-question evidence" intro="Each cell shows how many of that engine's answers mentioned you (mentioned / answers). The winner is the brand mentioned most across all engines.">
-          <View style={[s.trow, { borderBottomColor: C.ink }]} minPresenceAhead={40} wrap={false}>
-            <Text style={[s.th, { flex: 1 }]}>Buyer question</Text>
-            <Text style={[s.th, { width: 70 }]}>Winner</Text>
-            {engines.map((e) => (
-              <Text key={e} style={[s.th, { width: 38, textAlign: "center" }]}>
-                {short(e)}
-              </Text>
+            {m.brands.slice(0, 14).map((b) => (
+              <View key={b.key} style={[s.trow, b.isTarget ? { backgroundColor: C.soft } : {}]} wrap={false}>
+                <Text style={[s.td, { flex: 1, fontWeight: b.isTarget ? 600 : 400 }]}>
+                  {clean(b.name)}
+                  {b.isTarget ? " (you)" : r.competitors.find((c) => c.key === b.key)?.discovered ? " · discovered" : ""}
+                </Text>
+                <View style={[s.row, { width: 78, alignItems: "center", paddingHorizontal: 4 }]}>
+                  <Bar value={b.sov} max={maxSov} color={b.isTarget ? accent : "#A8A29E"} width={44} />
+                  <Text style={{ fontSize: 7, marginLeft: 4 }}>{pct(b.sov)}</Text>
+                </View>
+                <Text style={[s.td, { width: 40 }]}>{pct(b.recRate)}</Text>
+                <Text style={[s.td, { width: 30 }]}>{b.promptsWon}</Text>
+                {engines.map((e) => (
+                  <Text key={e} style={[s.td, { width: 40, textAlign: "center", fontSize: 7.2 }]}>
+                    {pct(b.perEngine[e])}
+                  </Text>
+                ))}
+              </View>
             ))}
           </View>
-          {m.prompts.map((p) => (
-            <View key={p.id} style={s.trow} wrap={false}>
-              <Text style={[s.td, { flex: 1 }]}>
-                {clean(p.text)} <Text style={{ fontSize: 6, color: C.faint }}>{p.intent.toUpperCase()}</Text>
-              </Text>
-              <Text style={[s.td, { width: 70, fontWeight: p.winnerIsTarget ? 600 : 400, color: p.winnerIsTarget ? accent : C.ink }]}>{clean(p.winner ?? "-")}</Text>
-              {engines.map((e) => {
-                const c = p.perEngine[e];
-                return (
-                  <View key={e} style={{ width: 38, paddingHorizontal: 4 }}>
-                    {c ? c.total === 0 && c.noResult ? <Text style={[s.small, { fontSize: 6, textAlign: "center" }]}>no AIO</Text> : <Cell k={c.mentioned} n={c.total} /> : <Text style={s.small}>-</Text>}
-                  </View>
-                );
-              })}
+        </Section>
+
+        <Section n={4} glue={false} title="Question-by-question evidence" intro="Each cell shows how many of that engine's answers mentioned you (mentioned / answers). The winner is the brand mentioned most across all engines.">
+          {/* One View per table: the fixed header row repeats on every page the table spans. */}
+          <View>
+            <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
+              <Text style={[s.th, { flex: 1 }]}>Buyer question</Text>
+              <Text style={[s.th, { width: 70 }]}>Winner</Text>
+              {engines.map((e) => (
+                <Text key={e} style={[s.th, { width: 38, textAlign: "center" }]}>
+                  {short(e)}
+                </Text>
+              ))}
             </View>
-          ))}
+            {m.prompts.map((p) => (
+              <View key={p.id} style={s.trow} wrap={false}>
+                <Text style={[s.td, { flex: 1 }]}>
+                  {clean(p.text)} <Text style={{ fontSize: 6, color: C.faint }}>{p.intent.toUpperCase()}</Text>
+                </Text>
+                <Text style={[s.td, { width: 70, fontWeight: p.winnerIsTarget ? 600 : 400, color: p.winnerIsTarget ? accent : C.ink }]}>{clean(p.winner ?? "-")}</Text>
+                {engines.map((e) => {
+                  const c = p.perEngine[e];
+                  return (
+                    <View key={e} style={{ width: 38, paddingHorizontal: 4 }}>
+                      {c ? c.total === 0 && c.noResult ? <Text style={[s.small, { fontSize: 6, textAlign: "center" }]}>no AIO</Text> : <Cell k={c.mentioned} n={c.total} /> : <Text style={s.small}>-</Text>}
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
           {links.answers ? (
             <Text style={[s.small, { marginTop: 6 }]}>
               Every raw AI answer and its sources: <Link src={links.answers} style={s.link}>open online</Link>
@@ -382,34 +390,37 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
                 ))}
             </View>
           </View>
-          <View style={[s.trow, { borderBottomColor: C.ink }]} minPresenceAhead={40} wrap={false}>
-            <Text style={[s.th, { flex: 1 }]}>Page AI cites</Text>
-            <Text style={[s.th, { width: 92 }]}>Mentions</Text>
-            <Text style={[s.th, { width: 100 }]}>Cited by</Text>
-            <Text style={[s.th, { width: 92 }]}>Action</Text>
-          </View>
-          {outreach.map((o) => (
-            <View key={o.url} style={[s.trow, { alignItems: "flex-start" }]} wrap={false}>
-              <View style={[s.td, { flex: 1 }]}>
-                <Link src={o.url} style={{ color: C.ink, fontWeight: 600, fontSize: 7.8, textDecoration: "none" }}>
-                  {clean(o.title || o.domain)}
-                </Link>
-                <Text style={s.small}>
-                  {o.domain} · {SOURCE_LABELS[o.type as SourceType] ?? o.type}
-                </Text>
-              </View>
-              <Text style={[s.td, { width: 92 }]}>
-                {o.competitorsMentioned
-                  .slice(0, 3)
-                  .map((k) => clean(m.brands.find((b) => b.key === k)?.name ?? k))
-                  .join(", ") || "-"}
-              </Text>
-              <Text style={[s.td, { width: 100, color: C.muted }]}>
-                {o.engines.map(short).join(", ")} ({o.citations}x)
-              </Text>
-              <Text style={[s.td, { width: 92, fontWeight: 600 }]}>{clean(o.action)}</Text>
+          {/* One View per table: the fixed header row repeats on every page the table spans. */}
+          <View>
+            <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
+              <Text style={[s.th, { flex: 1 }]}>Page AI cites</Text>
+              <Text style={[s.th, { width: 92 }]}>Mentions</Text>
+              <Text style={[s.th, { width: 100 }]}>Cited by</Text>
+              <Text style={[s.th, { width: 92 }]}>Action</Text>
             </View>
-          ))}
+            {outreach.map((o) => (
+              <View key={o.url} style={[s.trow, { alignItems: "flex-start" }]} wrap={false}>
+                <View style={[s.td, { flex: 1 }]}>
+                  <Link src={o.url} style={{ color: C.ink, fontWeight: 600, fontSize: 7.8, textDecoration: "none" }}>
+                    {clean(o.title || o.domain)}
+                  </Link>
+                  <Text style={s.small}>
+                    {o.domain} · {SOURCE_LABELS[o.type as SourceType] ?? o.type}
+                  </Text>
+                </View>
+                <Text style={[s.td, { width: 92 }]}>
+                  {o.competitorsMentioned
+                    .slice(0, 3)
+                    .map((k) => clean(m.brands.find((b) => b.key === k)?.name ?? k))
+                    .join(", ") || "-"}
+                </Text>
+                <Text style={[s.td, { width: 100, color: C.muted }]}>
+                  {o.engines.map(short).join(", ")} ({o.citations}x)
+                </Text>
+                <Text style={[s.td, { width: 92, fontWeight: 600 }]}>{clean(o.action)}</Text>
+              </View>
+            ))}
+          </View>
           {m.outreach.length === 0 ? <Text style={[s.muted, { marginTop: 4 }]}>No frequently cited third-party pages left you out.</Text> : null}
           {!isPro && m.outreach.length > 8 ? <Text style={[s.small, { marginTop: 5 }]}>{m.outreach.length - 8} more pages are listed in the Pro Report.</Text> : null}
         </Section>
@@ -450,7 +461,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
           </View>
           {m.site.pages.length > 0 ? (
             <View style={{ marginTop: 8 }}>
-              <View style={[s.trow, { borderBottomColor: C.ink }]} minPresenceAhead={40} wrap={false}>
+              <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
                 <Text style={[s.th, { flex: 1 }]}>Key page</Text>
                 <Text style={[s.th, { width: 50 }]}>Words</Text>
                 <Text style={[s.th, { width: 60 }]}>Statistics</Text>
