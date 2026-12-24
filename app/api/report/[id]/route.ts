@@ -13,6 +13,8 @@ const RUNNING = ["queued", "site_analysis", "prompting", "running_engines", "ext
  * - firstAnswers: up to 3 of the newest engine answers, with a quick "names you" text match;
  * - shareUrl: the read-only ?s= link, for "Send the link to a teammate".
  * Polls with the read-only share token never get either.
+ * whiteLabel: true on agency reports, for any token, so the build page hides WhyThem's chrome even where the page
+ * didn't pass it to ProgressView.
  */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/report/[id]">) {
   const { id } = await ctx.params;
@@ -43,6 +45,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/report/[id]"
       error: r.status === "failed" ? "Something went wrong while building this report." : null,
       ...(answers.length ? { firstAnswers: answers } : {}),
       ...(shareUrl ? { shareUrl } : {}),
+      ...(r.whiteLabel ? { whiteLabel: true } : {}),
     },
     { headers: { "x-whythem-version": (process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7), "cache-control": "no-store" } },
   );

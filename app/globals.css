@@ -318,9 +318,11 @@ html[data-app="checkout"] .nav-secure { display: inline-flex; }
 }
 
 /* Product Hunt launch bar: present in the HTML only when PRODUCT_HUNT_URL is set, shown only when the head script set
-   html[data-ph] (inside the launch window and not dismissed). */
+   html[data-ph] (inside the launch window and not dismissed). data-ph="today" on launch day, "after" until the window ends. */
 /* Only ever hides (never sets display), so the white-label ".site-chrome{display:none}" still wins. */
 html:not([data-ph]) .ph-bar { display: none; }
+html:not([data-ph="today"]) .ph-today,
+html:not([data-ph="after"]) .ph-after { display: none; }
 
 @media (forced-colors: active) {
   .input:focus-visible {

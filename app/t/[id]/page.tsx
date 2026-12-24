@@ -20,6 +20,7 @@ import { GUARANTEE } from "@/lib/guarantee";
 import { IconArrow, IconLock } from "@/components/app/icons";
 import { privateTitle } from "@/components/report/meta";
 import { TeaserForm } from "@/components/TeaserForm";
+import { HideSiteChrome } from "@/components/ui/HideSiteChrome";
 import { OFFER } from "@/lib/offer-copy";
 import { captureError } from "@/lib/teaser";
 
@@ -55,6 +56,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
         domain={r.domain}
         kind="teaser"
         initialStatus={r.status}
+        whiteLabel={!!r.whiteLabel}
       />
     );
   }
@@ -106,13 +108,8 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
 
   return (
     <div>
-      {/* White-label: hide our chrome. With href + precedence React puts this <style> in <head>, ahead of the header,
-          and this page renders in one piece, so the header never paints first. */}
-      {wl && (
-        <style href="wl-hide-chrome" precedence="high">
-          {".site-chrome{display:none}"}
-        </style>
-      )}
+      {/* White-label: hide our chrome (hoisted into <head>; this page renders in one piece, so the header never paints first). */}
+      {wl && <HideSiteChrome />}
       {v.demo && (
         <div className="bg-amber-50 px-5 py-2 text-center text-sm text-amber-900">Demo data: engine answers are synthetic because API keys aren&apos;t configured.</div>
       )}

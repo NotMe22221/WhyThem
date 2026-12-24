@@ -5,6 +5,7 @@ import Link from "next/link";
 import { IconAlert, IconCheck, IconMail, IconRefresh } from "@/components/app/icons";
 import { Spinner } from "@/components/app/checkout-parts";
 import { ResultEmailCapture } from "@/components/ResultEmailCapture";
+import { HideSiteChrome } from "@/components/ui/HideSiteChrome";
 import { POLL_TIMEOUT_MS, RECONNECT_AFTER_FAILURES, pollDelay } from "@/lib/poll";
 
 /** Live first answers (owner polls only; see app/api/report/[id]/route.ts and lib/teaser.ts). */
@@ -39,6 +40,7 @@ export function ProgressView({
   supportEmail,
   canCaptureEmail = false,
   captureErrorText = null,
+  whiteLabel = false,
 }: {
   id: string;
   token: string;
@@ -56,6 +58,11 @@ export function ProgressView({
   canCaptureEmail?: boolean;
   /** Error from a no-JS email post, shown on the form. */
   captureErrorText?: string | null;
+  /**
+   * A white-label (agency) report: hide WhyThem's header, footer and launch bar while it builds. The status poll also
+   * reports it, so a page that doesn't pass the prop still hides them from the first poll on.
+   */
+  whiteLabel?: boolean;
 }) {
   const router = useRouter();
   const [p, setP] = useState<P | null>(initial);
@@ -68,6 +75,8 @@ export function ProgressView({
   const [captured, setCaptured] = useState(false);
   const [answers, setAnswers] = useState<FirstAnswer[]>([]);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [wlFromPoll, setWlFromPoll] = useState(false);
+  const hideChrome = whiteLabel || wlFromPoll ? <HideSiteChrome /> : null;
   const failRef = useRef(0);
 
   // Poll for progress. Each request times out (a hung request after a network switch or a backgrounded app would
@@ -99,6 +108,7 @@ export function ProgressView({
         if (data.status) setStatus(data.status);
         if (Array.isArray(data.firstAnswers) && data.firstAnswers.length) setAnswers(data.firstAnswers.slice(0, 3));
         if (typeof data.shareUrl === "string") setShareUrl(data.shareUrl);
+        if (data.whiteLabel === true) setWlFromPoll(true);
         if (data.status === "complete") return router.refresh();
         if (data.status === "failed") return;
       } catch {
@@ -145,6 +155,7 @@ export function ProgressView({
     const free = kind === "teaser";
     return (
       <div className="mx-auto max-w-2xl px-5 pb-24 pt-14 sm:pt-20">
+        {hideChrome}
         <div role="alert">
           <p className="badge-danger gap-1.5">
             <IconAlert className="h-3.5 w-3.5" /> {free ? "Check didn't finish" : "Report didn't finish"}
@@ -201,6 +212,7 @@ export function ProgressView({
   const stepLine = idx >= 0 ? `Step ${idx + 1} of ${STEPS.length}: ${STEPS[idx][1]}` : "Queued, starting in a moment";
   return (
     <div className="mx-auto max-w-2xl px-5 pb-24 pt-14 sm:pt-20">
+      {hideChrome}
       {/* JavaScript off: reload every 10 seconds and show a plain status line instead of the live view. */}
       <noscript>
         <meta httpEquiv="refresh" content="10" />

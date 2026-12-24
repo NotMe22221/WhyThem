@@ -4,9 +4,10 @@ import { CloseIcon } from "@/components/ui/icons";
 const DISMISS_KEY = "wt_ph_dismissed"; // = PH_DISMISS_KEY in lib/site.ts (server-only, so not imported here)
 
 /**
- * Launch-day bar. Rendered only when PRODUCT_HUNT_URL is set; hidden by CSS unless the head script marked
- * <html data-ph> (inside PH_WINDOW and not dismissed). It carries "site-chrome", so white-label pages hide it too.
- * No vote counts and no upvote ask: just where to find us and talk to us.
+ * Launch bar. Rendered only when PRODUCT_HUNT_URL is set; hidden by CSS unless the head script marked
+ * <html data-ph> (inside PH_WINDOW and not dismissed). data-ph="today" shows the launch-day line, "after" the dated one
+ * (the launch day is over, so "live today" would no longer be true). It carries "site-chrome", so white-label pages
+ * hide it too. No vote counts and no upvote ask: just where to find us and talk to us.
  */
 export function LaunchBar({ url }: { url: string }) {
   function dismiss() {
@@ -20,7 +21,8 @@ export function LaunchBar({ url }: { url: string }) {
     <div className="ph-bar site-chrome no-print border-b border-line bg-surface-muted text-sm" role="region" aria-label="Product Hunt launch">
       <div className="mx-auto flex max-w-6xl items-center gap-2 py-1 pl-5 pr-2">
         <p className="min-w-0 flex-1 py-1.5 leading-snug text-ink-soft">
-          We&apos;re live on Product Hunt today.{" "}
+          <span className="ph-today">We&apos;re live on Product Hunt today.</span>
+          <span className="ph-after">We launched on Product Hunt on December 29.</span>{" "}
           <a href={url} target="_blank" rel="noopener" className="font-medium text-foreground underline decoration-line-strong underline-offset-4 hover:decoration-foreground">
             Questions and feedback welcome there.
           </a>
