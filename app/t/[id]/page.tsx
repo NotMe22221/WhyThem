@@ -80,7 +80,8 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   // Proof: show one real cited page you're missing from; the rest stay locked.
   const cited = m.outreach.length ? m.outreach.map((o) => ({ label: o.title || o.domain, domain: o.domain, type: o.type })) : m.sources.topUrls.map((u) => ({ label: u.title || u.domain, domain: u.domain, type: u.type }));
   const missingFrom = m.outreach.length;
-  const engines = Object.keys(m.engines).map(engineLabel).join(" and ");
+  const engineNames = Object.keys(m.engines).map(engineLabel);
+  const engines = engineNames.length > 2 ? `${engineNames.slice(0, -1).join(", ")} and ${engineNames.at(-1)}` : engineNames.join(" and ");
   const hook =
     mentioned === 0
       ? `We asked AI ${nq} questions ${owner ? "your" : `${brand}'s`} buyers ask. ${brand} wasn't mentioned once.`
