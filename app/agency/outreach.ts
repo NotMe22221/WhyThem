@@ -85,3 +85,22 @@ export function linkedInDm(f: CheckFacts, link: string, s: Sender) {
 export function mailtoHref(to: string, subject: string, body: string) {
   return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
+
+/** The "Email to client" draft for a finished report: the read-only links only (never the owner link), signed by the agency. */
+export function clientEmail(o: { brand: string; kind: "teaser" | "snapshot" | "pro" | string; clientLink: string; planLink?: string | null; sender: Sender }) {
+  const what = o.kind === "teaser" ? "AI visibility check" : "AI visibility report";
+  const subject = `${o.brand}: your ${what}`;
+  const body = [
+    "Hi,",
+    "",
+    `Here is your ${what}: what ChatGPT, Perplexity and other AI assistants say when your buyers ask, and who they recommend instead.`,
+    "",
+    `Report: ${o.clientLink}`,
+    ...(o.planLink ? [`Action plan: ${o.planLink}`] : []),
+    "",
+    o.sender.bookingUrl ? `Happy to walk you through it: ${o.sender.bookingUrl}` : "Happy to walk you through it.",
+    "",
+    signature({ ...o.sender, bookingUrl: null }),
+  ].join("\n");
+  return { subject, body };
+}

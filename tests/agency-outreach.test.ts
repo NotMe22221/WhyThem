@@ -63,3 +63,38 @@ describe("outreach messages", () => {
     expect(mailtoHref("", "Hi there", "a&b\nc")).toBe("mailto:?subject=Hi%20there&body=a%26b%0Ac");
   });
 });
+
+describe("clientEmail", () => {
+  it("sends only read-only links, with the plan link when there is one", async () => {
+    const { clientEmail } = await import("@/app/agency/outreach");
+    const e = clientEmail({ brand: "Acme", kind: "snapshot", clientLink: "https://x/r/1?s=abc", planLink: "https://x/p/1?s=abc", sender });
+    expect(e.subject).toBe("Acme: your AI visibility report");
+    expect(e.body).toContain("Report: https://x/r/1?s=abc\nAction plan: https://x/p/1?s=abc");
+    expect(e.body).toContain("Happy to walk you through it: https://cal.com/bp");
+    expect(e.body).not.toContain("?t=");
+    expect(e.body.endsWith("Brightpixel SEO\nhi@brightpixelseo.com")).toBe(true);
+  });
+});
+
+describe("dashboard labels", async () => {
+  const { brandReady, kindLabel, parseDomains, shortDate, statusLabel } = await import("@/app/agency/labels");
+  it("uses human labels and short dates", () => {
+    expect([kindLabel("teaser"), kindLabel("snapshot"), kindLabel("pro")]).toEqual(["Quick check", "Snapshot", "Pro"]);
+    expect([statusLabel("queued"), statusLabel("running"), statusLabel("complete"), statusLabel("failed")]).toEqual(["Building…", "Building…", "Ready", "Failed"]);
+    expect(shortDate(new Date("2026-12-24T23:30:00Z"), new Date("2026-12-25T01:00:00Z"))).toBe("Dec 24");
+    expect(shortDate(new Date("2025-03-02T12:00:00Z"), new Date("2026-12-25T01:00:00Z"))).toBe("Mar 2, 2025");
+  });
+  it("needs a name plus a logo or booking link before the first report", () => {
+    expect(brandReady({ agencyName: "Bright", logoUrl: "", bookingUrl: "" })).toBe(false);
+    expect(brandReady({ agencyName: " ", logoUrl: "https://b.co/l.png" })).toBe(false);
+    expect(brandReady({ agencyName: "Bright", logoUrl: "https://b.co/l.png" })).toBe(true);
+    expect(brandReady({ agencyName: "Bright", bookingUrl: "https://cal.com/b" })).toBe(true);
+    expect(brandReady({ agencyName: "Bright", logoUrl: "javascript:alert(1)" })).toBe(false);
+  });
+  it("parses up to N prospect domains, de-duplicated", () => {
+    const r = parseDomains("https://www.acme.com/about\nacme.com, globex.com\n\nnot a domain\ninitech.io hooli.com", 2);
+    expect(r.domains).toEqual(["acme.com", "globex.com"]);
+    expect(r.over).toBe(2);
+    expect(r.invalid).toEqual(["not a domain"]);
+  });
+});

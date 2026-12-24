@@ -167,3 +167,25 @@ export async function agenciesForEmail(email: string): Promise<string[]> {
     .limit(5);
   return rows.map((r) => r.id);
 }
+
+/**
+ * First-run branding: an agency confirms its name, logo/booking link and colour once, before its first report
+ * (whiteLabel is copied onto each report when it's created, so a report run on the default branding keeps it).
+ * Stored as an event (no schema change). Agencies that already ran a report count as set up.
+ */
+export async function brandSetupDone(agencyId: string): Promise<boolean> {
+  const db = await getDb();
+  const [confirmed] = await db
+    .select({ id: schema.events.id })
+    .from(schema.events)
+    .where(and(eq(schema.events.name, "agency_brand_confirmed"), sql`${schema.events.props}->>'agencyId' = ${agencyId}`))
+    .limit(1);
+  if (confirmed) return true;
+  const [report] = await db.select({ id: schema.reports.id }).from(schema.reports).where(eq(schema.reports.agencyId, agencyId)).limit(1);
+  return !!report;
+}
+
+export async function markBrandConfirmed(agencyId: string) {
+  const db = await getDb();
+  await db.insert(schema.events).values({ name: "agency_brand_confirmed", props: { agencyId } });
+}
