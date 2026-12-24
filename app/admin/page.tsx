@@ -12,6 +12,8 @@ import { isAdmin, sign } from "@/lib/session";
 import { createReport, kickoff } from "@/lib/reports";
 import { referralTotals } from "@/lib/referrals";
 import { normalizeDomain } from "@/lib/domains";
+import { engineCoverage } from "@/lib/analysis/coverage";
+import { getSampleView } from "@/app/sample/sample-data";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
@@ -99,6 +101,10 @@ async function AdminInner() {
     .orderBy(desc(R.createdAt))
     .limit(50);
 
+  // /sample is the main proof page: it must not show an engine without data.
+  const sample = await getSampleView();
+  const sampleGaps = sample?.metrics?.engines ? (({ unavailable, noAnswer }) => [...unavailable, ...noAnswer])(engineCoverage(sample.metrics.engines)) : [];
+
   const E = schema.engineRuns;
   const engineErrors = await db
     .select({ at: E.createdAt, engine: E.engine, via: E.collectedVia, error: E.error, domain: R.domain })
@@ -175,6 +181,12 @@ async function AdminInner() {
         </label>
         <button className="btn-ghost">Run sample report</button>
       </form>
+      {sampleGaps.length > 0 && (
+        <p role="alert" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          The current /sample ({sample?.domain}) has no data for {sampleGaps.join(", ")}. Re-run it once every engine returns answers, and read the new summary before
+          launch.
+        </p>
+      )}
       <p className="mt-3 text-sm">
         <a href="/admin/promos" className="underline">Hidden promo codes</a>: create them in Stripe and see where each one is hidden.
       </p>

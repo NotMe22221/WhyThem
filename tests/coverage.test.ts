@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageSentence, engineCoverage, withCoverage } from "@/lib/analysis/coverage";
+import { coverageSentence, engineCoverage, withCoverage, withLegacyCoverage } from "@/lib/analysis/coverage";
 import type { EngineMetrics } from "@/lib/analysis/scoring";
 
 const em = (engine: string, over: Partial<EngineMetrics> = {}): EngineMetrics => ({
@@ -49,5 +49,21 @@ describe("engine coverage", () => {
     const once = withCoverage("Summary.", engines);
     expect(withCoverage(once, engines)).toBe(once);
     expect(withCoverage("Summary.", { a: em("chatgpt_app") })).toBe("Summary.");
+  });
+
+  it("leaves legacy summaries that already name a no-data engine alone (no contradiction)", () => {
+    const legacy = "Acme is mentioned 40% in ChatGPT and 0% in Gemini, Google AI Overviews, and live web answers.";
+    expect(withLegacyCoverage(legacy, engines)).toBe(legacy);
+    // Bare-name match, case-insensitive: "live web answers" vs "Live web answer (Context.dev)".
+    const onlyWeb = { chatgpt_app: em("chatgpt_app"), web_answer: em("web_answer", { answers: 0, mentionRate: 0 }) };
+    expect(withLegacyCoverage("Acme gets 0% in live web answers.", onlyWeb)).toBe("Acme gets 0% in live web answers.");
+    expect(withLegacyCoverage("Nothing in AI Overviews yet.", engines)).toBe("Nothing in AI Overviews yet.");
+  });
+
+  it("still adds the sentence to legacy summaries that don't name the engine, once", () => {
+    const out = withLegacyCoverage("Acme is mentioned 40% in ChatGPT.", engines);
+    expect(out).toBe(`Acme is mentioned 40% in ChatGPT. ${coverageSentence(engines)}`);
+    expect(withLegacyCoverage(out, engines)).toBe(out);
+    expect(withLegacyCoverage("Summary.", { a: em("chatgpt_app") })).toBe("Summary.");
   });
 });

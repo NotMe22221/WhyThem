@@ -1,7 +1,7 @@
 import "server-only";
 import type { schema } from "@/lib/db";
 import type { ViewReport } from "@/lib/view";
-import { withCoverage } from "@/lib/analysis/coverage";
+import { withLegacyCoverage } from "@/lib/analysis/coverage";
 
 type Row = typeof schema.reports.$inferSelect;
 
@@ -21,8 +21,9 @@ export function toView(r: Row): ViewReport {
     fixkit: (r.fixkit as ViewReport["fixkit"]) ?? null,
     planState: (r.planState as Record<string, boolean> | null) ?? {},
     tech: (r.techAudit as ViewReport["tech"]) ?? [],
-    // Reports written before engines without data were called out get the same deterministic sentence.
-    summary: summary.summary && metrics?.engines ? { ...summary, summary: withCoverage(summary.summary, metrics.engines) } : summary,
+    // Reports written before engines without data were called out get the same deterministic sentence,
+    // unless their summary already names one of those engines (it would contradict that text).
+    summary: summary.summary && metrics?.engines ? { ...summary, summary: withLegacyCoverage(summary.summary, metrics.engines) } : summary,
     whiteLabel: (r.whiteLabel as ViewReport["whiteLabel"]) ?? null,
     competitors: (r.competitors as ViewReport["competitors"]) ?? [],
   };

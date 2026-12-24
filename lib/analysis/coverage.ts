@@ -48,3 +48,26 @@ export function withCoverage(summary: string, engines: Record<string, EngineMetr
   if (!s || summary.includes(s)) return summary;
   return `${summary.trim()} ${s}`;
 }
+
+/**
+ * For summaries stored before the coverage sentence existed. A legacy model-written summary that
+ * already names an engine without data (e.g. "0% in Google AI Overviews") is left alone: adding
+ * "Google AI Overviews ... is not counted in these numbers" after it would contradict it on the page.
+ * Such reports need regenerating; the sentence is only added when it can't clash with the text.
+ */
+export function withLegacyCoverage(summary: string, engines: Record<string, EngineMetrics>) {
+  const s = coverageSentence(engines);
+  if (!s || summary.includes(s)) return summary;
+  const text = summary.toLowerCase();
+  // Match the bare and short names too: models write "live web answers" or "AI Overviews", not the full label.
+  const names = Object.values(engines)
+    .filter((e) => !isUsable(e))
+    .flatMap((e) => {
+      const l = ENGINE_LABELS[e.engine as EngineId];
+      return l ? [l.label, l.label.replace(/\s*\(.*?\)/g, ""), l.short] : [e.engine];
+    })
+    .map((n) => n.trim().toLowerCase())
+    .filter(Boolean);
+  if (names.some((n) => text.includes(n))) return summary;
+  return withCoverage(summary, engines);
+}
