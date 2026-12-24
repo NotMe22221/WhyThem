@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 /** Bump when lib/pdf/report.tsx changes what a PDF looks like, so cached files are re-rendered. */
-export const PDF_LAYOUT_VERSION = 4;
+export const PDF_LAYOUT_VERSION = 5;
 
 type Row = {
   completedAt: Date | null;

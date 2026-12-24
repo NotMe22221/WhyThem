@@ -8,7 +8,7 @@ import { competitorPages, factsFix, listicleFix, pageRole, pitchableListicles, V
 import { cleanQuote, hasLeak, NOT_STATED_RE, stripLeaks, stripLeakText } from "./copy-guard";
 import type { VendorBrand } from "@/lib/domains";
 import type { Metrics } from "./scoring";
-import { templateSummary } from "./summary-template";
+import { firstPlanFix, templateSummary } from "./summary-template";
 
 type FactErrorLike = { claim: string; truth: string; engine: string; sourceUrl: string | null; siteQuote?: string; siteUrl?: string };
 type QuoteSetLike = { aboutYou: { quote: string }[]; insteadOfYou: { quote: string }[] };
@@ -71,7 +71,8 @@ const numRe = (n: number) => {
 type Counts = { facts?: [number, number]; lists?: [number, number]; pages?: [number, number] };
 type CountRule = { re: string; now: number; rewrite: (now: number, groups: string[]) => string };
 
-const lcFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** Lower-cases a leading word for mid-sentence use, but never an acronym or a name like "YouTube" ("FAQ" stays). */
+const lcFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 /** Sentence boundaries: a terminator, then space, then a capital, digit or opening quote ("Builder.io" never splits). */
 const SENTENCE_SPLIT = /(?<=[.!?]["”’)]?)\s+(?=["“A-Z0-9])/;
 
@@ -153,6 +154,27 @@ export function reconcileSummary(text: string, c: Counts, opts: { firstFix?: str
   return out && !/:\s*[.!?]/.test(out) ? out : recount(text, rules);
 }
 
+/** "Start with: <task>." for a fix title. */
+export const startWithSentence = (title: string) => `Start with: ${lcFirst(title.trim()).replace(/[.!?]+$/, "")}.`;
+
+/**
+ * The summary with its "Start with…" / "Start by…" sentence rewritten to name `firstFix`, or that sentence appended
+ * when there is none. Every other sentence is kept as written.
+ */
+export function withStartWith(text: string, firstFix: string): string {
+  const sentence = startWithSentence(firstFix);
+  const sentences = text.trim().split(SENTENCE_SPLIT);
+  let found = false;
+  const out = sentences.map((s) => {
+    if (!/^(?:start|begin) (?:with|by)\b/i.test(s)) return s;
+    found = true;
+    return sentence;
+  });
+  // Two "Start with" sentences would contradict each other: keep the first.
+  const kept = out.filter((s, i) => s !== sentence || out.indexOf(sentence) === i);
+  return (found ? kept : [...kept, sentence]).join(" ").replace(/\s{2,}/g, " ").trim();
+}
+
 export type CleanInput<M extends StoredLike, K extends FixKitLike | null> = {
   metrics: M;
   fixes: Fix[];
@@ -161,6 +183,11 @@ export type CleanInput<M extends StoredLike, K extends FixKitLike | null> = {
   competitors?: VendorBrand[];
   /** Rebuilds the FAQ JSON-LD after the FAQ text changed. */
   faqJsonLd?: (faq: { q: string; a: string }[]) => string;
+  /**
+   * Paid reports: the summary's "Start with:" sentence always names plan task #1 (added when the summary has none), so
+   * it matches the report's "Start here" block and the action plan. Free checks gate their plan, so they're left alone.
+   */
+  startWith?: boolean;
 };
 
 type Cleaned<M extends StoredLike, K> = { metrics: M & Pick<StoredLike, "competitorPages" | "unconfirmedClaims">; fixes: Fix[]; fixkit: K; summary: { headline: string; summary: string } };
@@ -233,11 +260,15 @@ export function cleanStoredReport<M extends StoredLike, K extends FixKitLike | n
   if (counts.facts || counts.lists || counts.pages || hasLeak(summary)) {
     // If a sentence can't be saved, fall back to the deterministic summary built from the cleaned data.
     const template = metrics.overall ? templateSummary(m0.site?.brandName ?? m0.brands.find((b) => b.isTarget)?.name ?? "your brand", metrics as Pick<Metrics, "brands" | "overall">, fixes, metrics.outreach.length) : null;
-    const opts = (fallback?: string) => ({ firstFix: fixes[0]?.title ?? null, fallback });
+    const opts = (fallback?: string) => ({ firstFix: firstPlanFix(fixes)?.title ?? null, fallback });
     summary = stripLeaks({
       headline: reconcileSummary(summary.headline, counts, opts(template?.headline)),
       summary: reconcileSummary(summary.summary, counts, opts(template?.summary)),
     });
   }
+
+  // 6. "Start with:" names plan task #1 (old reports said fixes[0], and model-written summaries often have none).
+  const first = input.startWith ? firstPlanFix(fixes) : undefined;
+  if (first && summary.summary) summary = { ...summary, summary: withStartWith(summary.summary, first.title) };
   return { metrics, fixes, fixkit, summary };
 }

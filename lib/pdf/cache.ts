@@ -31,12 +31,14 @@ export async function cachedReportPdf(id: string, version: string, shareToken: s
   const agencyLogo = await fetchPdfImage(logoUrl);
   if (pdfCacheProfile(logoUrl, agencyLogo) === "minutes") cacheLife("minutes");
   else cacheLife("weeks");
-  const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
+  // Re-runs compare with the run before; a Snapshot upgrade compares with its Snapshot (contract 4).
+  const parent = (r.source === "rerun" || r.source === "upgrade") && r.parentReportId ? await getReport(r.parentReportId) : null;
   const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
   // Read-only share link only: a forwarded PDF must never carry the owner token.
   const share = `?s=${encodeURIComponent(shareToken)}`;
   const pdf = await renderReportPdf(view, {
-    links: { report: `${appUrl}/r/${r.id}${share}`, answers: `${appUrl}/r/${r.id}/answers${share}` },
+    // The plan's team link (?s=) lets "Start here" task 1 open the same task in the action plan.
+    links: { report: `${appUrl}/r/${r.id}${share}`, answers: `${appUrl}/r/${r.id}/answers${share}`, plan: `${appUrl}/p/${r.id}${share}` },
     previous,
     agencyLogo,
     stats: await answerStats(view),

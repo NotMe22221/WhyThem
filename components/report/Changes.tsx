@@ -1,8 +1,9 @@
 import type { ViewReport } from "@/lib/view";
-import { compareRuns, scopeLine, type Change } from "@/lib/compare";
+import { changesCopy, compareRuns, type Change } from "@/lib/compare";
 import { gateReportPlan } from "@/lib/plan-free";
 import { PlanLink } from "@/components/PlanChecklist";
 import { engineLabel } from "./parts";
+import { CopyButton } from "./CopyButton";
 
 const pctOf = (c: { k: number; n: number }) => `${c.n ? Math.round((c.k / c.n) * 100) : 0}%`;
 
@@ -11,7 +12,7 @@ function Delta({ c }: { c: Change }) {
   if (!c.clear)
     return (
       <span className="text-sm text-muted">
-        {c.points > 0 ? `+${c.points}` : c.points < 0 ? `−${-c.points}` : "±0"} pts <span className="text-xs">(normal variation)</span>
+        {c.points > 0 ? `+${c.points}` : c.points < 0 ? `−${-c.points}` : "0"} pt{Math.abs(c.points) === 1 ? "" : "s"} <span className="text-xs">± normal variation</span>
       </span>
     );
   const up = c.points > 0;
@@ -23,27 +24,38 @@ function Delta({ c }: { c: Change }) {
   );
 }
 
-/** "What changed" section for a re-run, compared with the original report on like-for-like data only. */
-export function Changes({ now, before }: { now: ViewReport; before: ViewReport }) {
-  const date = new Date(before.completedAt ?? before.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+/**
+ * "What changed" for a re-run, or "Since your Snapshot" for a Pro Report bought as a Snapshot upgrade (contract 4),
+ * compared on like-for-like data only. Shared (?s=) viewers get the same verdict without the owner's own notes.
+ */
+export function Changes({ now, before, isOwner = false, shareUrl }: { now: ViewReport; before: ViewReport; isOwner?: boolean; shareUrl?: string }) {
   const c = compareRuns(before, now, engineLabel);
+  const copy = changesCopy(before, now, c);
+  const upgrade = copy.variant === "snapshot";
   const prevTech = new Map(before.tech.map((t) => [t.id, t.status]));
   const fixedTech = now.tech.filter((t) => t.status === "pass" && prevTech.get(t.id) === "fail");
   const beforeTasks = new Set(gateReportPlan(before).map((t) => t.id));
-  const doneBefore = Object.entries(before.planState ?? {}).filter(([k, v]) => v && beforeTasks.has(k)).length;
+  // The owner's own progress note, and only on a re-run (an upgrade has no plan carried over).
+  const doneBefore = isOwner && !upgrade ? Object.entries(before.planState ?? {}).filter(([k, v]) => v && beforeTasks.has(k)).length : 0;
   const open = gateReportPlan(now).filter((t) => !t.locked && !now.planState?.[t.id]).length;
   const scoreDiff = now.score - before.score;
 
   return (
     <section id="changes" className="scroll-mt-12 border-b border-line/70 py-14">
-      <p className="eyebrow">Re-run</p>
-      <h2 className="mt-2 text-2xl font-semibold tracking-tight">What changed since {date}</h2>
+      <p className="eyebrow">{copy.eyebrow}</p>
+      <h2 className="mt-2 text-2xl font-semibold tracking-tight">{copy.title}</h2>
       <p className="mt-3 max-w-3xl text-lg font-medium leading-snug text-balance">{c.verdict}</p>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
-        {scopeLine(c)} AI answers vary from run to run, so a change only counts as clear when it&apos;s bigger than that noise (a 95% significance test).
+        {copy.scope} AI answers vary from run to run, so a change only counts as clear when it&apos;s bigger than that noise (a 95% significance test).
         Smaller moves are shown in grey.
         {doneBefore ? ` You ticked off ${doneBefore} task${doneBefore === 1 ? "" : "s"} in your action plan before this re-run.` : ""}
       </p>
+      {isOwner && shareUrl && c.overall.before.n > 0 && (
+        <div className="no-print mt-4 flex flex-wrap items-center gap-3">
+          <CopyButton text={copy.share(now.metrics.site.brandName, shareUrl)} label="Copy a summary to share" />
+          <span className="text-xs text-muted">The verdict above and a read-only link to this report.</span>
+        </div>
+      )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         <Kpi label="Answers that mention you" value={`${pctOf(c.overall.before)} → ${pctOf(c.overall.now)}`} sub={`${c.overall.before.k} of ${c.overall.before.n} → ${c.overall.now.k} of ${c.overall.now.n} answers`} delta={<Delta c={c.overall} />} />
@@ -58,7 +70,11 @@ export function Changes({ now, before }: { now: ViewReport; before: ViewReport }
         <Kpi
           label="AI Visibility Score"
           value={`${before.score} → ${now.score}`}
-          sub="Covers every question in each run, so it isn't tested for chance"
+          sub={
+            upgrade
+              ? "Each score covers all of its own report's questions and engines, so the two aren't like for like"
+              : "Covers every question in each run, so it isn't tested for chance"
+          }
           delta={<span className="text-sm text-muted">{scoreDiff > 0 ? `+${scoreDiff}` : scoreDiff === 0 ? "±0" : scoreDiff}</span>}
         />
       </div>
@@ -164,13 +180,15 @@ function Kpi({ label, value, sub, delta }: { label: string; value: string; sub: 
 function QList({ title, items, tone }: { title: string; items: (Change & { text: string })[]; tone: "good" | "bad" }) {
   return (
     <div className="card min-w-0 p-5">
-      <p className={`text-sm font-medium ${tone === "good" ? "text-emerald-800" : "text-red-800"}`}>{title}</p>
+      {/* Colour only marks clear changes: a list of noise-level moves stays grey. */}
+      <p className="text-sm font-medium">{title}</p>
       <ul className="mt-3 space-y-2.5 text-sm">
         {items.slice(0, 8).map((q) => (
           <li key={q.text} className="[overflow-wrap:anywhere]">
             {q.text}
             <span className="mt-0.5 block text-xs text-muted">
-              {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers · {q.clear ? "clear change" : "small, may be noise"}
+              {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers ·{" "}
+              {q.clear ? <span className={`font-medium ${tone === "good" ? "text-emerald-700" : "text-red-700"}`}>clear change</span> : "± small, may be noise"}
             </span>
           </li>
         ))}

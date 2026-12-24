@@ -31,9 +31,11 @@ import { PrintExpand } from "./PrintExpand";
 import { ShareBar } from "@/components/ShareBar";
 import { Changes } from "./Changes";
 import { intentLabel } from "@/components/app/checkout-parts";
+import { startHere, type StartAction } from "@/lib/start-here";
 
 const NAV: [string, string][] = [
   ["summary", "Scorecard"],
+  ["start-here", "Start here"],
   ["about-you", "What AI says"],
   ["instead", "Who wins"],
   ["prompts", "Questions"],
@@ -146,6 +148,8 @@ export function FullReport({
       </div>
     ) : null;
   const facts = factCheckCopy(x.factErrors);
+  const firstSteps = startHere(r, { planHref });
+  const nav = firstSteps.length ? NAV : NAV.filter(([id]) => id !== "start-here");
 
   return (
     <div style={{ ["--brand" as string]: brandColor }}>
@@ -218,11 +222,11 @@ export function FullReport({
           </div>
         )}
       </div>
-      <ReportNav items={previous ? [["changes", "What changed"], ...NAV] : NAV} chromeless={!!wl} />
+      <ReportNav items={previous ? [["changes", previous.kind === "snapshot" && isPro ? "Since your Snapshot" : "What changed"], ...nav] : nav} chromeless={!!wl} />
 
       <div className="mx-auto max-w-6xl px-5">
         {rerun && <div className="pb-10 pt-8">{rerun}</div>}
-        {previous && <Changes now={r} before={previous} />}
+        {previous && <Changes now={r} before={previous} isOwner={isOwner} shareUrl={shareUrl} />}
         {/* 1. Scorecard */}
         <Section n={1} id="summary" title="Executive scorecard">
           <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -399,6 +403,10 @@ export function FullReport({
             </div>
           </div>
         </Section>
+
+        {/* Start here this week: plan task #1 and two concrete next steps (lib/start-here). Unnumbered, so the
+            "section 5" references in the fixes' how-to text keep pointing at the right sections. */}
+        <StartHere actions={firstSteps} owner={isOwner && !sample} />
 
         {/* 2. What AI says */}
         <Section n={2} id="about-you" title="What AI says about you" intro="Verbatim quotes from the answers. Where an engine never mentioned you, we show what it said instead.">
@@ -1128,6 +1136,43 @@ function dfyTargets(outreach: OutreachRow[]): string[] {
   return [...new Set(outreach.filter((o) => !o.note && pitchable.has(o.type)).map((o) => short(o.title || o.domain)))].slice(0, 5);
 }
 
+/**
+ * "Start here this week": up to three first actions, the first being task 1 of the action plan. Owners get "this week"
+ * wording; shared viewers (a colleague, an agency's client) and the sample get neutral wording. Never an upsell.
+ */
+function StartHere({ actions, owner }: { actions: StartAction[]; owner: boolean }) {
+  if (!actions.length) return null;
+  return (
+    <section id="start-here" aria-labelledby="start-here-title" className="scroll-mt-12 border-t border-line py-12 sm:py-14">
+      <p className="eyebrow">{owner ? "Start here this week" : "Where to start"}</p>
+      <h2 id="start-here-title" className="mt-1 text-2xl font-semibold tracking-tight">
+        {actions.length === 1 ? "The first thing to do" : `The first ${actions.length === 2 ? "two" : "three"} things to do`}
+      </h2>
+      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+        Picked from this report&apos;s own numbers. The first one is task 1 in the action plan{owner ? ", so ticking it off there keeps your team in step" : ""}.
+      </p>
+      <ol className="mt-6 grid gap-3 md:grid-cols-3">
+        {actions.map((a, i) => (
+          <li key={a.key} className={`card flex min-w-0 flex-col p-5 ${i === 0 ? "border-foreground/25" : ""}`}>
+            <p className="flex items-center gap-2 text-xs text-muted">
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full font-mono text-xs ${i === 0 ? "bg-foreground text-white" : "bg-stone-100 text-foreground"}`}>{i + 1}</span>
+              {i === 0 ? "Task 1 in the plan" : a.key === "pitch" ? "Outreach" : a.key === "fixkit" ? "Fix kit" : a.key === "gap" ? "Content gap" : a.key === "blocker" ? "Technical blocker" : "Review site"}
+            </p>
+            <h3 className="mt-3 font-semibold leading-snug [overflow-wrap:anywhere]">{a.title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{a.why}</p>
+            {a.how && <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{a.how}</p>}
+            <p className="no-print mt-auto pt-3">
+              <a href={a.href} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium underline decoration-line-strong underline-offset-4 hover:decoration-foreground">
+                {a.cta} <IconArrow className="h-3.5 w-3.5" />
+              </a>
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function QuoteLink({ href }: { href?: string }) {
   if (!href) return null;
   return (
@@ -1211,7 +1256,7 @@ function FixKitView({ kit }: { kit: NonNullable<ViewReport["fixkit"]> }) {
     <div className="space-y-6">
       <Asset title="FAQ answering your buyers' questions" text={faqText} />
       {kit.faqJsonLd && <Asset title="FAQPage structured data (optional)" text={kit.faqJsonLd} mono />}
-      {compText && <Asset title="Comparison page outline" text={compText} />}
+      {compText && <Asset id="fixkit-comparison" title="Comparison page outline" text={compText} />}
       {kit.factsPage && <Asset title="“At a glance” facts page" text={kit.factsPage} />}
       {kit.pitchEmails.map((e, i) => (
         <Asset key={i} id={`pitch-${i}`} title={`Pitch email: ${e.to}`} text={`Subject: ${e.subject}\n\n${e.body}`} />

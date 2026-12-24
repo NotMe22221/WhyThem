@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { computeMetrics, type ExtractedAnswer } from "@/lib/analysis/scoring";
 import { renderReportPdf } from "@/lib/pdf/report";
 import type { ViewReport } from "@/lib/view";
@@ -66,4 +70,56 @@ describe("PDF report", () => {
     const pdf = await renderReportPdf(withNew, { links: { report: "https://www.whythem.dev/r/r1?s=x", answers: "https://www.whythem.dev/r/r1/answers?s=x" }, stats });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   }, 30_000);
+
+  it("renders the before/after for a re-run and for a Snapshot upgrade, with the Start here box", async () => {
+    const before = view({ id: "r0", score: 30, completedAt: new Date("2026-11-20"), kind: "snapshot" });
+    const nowPrompts = [
+      { id: "p1", text: "Best CRM for a small team?", intent: "recommendation", winner: "Us", winnerIsTarget: true, perEngine: { chatgpt_app: { mentioned: 3, total: 3, noResult: 0 } } },
+      { id: "p9", text: "A question only Pro asks with a very long text that goes on and on about teams, budgets, integrations and support needs?", intent: "comparison", winner: null, winnerIsTarget: false, perEngine: { chatgpt_app: { mentioned: 0, total: 3, noResult: 0 } } },
+    ];
+    const now = view({ metrics: { ...view().metrics, prompts: nowPrompts } as never });
+    for (const prev of [before, { ...before, kind: "pro" }]) {
+      const pdf = await renderReportPdf(now, { links: { report: "https://www.whythem.dev/r/r1?s=x", plan: "https://www.whythem.dev/p/r1?s=x" }, previous: prev });
+      expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    }
+  }, 30_000);
+
+  // Page text needs poppler's pdftotext (react-pdf subsets and encodes its fonts); skipped where it isn't installed.
+  const hasPdftotext = (() => {
+    try {
+      execFileSync("pdftotext", ["-v"], { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  const pageText = (pdf: Buffer, page: number) => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "whythem-pdf-")), "r.pdf");
+    writeFileSync(file, pdf);
+    return execFileSync("pdftotext", ["-f", String(page), "-l", String(page), "-layout", file, "-"]).toString();
+  };
+
+  it.skipIf(!hasPdftotext)("keeps the Start here box on page 1 when a before/after fills the top of it", async () => {
+    // A full before/after: several engines, own-site citations and 5 + 5 questions that moved.
+    const engines = ["chatgpt_app", "claude_api", "gemini_api", "perplexity_api"];
+    const qText = (i: number) => `Which CRM should a ${i}-person agency with a tight budget and lots of client work pick in 2027, and why?`;
+    const prompts = (mentioned: (i: number) => number) =>
+      Array.from({ length: 12 }, (_, i) => ({
+        id: `q${i}`, text: qText(i), intent: "recommendation", winner: null, winnerIsTarget: false,
+        perEngine: Object.fromEntries(engines.map((e) => [e, { mentioned: mentioned(i), total: 3, noResult: 0 }])),
+      }));
+    const base = view().metrics;
+    const before = view({ id: "r0", score: 30, completedAt: new Date("2026-11-20"), metrics: { ...base, prompts: prompts((i) => (i < 6 ? 0 : 3)) } as never });
+    const now = view({ metrics: { ...base, prompts: prompts((i) => (i < 6 ? 3 : 0)) } as never });
+    for (const prev of [before, { ...before, kind: "snapshot" as const }]) {
+      const pdf = await renderReportPdf(now, { links: { report: "https://www.whythem.dev/r/r1?t=x", plan: "https://www.whythem.dev/p/r1?t=x" }, previous: prev });
+      // Eyebrows are letter-spaced capitals ("S TA R T H E R E"): compare without spaces or case.
+      const p1 = pageText(pdf, 1).replace(/\s+/g, "").toLowerCase();
+      expect(p1).toContain(prev.kind === "snapshot" ? "sinceyoursnapshot" : "re-run");
+      expect(p1).toContain("overall:noclearchangeyet");
+      expect(p1).toContain("starthere");
+      expect(p1).toContain("getontoyoutubecomparisons");
+      expect(p1.indexOf("starthere")).toBeLessThan(p1.indexOf("nowmentionedmore"));
+    }
+  }, 60_000);
 });

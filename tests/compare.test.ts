@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { change, compareRuns, isClearChange, normQuestion, scopeLine, zScore, type RunLike } from "@/lib/compare";
+import { change, changesCopy, compareRuns, isClearChange, normQuestion, scopeLine, zScore, type RunLike } from "@/lib/compare";
 
 const q = (text: string, perEngine: Record<string, [number, number]>) => ({
   text,
@@ -118,5 +118,31 @@ describe("compareRuns", () => {
     expect(c.questions).toBe(0);
     expect(c.verdict).toBe("Overall: nothing to compare yet.");
     expect(c.ownCitations).toBeNull();
+  });
+});
+
+describe("changesCopy (contract 4)", () => {
+  const before = run([q("Best CRM?", { chatgpt_app: [1, 2], gemini_app: [0, 2] }), q("Cheapest CRM?", { chatgpt_app: [0, 2], gemini_app: [0, 2] })]);
+  const now = run([q("Best CRM?", { chatgpt_app: [2, 3], gemini_app: [1, 3] }), q("Cheapest CRM?", { chatgpt_app: [1, 3], gemini_app: [0, 3] }), q("New Pro question?", { chatgpt_app: [3, 3] })]);
+  const c = compareRuns(before, now);
+  const date = new Date("2026-11-20T12:00:00Z");
+
+  it("a Pro Report upgraded from a Snapshot reads 'since your Snapshot', with no re-run wording", () => {
+    const copy = changesCopy({ kind: "snapshot", completedAt: date, createdAt: date }, { kind: "pro" }, c);
+    expect(copy.variant).toBe("snapshot");
+    expect(copy.eyebrow).toBe("Since your Snapshot");
+    expect(copy.title).toBe("What changed since your November 20 Snapshot");
+    expect(copy.scope).toBe("Compared on the 2 questions both reports asked, on the 2 engines both ran. The Pro Report asks ChatGPT, Gemini and Perplexity 3 times, so its rates are steadier.");
+    const all = [copy.eyebrow, copy.title, copy.scope, copy.share("Acme", "https://x.test/r/1?s=a")].join(" ");
+    expect(all).not.toMatch(/re-?run/i);
+    expect(copy.share("Acme", "https://x.test/r/1?s=a")).toBe(`We checked our AI visibility again for Acme, 2 questions on 2 engines: ${c.verdict} https://x.test/r/1?s=a#changes`);
+  });
+
+  it("anything else is a re-run, with the shared scope line and share text", () => {
+    const copy = changesCopy({ kind: "pro", completedAt: date, createdAt: date }, { kind: "pro" }, c);
+    expect(copy).toMatchObject({ variant: "rerun", eyebrow: "Re-run", title: "What changed since November 20", scope: scopeLine(c) });
+    expect(copy.share("Acme", "https://x.test/r/1?s=a")).toBe(`We re-ran our AI visibility check for Acme: ${c.verdict} https://x.test/r/1?s=a#changes`);
+    // A Snapshot re-run of a Snapshot is a re-run too.
+    expect(changesCopy({ kind: "snapshot", completedAt: date, createdAt: date }, { kind: "snapshot" }, c).variant).toBe("rerun");
   });
 });
