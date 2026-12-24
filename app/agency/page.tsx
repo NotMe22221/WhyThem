@@ -200,7 +200,7 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
           <Field name="logoUrl" label="Logo URL" value={a.logoUrl} />
           <Field name="primaryColor" label="Brand colour (#hex)" value={a.primaryColor} />
           <Field name="bookingUrl" label="Booking link (shown on reports)" value={a.bookingUrl} />
-          <Field name="contactEmail" label="Contact email" value={a.contactEmail} />
+          <Field name="contactEmail" label="Contact email (shown on reports)" value={a.contactEmail} />
           <label className="flex items-center gap-2 self-end text-sm">
             <input type="checkbox" name="showPoweredBy" defaultChecked={a.showPoweredBy} /> Show &ldquo;Powered by WhyThem&rdquo;
           </label>

@@ -94,17 +94,19 @@ export async function fulfillAgency(orderId: string, args: { email: string; agen
   const credits = TIERS[tier].credits;
   const pro = tier === "agency25" ? 5 : 0;
   // Already have an account (e.g. from the free trial)? Top it up instead of creating a second one, but ONLY when the
-  // buyer provably belongs to that agency: the same contact email, or an email at the agency's own domain (the sign-in
-  // link goes to that inbox). Anyone else typing an existing agency's website gets a separate account of their own,
-  // never a sign-in link to someone else's (that was an account-takeover hole).
+  // buyer provably belongs to that agency: the account's own (verified) customer email, or an email at the agency's own
+  // domain (the sign-in link goes to that inbox). Not the editable "Contact email": it is unverified free text. Anyone
+  // else typing an existing agency's website gets a separate account of their own, never a sign-in link to someone
+  // else's (that was an account-takeover hole).
   const [existingByDomain] = args.agencyDomain ? await db.select().from(schema.agencies).where(eq(schema.agencies.domain, args.agencyDomain)).limit(1) : [];
   const buyer = args.email.trim().toLowerCase();
   const buyerDomain = buyer.split("@")[1] ?? "";
+  const [owner] = existingByDomain?.customerId
+    ? await db.select({ email: schema.customers.email }).from(schema.customers).where(eq(schema.customers.id, existingByDomain.customerId))
+    : [];
   const ownsIt =
     !!existingByDomain &&
-    (existingByDomain.contactEmail?.trim().toLowerCase() === buyer ||
-      buyerDomain === args.agencyDomain ||
-      buyerDomain.endsWith(`.${args.agencyDomain}`));
+    (owner?.email.toLowerCase() === buyer || buyerDomain === args.agencyDomain || buyerDomain.endsWith(`.${args.agencyDomain}`));
   const existing = ownsIt ? existingByDomain : undefined;
   if (existingByDomain && !ownsIt) {
     await sendAdminAlert(

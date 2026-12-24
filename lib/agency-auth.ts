@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { hashToken } from "@/lib/session";
@@ -114,14 +114,17 @@ async function createTrialAgencyFor(email: string, domain: string): Promise<stri
 }
 
 /**
- * Agencies this email may sign in to: the account's customer, its contact email, or anyone who paid for a pack that
- * went to that agency (e.g. a colleague who topped it up). At most 3.
+ * Agencies this email may sign in to, through verified routes only: the agency's own customer (the email it was created
+ * with, proven by the trial confirm link or the Stripe checkout), or anyone who paid for a pack that went to that agency
+ * (e.g. a colleague who topped it up). NOT the editable "Contact email": that is free text shown on reports, never
+ * verified, so it must not grant dashboard access. The agency the email owns comes first, oldest first; at most 5.
  */
 export async function agenciesForEmail(email: string): Promise<string[]> {
   const e = email.trim().toLowerCase();
   if (!e) return [];
   const db = await getDb();
   const A = schema.agencies;
+  const owner = sql<boolean>`coalesce(${schema.customers.email} = ${e}, false)`; // customer emails are stored lowercase
   const rows = await db
     .select({ id: A.id })
     .from(A)
@@ -129,10 +132,10 @@ export async function agenciesForEmail(email: string): Promise<string[]> {
     .where(
       or(
         eq(schema.customers.email, e),
-        sql`lower(${A.contactEmail}) = ${e}`,
         sql`exists (select 1 from ${schema.orders} o join ${schema.customers} c on c.id = o.customer_id where o.agency_id = ${A.id} and lower(c.email) = ${e} and o.status in ('paid', 'partially_refunded'))`,
       ),
     )
-    .limit(3);
+    .orderBy(desc(owner), asc(A.createdAt))
+    .limit(5);
   return rows.map((r) => r.id);
 }
