@@ -8,6 +8,7 @@ import { EVIDENCE } from "@/lib/analysis/recommendations";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
+import { safeFetch } from "@/lib/http";
 
 /* A real, paper-first PDF of the report, built from the stored report data (no headless browser).
    Fonts are bundled (see next.config outputFileTracingIncludes), so it renders the same everywhere. */
@@ -633,19 +634,21 @@ function ChangesBlock({ now, before }: { now: ViewReport; before: ViewReport }) 
   );
 }
 
-/** Fetch a PNG/JPEG logo for the PDF; anything else (SVG, WebP, slow hosts) is skipped. */
+/**
+ * Fetch a PNG/JPEG logo for the PDF; anything else (SVG, WebP, slow hosts, >2 MB) is skipped.
+ * The URL is agency-controlled, so it goes through the SSRF guard (every redirect hop, resolved addresses checked),
+ * with a 3-second deadline and a streamed 2 MB cap, and the bytes must really be a PNG or JPEG.
+ */
 export async function fetchPdfImage(url?: string | null): Promise<PdfImage | undefined> {
-  if (!url || !/^https?:\/\//.test(url)) return undefined;
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
-    const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !/image\/(png|jpe?g)/.test(type)) return undefined;
-    const data = Buffer.from(await res.arrayBuffer());
-    if (data.length > 2_000_000) return undefined;
-    return { data, format: type.includes("png") ? "png" : "jpg" };
-  } catch {
-    return undefined;
-  }
+  if (!url || !/^https?:\/\//i.test(url)) return undefined;
+  const res = await safeFetch(url, { timeoutMs: 3000, maxBytes: 2_000_000, overflow: "fail", maxRedirects: 3, headers: { accept: "image/png,image/jpeg" } });
+  const type = res.headers?.get("content-type") ?? "";
+  if (!res.ok || !/image\/(png|jpe?g)/i.test(type)) return undefined;
+  const data = res.body;
+  const isPng = data.length > 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const isJpg = data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+  if (!isPng && !isJpg) return undefined;
+  return { data, format: isPng ? "png" : "jpg" };
 }
 
 export async function renderReportPdf(r: ViewReport, opts: { links: PdfLinks; previous?: ViewReport; agencyLogo?: PdfImage }) {
