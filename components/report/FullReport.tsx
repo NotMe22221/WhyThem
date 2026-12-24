@@ -118,6 +118,11 @@ export function FullReport({
   const outreach = x.outreach;
   const shownOutreach = isPro ? outreach : outreach.slice(0, 8);
   const pitches = r.fixkit ? pitchFor(shownOutreach, r.fixkit.pitchEmails) : new Map<string, number>();
+  /** A quote's full answers: the question it came from, on that engine. */
+  const quoteHref = (prompt: string, engine: string) => {
+    const p = m.prompts.find((x) => x.text === prompt);
+    return p ? ans({ q: p.id, engine }) : undefined;
+  };
   const brandName = (k: string) => (k === "target" ? brand : (m.brands.find((b) => b.key === k)?.name ?? k));
   const dfy =
     dfyHref && isPro && !wl ? (
@@ -386,6 +391,7 @@ export function FullReport({
                   {engineLabel(q.engine)} · asked &ldquo;{q.prompt}&rdquo;
                 </figcaption>
                 <blockquote className="mt-3 text-sm leading-relaxed">&ldquo;{q.quote}&rdquo;</blockquote>
+                <QuoteLink href={quoteHref(q.prompt, q.engine)} />
                 <p className={`mt-3 text-xs ${q.sentiment >= 0.35 ? "text-emerald-700" : q.sentiment < -0.15 ? "text-red-700" : "text-muted"}`}>
                   Tone: {q.sentiment >= 0.35 ? "positive" : q.sentiment < -0.15 ? "negative" : "neutral"}
                 </p>
@@ -398,6 +404,7 @@ export function FullReport({
                   {q.prompt}&rdquo;, it said:
                 </figcaption>
                 <blockquote className="mt-3 text-sm leading-relaxed">&ldquo;{q.quote}&rdquo;</blockquote>
+                <QuoteLink href={quoteHref(q.prompt, q.engine)} />
               </figure>
             ))}
           </div>
@@ -1101,6 +1108,15 @@ function dfyTargets(outreach: OutreachRow[]): string[] {
   const pitchable = new Set(["listicle", "review", "news", "social", "qa"]);
   const short = (t: string) => (t.length > 48 ? `${t.slice(0, 46).trimEnd()}…` : t);
   return [...new Set(outreach.filter((o) => !o.note && pitchable.has(o.type)).map((o) => short(o.title || o.domain)))].slice(0, 5);
+}
+
+function QuoteLink({ href }: { href?: string }) {
+  if (!href) return null;
+  return (
+    <a href={href} className="no-print inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-2">
+      Read the full answers
+    </a>
+  );
 }
 
 function Winner({ p, brand }: { p: ViewReport["metrics"]["prompts"][number]; brand: string }) {
