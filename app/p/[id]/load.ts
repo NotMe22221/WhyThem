@@ -10,9 +10,10 @@ export type PlanItem = GatedTask & { carried?: boolean };
 
 /**
  * Everything the plan page and its exports (.ics, .csv) need, for the owner (?t=) or a team link (?s=).
- * Null when the link is wrong or the report isn't ready.
+ * Null when the link is wrong or the report isn't ready. Pass `forExport` for the .ics and .csv files: they end up in
+ * shared calendars and team boards, so they carry the team link only, never the owner's token.
  */
-export async function loadPlan(id: string, t: string | null, s: string | null) {
+export async function loadPlan(id: string, t: string | null, s: string | null, opts: { forExport?: boolean } = {}) {
   const r = await getReport(id);
   const access: Access | null = r ? reportAccess(r, t, s) : null;
   if (!r || !access || r.status !== "complete" || !r.metrics) return null;
@@ -30,8 +31,8 @@ export async function loadPlan(id: string, t: string | null, s: string | null) {
   let tasks: PlanItem[] = gateReportPlan(v);
   if (rerun.state === "early" || rerun.state === "available" || rerun.state === "used") {
     const { until } = rerunWindow(r.completedAt ?? r.createdAt);
-    // Only the owner gets the link with the re-run button; a team link never carries the owner's token.
-    const reportUrl = owner ? `${appUrl}/r/${id}?t=${encodeURIComponent(t!)}#rerun` : null;
+    // Only the owner's page gets the link with the re-run button; team links and exports never carry the owner's token.
+    const reportUrl = owner && !opts.forExport ? `${appUrl}/r/${id}?t=${encodeURIComponent(t!)}#rerun` : null;
     tasks = withRerunTask(tasks, { ...rerunTask(v, { reportUrl, until }), locked: false }, until);
     if (rerun.state === "used") state[RERUN_TASK_ID] = true;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RERUN_TASK_ID, buildPlan, carriedPlanState, rerunTask, toCsv, toIcs, withRerunTask } from "@/lib/plan";
+import { RERUN_TASK_ID, buildPlan, carriedPlanState, openTaskCount, rerunTask, toCsv, toIcs, withRerunTask } from "@/lib/plan";
 import { overdueIds } from "@/components/PlanChecklist";
 import { rerunEntitled, rerunWindow } from "@/lib/rerun";
 import type { ViewReport } from "@/lib/view";
@@ -86,5 +86,14 @@ describe("re-run entitlement", () => {
     expect(rerunEntitled({ kind: "pro", agencyId: "a" }, [])).toBe(false);
     expect(rerunEntitled({ kind: "teaser" }, ["rerun"])).toBe(false);
     expect(rerunEntitled({ kind: "pro", source: "upgrade" }, [])).toBe(true); // an upgrade is a real Pro purchase
+  });
+});
+
+describe("open task count (the Done-for-you offer)", () => {
+  it("doesn't count the re-run task: Done-for-you can't run it for the owner", () => {
+    const tasks = [{ id: "fix:faq" }, { id: "fix:schema" }, { id: RERUN_TASK_ID }];
+    expect(openTaskCount(tasks, {})).toBe(2);
+    expect(openTaskCount(tasks, { "fix:faq": true })).toBe(1);
+    expect(openTaskCount(tasks, { "fix:faq": true, "fix:schema": true, [RERUN_TASK_ID]: false })).toBe(0);
   });
 });

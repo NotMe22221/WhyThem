@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import { fullReportLabel } from "@/lib/plan-free";
+import { openTaskCount } from "@/lib/plan";
 import { loadPlan } from "./load";
 import { getSlots } from "@/lib/slots";
 import { dollars, slotLine } from "@/lib/ladder";
@@ -33,12 +34,13 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
   const wl = v.whiteLabel;
   const tasks = all.filter((x) => !x.locked);
   const lockedCount = all.length - tasks.length;
-  const openCount = tasks.filter((x) => !state[x.id]).length;
+  const openCount = openTaskCount(tasks, state);
   // One name for the paid report across the page: white-label prospects never see WhyThem's tier names.
   const label = fullReportLabel(wl);
   const upsell = owner && isFree && lockedCount > 0 ? <Upsell wl={wl} domain={v.domain} id={id} token={t!} locked={lockedCount} /> : null;
-  // Pro owners with work left can hand it over (WS4 prices the upgrade; the Pro payment counts toward it).
-  const dfyHref = owner && v.kind === "pro" && !wl && !r.agencyId && openCount >= 2 ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: id, dt: t! })}` : null;
+  // Pro owners with work left can hand it over (WS4 prices the upgrade; the Pro payment counts toward it). Not from a
+  // re-run's plan: it shares the original's order, so the Pro payment could be credited twice.
+  const dfyHref = owner && v.kind === "pro" && !wl && !r.agencyId && r.source !== "rerun" && openCount >= 2 ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: id, dt: t! })}` : null;
 
   const backHref = `/${isFree ? "t" : "r"}/${id}${q}`;
   const backLabel = isFree ? "results" : owner ? "full report" : "report";

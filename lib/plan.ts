@@ -71,6 +71,11 @@ export function rerunTask(r: Pick<ViewReport, "completedAt" | "createdAt">, opts
   };
 }
 
+/** Open work a person could hand over: unticked tasks, not counting the re-run (only the owner can press that). */
+export function openTaskCount(tasks: Pick<PlanTask, "id">[], state: Record<string, boolean>) {
+  return tasks.filter((x) => x.id !== RERUN_TASK_ID && !state[x.id]).length;
+}
+
 /** Insert the re-run task into its group, in due-date order, and flag tasks due after the window closes. */
 export function withRerunTask<T extends PlanTask>(tasks: T[], task: T, until: Date): T[] {
   const out = tasks.map((t) => (t.due.getTime() > until.getTime() ? { ...t, afterRerun: true } : t));

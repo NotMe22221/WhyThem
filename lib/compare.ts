@@ -169,20 +169,31 @@ export function compareRuns(before: RunLike, now: RunLike, label: (engine: strin
   if (drops.length) parts.push(`Clear drops on ${fmt(drops)}.`);
   if (has && !gains.length && !drops.length && !overall.clear) parts.push("Every engine moved within normal run-to-run variation.");
 
+  // The subject line leads with the overall direction whenever it disagrees with (or isn't settled by) the engines
+  // named, so a clear overall drop never reads as good news (and the other way round).
+  const overallText = overall.clear ? (overall.points > 0 ? "a clear gain overall" : "a clear drop overall") : "no clear change overall";
+  const up = overall.clear && overall.points > 0;
+  const down = overall.clear && overall.points < 0;
+  const gainsText = list(gains.map(label));
+  const dropsText = list(drops.map(label));
   const headline = !has
     ? "nothing to compare yet"
     : gains.length && !drops.length
-      ? `clear gains on ${list(gains.map(label))}`
+      ? up
+        ? `clear gains on ${gainsText}`
+        : down
+          ? `a clear drop overall, with gains on ${gainsText}`
+          : `no clear change overall; gains on ${gainsText}`
       : drops.length && !gains.length
-        ? overall.clear && overall.points > 0
-          ? `a clear gain overall, with drops on ${list(drops.map(label))}`
-          : `clear drops on ${list(drops.map(label))}`
+        ? down
+          ? `clear drops on ${dropsText}`
+          : up
+            ? `a clear gain overall, with drops on ${dropsText}`
+            : `no clear change overall; drops on ${dropsText}`
         : gains.length && drops.length
-          ? `gains on ${list(gains.map(label))}, drops on ${list(drops.map(label))}`
+          ? `${overallText}; gains on ${gainsText}, drops on ${dropsText}`
           : overall.clear
-            ? overall.points > 0
-              ? "a clear gain overall"
-              : "a clear drop overall"
+            ? overallText
             : "no clear change yet";
 
   return { questions: counted.size, engines, overall, perEngine, more, less, ownCitations, verdict: parts.join(" "), headline };

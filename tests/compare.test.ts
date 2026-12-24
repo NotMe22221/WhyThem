@@ -66,6 +66,34 @@ describe("compareRuns", () => {
     expect(c.headline).toBe("clear gains on Perplexity");
   });
 
+  it("never headlines a clear overall drop as good news, even when one engine gained", () => {
+    // Five engines each slip within noise (60/120 → 48/120) while Perplexity clearly gains (20/120 → 40/120).
+    const others = ["chatgpt_app", "gemini_app", "claude_api", "google_aio", "chatgpt_api"] as const;
+    const mk = (k: number, p: number) =>
+      Array.from({ length: 40 }, (_, i) =>
+        q(`Q${i}`, { ...Object.fromEntries(others.map((e) => [e, [i < k / 3 ? 3 : 0, 3] as [number, number]])), perplexity_api: [i < p / 3 ? 3 : 0, 3] }),
+      );
+    const c = compareRuns(run(mk(60, 20)), run(mk(48, 40)));
+    for (const e of others) expect(c.perEngine[e].clear).toBe(false);
+    expect(c.perEngine.perplexity_api.clear).toBe(true);
+    expect(c.overall.clear).toBe(true);
+    expect(c.overall.points).toBeLessThan(0);
+    expect(c.headline).toBe("a clear drop overall, with gains on Perplexity");
+    expect(c.verdict).toMatch(/^Overall: a clear drop/);
+  });
+
+  it("says when engine gains or drops don't add up to a clear overall change", () => {
+    // Perplexity gains clearly; ChatGPT slips a little; overall within noise.
+    const g = (cg: number, pp: number) => Array.from({ length: 10 }, (_, i) => q(`Q${i}`, { chatgpt_app: [i < cg ? 3 : 0, 3], perplexity_api: [i < pp ? 3 : 0, 3] }));
+    const up = compareRuns(run(g(8, 0)), run(g(6, 4)));
+    expect(up.overall.clear).toBe(false);
+    expect(up.perEngine.perplexity_api.clear).toBe(true);
+    expect(up.perEngine.chatgpt_app.clear).toBe(false);
+    expect(up.headline).toBe("no clear change overall; gains on Perplexity");
+    const down = compareRuns(run(g(6, 4)), run(g(8, 0)));
+    expect(down.headline).toBe("no clear change overall; drops on Perplexity");
+  });
+
   it("lists questions mentioned more and less, biggest moves first", () => {
     const before = run([q("A", { chatgpt_app: [0, 3] }), q("B", { chatgpt_app: [3, 3] }), q("C", { chatgpt_app: [1, 3] }), q("D", { chatgpt_app: [1, 3] })]);
     const now = run([q("A", { chatgpt_app: [3, 3] }), q("B", { chatgpt_app: [2, 3] }), q("C", { chatgpt_app: [2, 3] }), q("D", { chatgpt_app: [1, 3] })]);

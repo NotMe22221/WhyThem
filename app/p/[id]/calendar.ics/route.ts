@@ -6,7 +6,7 @@ import { loadPlan } from "../load";
 export async function GET(req: NextRequest, ctx: RouteContext<"/p/[id]/calendar.ics">) {
   const { id } = await ctx.params;
   const sp = req.nextUrl.searchParams;
-  const p = await loadPlan(id, sp.get("t"), sp.get("s"));
+  const p = await loadPlan(id, sp.get("t"), sp.get("s"), { forExport: true });
   if (!p) return new Response("Not found", { status: 404 });
   const ics = toIcs(
     p.tasks.filter((x) => !x.locked),

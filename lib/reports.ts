@@ -185,7 +185,7 @@ async function rerunLine(r: typeof schema.reports.$inferSelect): Promise<string 
 
 /**
  * Email every report we have for this address to that address: paid reports (with plan and re-run status) and the
- * five most recent free checks. Sends nothing when there are none.
+ * five most recent free checks. Never agency (white-label) reports. Sends nothing when there are none.
  */
 export async function emailReportLinks(email: string) {
   const db = await getDb();
@@ -193,9 +193,19 @@ export async function emailReportLinks(email: string) {
   const rows = await db
     .select()
     .from(R)
-    .where(and(sql`lower(${R.email}) = ${email.trim().toLowerCase()}`, inArray(R.kind, ["teaser", "snapshot", "pro"]), notInArray(R.status, ["draft", "awaiting_payment", "failed"])))
+    // Agency (white-label) reports never go out in a WhyThem-branded email: their email is the agency's client or
+    // contact, and agencies get their links from the dashboard.
+    .where(
+      and(
+        sql`lower(${R.email}) = ${email.trim().toLowerCase()}`,
+        inArray(R.kind, ["teaser", "snapshot", "pro"]),
+        notInArray(R.status, ["draft", "awaiting_payment", "failed"]),
+        isNull(R.agencyId),
+      ),
+    )
     .orderBy(desc(R.createdAt))
-    .limit(40);
+    .limit(40)
+    .then((xs) => xs.filter((r) => !r.whiteLabel));
   const base = appUrl;
   const paid = rows.filter((r) => r.kind !== "teaser");
   const free = rows.filter((r) => r.kind === "teaser" && r.status === "complete").slice(0, 5);
