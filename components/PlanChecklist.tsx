@@ -1,14 +1,29 @@
 "use client";
 import { useState } from "react";
-import { IconChevron } from "@/components/app/icons";
+import { IconChevron, IconLock } from "@/components/app/icons";
 
-type Task = { id: string; group: string; title: string; detail: string; due: string; meta: string };
+type Task = { id: string; group: string; title: string; detail: string; due: string; meta: string; locked?: boolean };
 
-export function PlanChecklist({ id, token, tasks, initial }: { id: string; token: string; tasks: Task[]; initial: Record<string, boolean> }) {
+export function PlanChecklist({
+  id,
+  token,
+  tasks: all,
+  initial,
+  lockedNote = "In the Pro Report",
+}: {
+  id: string;
+  token: string;
+  tasks: Task[];
+  initial: Record<string, boolean>;
+  /** Label next to tasks a free check doesn't include. */
+  lockedNote?: string;
+}) {
   const [state, setState] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  // Progress only counts the tasks this plan actually includes.
+  const tasks = all.filter((t) => !t.locked);
   const done = tasks.filter((t) => state[t.id]).length;
-  const groups = [...new Set(tasks.map((t) => t.group))];
+  const groups = [...new Set(all.map((t) => t.group))];
 
   async function toggle(taskId: string, value: boolean) {
     setState((s) => ({ ...s, [taskId]: value }));
@@ -39,18 +54,32 @@ export function PlanChecklist({ id, token, tasks, initial }: { id: string; token
         )}
       </div>
       {groups.map((g, gi) => {
-        const list = tasks.filter((t) => t.group === g);
-        const left = list.filter((t) => !state[t.id]).length;
+        const list = all.filter((t) => t.group === g);
+        const open = list.filter((t) => !t.locked);
+        const left = open.filter((t) => !state[t.id]).length;
         return (
           <section key={g} className="mt-10" aria-labelledby={`plan-g${gi}`}>
             <div className="flex items-baseline justify-between gap-3">
               <h2 id={`plan-g${gi}`} className="text-lg font-semibold tracking-tight">
                 {g}
               </h2>
-              <span className="text-sm tabular-nums text-muted">{left ? `${left} to do` : "All done"}</span>
+              <span className="text-sm tabular-nums text-muted">{open.length === 0 ? "In the Pro Report" : left ? `${left} to do` : "All done"}</span>
             </div>
             <ul className="mt-3 space-y-3">
               {list.map((t) => {
+                if (t.locked)
+                  return (
+                    <li key={t.id} className="card flex gap-3.5 bg-surface-muted p-4 sm:px-5">
+                      <IconLock className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden />
+                      <span className="min-w-0">
+                        <span className="font-medium leading-snug text-ink-soft">{t.title}</span>
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                          <span>{t.meta}</span>
+                          <span className="badge-outline">{lockedNote}</span>
+                        </span>
+                      </span>
+                    </li>
+                  );
                 const on = !!state[t.id];
                 return (
                   <li key={t.id} className={`card transition-colors ${on ? "bg-surface-muted" : ""}`}>
