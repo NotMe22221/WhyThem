@@ -12,7 +12,7 @@ function Delta({ c }: { c: Change }) {
   if (!c.clear)
     return (
       <span className="text-sm text-muted">
-        {c.points > 0 ? `+${c.points}` : c.points < 0 ? `−${-c.points}` : "±0"} pts <span className="text-xs">(normal variation)</span>
+        {c.points > 0 ? `+${c.points}` : c.points < 0 ? `−${-c.points}` : "0"} pt{Math.abs(c.points) === 1 ? "" : "s"} <span className="text-xs">± normal variation</span>
       </span>
     );
   const up = c.points > 0;
@@ -180,13 +180,15 @@ function Kpi({ label, value, sub, delta }: { label: string; value: string; sub: 
 function QList({ title, items, tone }: { title: string; items: (Change & { text: string })[]; tone: "good" | "bad" }) {
   return (
     <div className="card min-w-0 p-5">
-      <p className={`text-sm font-medium ${tone === "good" ? "text-emerald-800" : "text-red-800"}`}>{title}</p>
+      {/* Colour only marks clear changes: a list of noise-level moves stays grey. */}
+      <p className="text-sm font-medium">{title}</p>
       <ul className="mt-3 space-y-2.5 text-sm">
         {items.slice(0, 8).map((q) => (
           <li key={q.text} className="[overflow-wrap:anywhere]">
             {q.text}
             <span className="mt-0.5 block text-xs text-muted">
-              {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers · {q.clear ? "clear change" : "small, may be noise"}
+              {q.before.k} of {q.before.n} → {q.now.k} of {q.now.n} answers ·{" "}
+              {q.clear ? <span className={`font-medium ${tone === "good" ? "text-emerald-700" : "text-red-700"}`}>clear change</span> : "± small, may be noise"}
             </span>
           </li>
         ))}

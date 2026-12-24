@@ -266,13 +266,18 @@ async function AnswersInner(props: PageProps<"/r/[id]/answers">) {
                           <div className="mt-3">
                             <p className="text-xs font-medium text-muted">Sources cited</p>
                             <ul className="mt-1 text-xs">
-                              {cites.map((c) => (
-                                <li key={c.url} className="truncate">
-                                  <a href={c.url} target="_blank" rel="noreferrer noopener" className="inline-block py-1.5 underline">
-                                    {c.title || c.domain || c.url}
-                                  </a>
-                                </li>
-                              ))}
+                              {cites.map((c) => {
+                                const host = c.domain || c.url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0];
+                                return (
+                                  <li key={c.url} className="min-w-0">
+                                    {/* 44px tap target; long titles are cut, the domain always shows. */}
+                                    <a href={c.url} target="_blank" rel="noreferrer noopener" className="flex min-h-11 min-w-0 items-center gap-2 hover:text-foreground">
+                                      <span className="min-w-0 truncate underline underline-offset-2">{c.title || host}</span>
+                                      {c.title && host && <span className="shrink-0 text-muted">{host}</span>}
+                                    </a>
+                                  </li>
+                                );
+                              })}
                             </ul>
                           </div>
                         )}
