@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   }
   const ip = clientKey(req);
   const [okIp, okEmail] = await Promise.all([rateLimit(`trial:ip:${ip}`, 3, 864e5), rateLimit(`trial:email:${email}`, 3, 864e5)]);
-  if (!okIp || !okEmail) return Response.json({ error: "Too many requests today." }, { status: 429 });
+  if (!okIp || !okEmail) return Response.json({ error: "Too many trials from this network today. Try again tomorrow, or start with the $129 starter pack (unused credits are refundable within 14 days)." }, { status: 429 });
 
   const db = await getDb();
   const [existing] = await db.select({ id: schema.agencies.id }).from(schema.agencies).where(eq(schema.agencies.domain, domain)).limit(1);

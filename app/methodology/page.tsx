@@ -2,6 +2,7 @@ import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { EVIDENCE } from "@/lib/analysis/recommendations";
+import { TeaserForm } from "@/components/TeaserForm";
 
 export const metadata: Metadata = pageMeta({
   title: "How we measure AI search visibility (methodology)",
@@ -112,6 +113,21 @@ export default function Methodology() {
           </li>
         ))}
       </ul>
+
+      <section id="check" aria-labelledby="m-check-h" className="not-prose card mt-14 scroll-mt-24 p-5 sm:p-6">
+        <h2 id="m-check-h" className="text-xl font-semibold tracking-tight">
+          See it on your own company: free, about 60 seconds
+        </h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-muted">
+          The free check asks 5 buyer questions once each on ChatGPT and Perplexity: a small sample, labelled as one. Full reports use the method above.{" "}
+          <a href="/sample" className="btn-link">
+            See a sample report
+          </a>
+        </p>
+        <div className="mt-5">
+          <TeaserForm source="methodology" compact />
+        </div>
+      </section>
     </article>
   );
 }

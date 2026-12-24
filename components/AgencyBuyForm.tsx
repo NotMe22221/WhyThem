@@ -110,7 +110,7 @@ export function AgencyBuyForm({ packs = AGENCY_PACKS, defaultTier = "agency10" }
       </div>
       <label className="mt-4 flex items-start gap-2.5 text-[13px] leading-snug text-muted">
         <input type="checkbox" className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>Email me a link to finish if I don&apos;t complete checkout. Unsubscribe in one click.</span>
+        <span>If I don&apos;t finish, email me a link to my saved checkout, plus one reminder a day later. Unsubscribe in one click.</span>
       </label>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="inline-flex items-center gap-1.5 text-[13px] text-muted">

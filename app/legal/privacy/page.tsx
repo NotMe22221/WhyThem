@@ -26,8 +26,9 @@ export default function Privacy() {
         <li>To produce and deliver your report and answer your questions.</li>
         <li>To send you a re-run reminder if you bought one.</li>
         <li>
-          Follow-up emails only if you tick the box asking for them: a few tips about your results, a reminder if you leave checkout unfinished, and a reminder before a
-          price goes up. Every one has a one-click unsubscribe.
+          Follow-up emails only if you tick the box asking for them: two short emails with tips about your free check (they mention the current price), or a link
+          to your saved checkout plus one reminder if you leave checkout unfinished. If you buy a report, we may also send one email asking for feedback and, after
+          a Snapshot, one offer to upgrade it. Every one has a one-click unsubscribe.
         </li>
       </ul>
       <h2>Who processes it</h2>

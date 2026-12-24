@@ -9,6 +9,7 @@ import { promo } from "@/lib/promos";
 import { getSlots } from "@/lib/slots";
 import { dollars, LADDER, slotLine, type Slots } from "@/lib/ladder";
 import { Price } from "@/components/SlotPrice";
+import { whoAnswer } from "@/components/marketing/founder";
 import { INDEPENDENCE, ONE_LINER, abs, breadcrumbLd, faqLd, offersLd, pageMeta, ORG_ID } from "@/lib/seo";
 
 const priceList = (s: Slots) =>
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const s = await getSlots();
   return pageMeta({
     title: `Pricing: one-time AI visibility report from ${dollars(s.snapshot.priceCents)}`,
-    description: `Free check $0. ${priceList(s)}. Early-buyer pricing: +$30 after every 10 sales. Pay once, no subscription, 7-day money-back guarantee.`,
+    description: `One-time AI search visibility (GEO/AEO) reports: ${priceList(s)}. Free check $0. +$30 after every 10 sales. No subscription, 7-day money-back guarantee.`,
     path: "/pricing",
   });
 }
@@ -29,6 +30,7 @@ const PRICING_FAQ: [string, string][] = [
   ["What's the difference between the Snapshot and the Pro Report?", "The Snapshot asks 30 buyer questions across 5 AI engines and gives you competitor share of voice, the pages AI cites, technical checks and a 30/60/90-day plan. The Pro Report asks 50 questions, with ChatGPT, Gemini and Perplexity answering each one 3 times, adds live web-search answers, an outreach list of the pages to get onto with drafted pitches, a fact-check of what AI says about you, a fix kit and a free re-run."],
   ["Can I upgrade from the Snapshot to Pro later?", "Yes. What you paid for the Snapshot counts toward the Pro Report for the same company."],
   ["What if the report isn't useful?", "Email us within 7 days of purchase for a full refund, no questions asked."],
+  ["Who's behind WhyThem?", whoAnswer()],
   ["Do you offer agency pricing?", "Yes: white-label reports in packs of 3 for $129, 10 for $399 or 25 for $999, with one free trial report per agency."],
 ];
 
@@ -61,7 +63,7 @@ async function AnswerFirst() {
   return (
     <>
       <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-muted">
-        WhyThem reports are paid once. Right now: {priceList(s)}. The 60-second check is free, agencies buy white-label reports in packs of 3 for $129, 10 for
+        WhyThem&apos;s AI search visibility (GEO/AEO) reports are paid once, with no subscription. Right now: {priceList(s)}. The 60-second check is free, agencies buy white-label reports in packs of 3 for $129, 10 for
         $399 or 25 for $999, and Snapshot and Pro reports have a 7-day money-back guarantee.
       </p>
       <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-muted">
@@ -122,7 +124,7 @@ export default function Pricing() {
             <a href="/checkout?tier=pro&dfy=1" className="btn mt-7 bg-white text-foreground hover:bg-stone-200">
               Get done-for-you
             </a>
-            <p className="mt-4 text-sm text-stone-400">We take on up to 5 done-for-you clients a week. Full refund if we don&apos;t deliver within 7 days.</p>
+            <p className="mt-4 text-sm text-stone-400">{GUARANTEE.dfy}</p>
           </div>
           <ul className="space-y-4 text-[15px] leading-snug lg:col-span-7 lg:border-l lg:border-white/10 lg:pl-14">
             {[
