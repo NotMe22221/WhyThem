@@ -2,14 +2,16 @@ import { nowMs } from "@/lib/time";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
+import type { NextRequest } from "next/server";
 import { redirect } from "next/navigation";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { io } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { env } from "@/lib/env";
-import { isAdmin, sign } from "@/lib/session";
-import { createReport, kickoff } from "@/lib/reports";
+import { adminPasswordOk, isAdmin, setAdminSession, signingReady } from "@/lib/session";
+import { createReport, kickoff, rateLimit } from "@/lib/reports";
+import { clientKey } from "@/lib/guards";
 import { referralTotals } from "@/lib/referrals";
 import { normalizeDomain } from "@/lib/domains";
 
@@ -42,21 +44,41 @@ async function setDfyStatus(fd: FormData) {
 
 async function login(fd: FormData) {
   "use server";
-  if (env.ADMIN_PASSWORD && fd.get("password") === env.ADMIN_PASSWORD) {
-    (await cookies()).set("wt_admin", sign("admin"), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 7 * 86400, path: "/" });
-  }
+  if (!env.ADMIN_PASSWORD || !signingReady()) redirect("/admin?e=config");
+  // Brute-force brake: 10 tries an hour per IP (or IPv6 /64), 50 an hour overall.
+  const ip = clientKey({ headers: await headers() } as unknown as NextRequest);
+  const [okIp, okAll] = await Promise.all([rateLimit(`admin-login:ip:${ip}`, 10, 36e5), rateLimit("admin-login:all", 50, 36e5)]);
+  if (!okIp || !okAll) redirect("/admin?e=limit");
+  if (!adminPasswordOk(fd.get("password"))) redirect("/admin?e=wrong");
+  await setAdminSession();
   redirect("/admin");
 }
 
+const LOGIN_ERRORS: Record<string, string> = {
+  wrong: "Wrong password.",
+  limit: "Too many attempts. Try again in an hour.",
+  config: "Sign-in is switched off: set ADMIN_PASSWORD and SESSION_SECRET (32+ random characters) in the environment, then redeploy.",
+};
+
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-async function AdminInner() {
+async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   await io();
   if (!(await isAdmin())) {
+    const e = (await searchParams).e;
+    const error = typeof e === "string" && Object.hasOwn(LOGIN_ERRORS, e) ? LOGIN_ERRORS[e] : undefined;
     return (
       <form action={login} className="mx-auto mt-24 max-w-sm space-y-3 px-5">
         <h1 className="text-xl font-semibold">Admin</h1>
-        <input className="input" type="password" name="password" placeholder="Password" />
+        <label htmlFor="admin-password" className="field-label">
+          Password
+        </label>
+        <input id="admin-password" className="input" type="password" name="password" autoComplete="current-password" required aria-describedby={error ? "admin-error" : undefined} />
+        {error && (
+          <p id="admin-error" role="alert" className="field-error">
+            {error}
+          </p>
+        )}
         <button className="btn-primary w-full">Sign in</button>
       </form>
     );
@@ -310,10 +332,10 @@ function Table({ title, head, rows }: { title: string; head: string[]; rows: Rea
   );
 }
 
-export default function Admin() {
+export default function Admin(props: PageProps<"/admin">) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <AdminInner />
+      <AdminInner searchParams={props.searchParams} />
     </Suspense>
   );
 }

@@ -12,6 +12,12 @@ const schema = z.object({
   FOUNDER_NAME: z.string().default("The WhyThem team"),
   ADMIN_PASSWORD: z.string().optional(),
   ADMIN_EMAIL: z.string().optional(),
+  /**
+   * Root key for signed cookies and links (admin, agency, unsubscribe; one derived key per purpose).
+   * REQUIRED in production, 32+ random characters (`openssl rand -base64 48`). Without it, admin and agency sign-in and
+   * marketing emails fail closed. Never reuse ADMIN_PASSWORD or a Stripe secret here.
+   */
+  SESSION_SECRET: z.string().optional(),
 
   DATABASE_URL: z.string().optional(), // Neon in production; embedded PGlite locally when absent
   PGLITE_DIR: z.string().default(".data/pglite"),

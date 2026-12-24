@@ -6,7 +6,7 @@ import { dollars, slotLine } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
 import { getDb, schema } from "@/lib/db";
 import { POSTAL_ADDRESS } from "@/lib/site";
-import { sign } from "@/lib/session";
+import { signFor, signingReady } from "@/lib/session";
 
 async function logEmail(name: "email_sent" | "email_failed" | "email_skipped", to: string, subject: string, error?: string) {
   try {
@@ -20,7 +20,7 @@ async function logEmail(name: "email_sent" | "email_failed" | "email_skipped", t
 
 /** Signed one-click unsubscribe link (no login needed, can't be forged for someone else's address). */
 export function unsubscribeUrl(email: string) {
-  return `${appUrl}/api/unsubscribe?u=${encodeURIComponent(Buffer.from(sign(`unsub:${email.trim().toLowerCase()}`)).toString("base64url"))}`;
+  return `${appUrl}/api/unsubscribe?u=${encodeURIComponent(Buffer.from(signFor("unsub", `unsub:${email.trim().toLowerCase()}`)).toString("base64url"))}`;
 }
 
 export async function isOptedOut(email: string) {
@@ -40,6 +40,10 @@ export async function sendMarketing(to: string, subject: string, text: string) {
   }
   if (!POSTAL_ADDRESS) {
     await logEmail("email_skipped", to, subject, "POSTAL_ADDRESS not set (required in marketing emails)");
+    return false;
+  }
+  if (!signingReady()) {
+    await logEmail("email_skipped", to, subject, "SESSION_SECRET not set (needed to sign the unsubscribe link)");
     return false;
   }
   const unsub = unsubscribeUrl(to);
