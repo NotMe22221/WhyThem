@@ -22,6 +22,13 @@ describe("white-label report ready email (the agency is the reader)", () => {
     expect(m.text).toContain("Headline: AI picks Rival");
     expect(m.text).toContain("/agency");
   });
+  it("only promises 'no WhyThem' when the agency hasn't turned on the Powered by WhyThem line", () => {
+    const off = whiteLabelReadyEmail({ ...base, kind: "pro", poweredBy: false });
+    expect(off.text).toContain("(your branding, no WhyThem)");
+    const on = whiteLabelReadyEmail({ ...base, kind: "pro", poweredBy: true });
+    expect(on.text).toContain('Send your client this read-only link (your branding, with the small "Powered by WhyThem" line you turned on):\nhttps://x/r/1?s=share');
+    expect(on.text).not.toContain("no WhyThem");
+  });
   it("puts the read-only link first, so the owner link isn't the one forwarded by mistake", () => {
     const m = whiteLabelReadyEmail({ ...base, kind: "pro" });
     expect(m.text.indexOf("?s=share")).toBeLessThan(m.text.indexOf("?t=owner"));

@@ -87,7 +87,7 @@ export async function sendReportReady(reportId: string) {
   const summary = (r.summary as { headline?: string; summary?: string } | null) ?? {};
   const name = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
   const url = r.kind === "teaser" ? `${appUrl}/t/${r.id}?t=${r.accessToken}` : reportUrl(r);
-  const wl = r.whiteLabel as { agencyName?: string } | null;
+  const wl = r.whiteLabel as { agencyName?: string; showPoweredBy?: boolean } | null;
   if (r.agencyId || wl) {
     // White-label (agency) reports: the reader is the agency (the dashboard tells them to use their own address), so
     // the email hands them the client's read-only link (their branding), the team plan link and their owner link.
@@ -103,6 +103,7 @@ export async function sendReportReady(reportId: string) {
       ownerUrl: url,
       headline: summary.headline,
       dashboard: !!r.agencyId,
+      poweredBy: !!wl?.showPoweredBy,
     });
     await send(r.email, mail.subject, mail.text);
     return;
@@ -227,6 +228,8 @@ export function whiteLabelReadyEmail(x: {
   headline?: string;
   /** Link the agency dashboard (agency-account reports). */
   dashboard?: boolean;
+  /** The agency turned on the small "Powered by WhyThem" line (BrandSetup), so the client pages show it. */
+  poweredBy?: boolean;
 }) {
   const what = x.kind === "teaser" ? "quick check" : x.kind === "pro" ? "Pro Report" : "Snapshot";
   const client = x.name && x.name.toLowerCase() !== x.domain.toLowerCase() ? `${x.name} (${x.domain})` : x.domain;
@@ -235,7 +238,7 @@ export function whiteLabelReadyEmail(x: {
     text: [
       "Hi,",
       `The ${what} for ${client} is ready.${x.headline ? `\n\nHeadline: ${x.headline}` : ""}`,
-      `Send your client this read-only link (your branding, no WhyThem):\n${x.clientUrl}`,
+      `Send your client this read-only link (${x.poweredBy ? 'your branding, with the small "Powered by WhyThem" line you turned on' : "your branding, no WhyThem"}):\n${x.clientUrl}`,
       x.kind === "teaser" ? "" : `Plan link for their team (they can tick tasks off; progress is shared):\n${x.teamPlanUrl}`,
       `Your owner link (keep this one for yourself):\n${x.ownerUrl}`,
       x.dashboard ? `All your client reports are in your dashboard: ${appUrl}/agency` : "",

@@ -77,8 +77,9 @@ describe("weekly digest: who gets it", () => {
     expect(pickBuyerStep(facts(), new Map([["rerun_mid:r1", sunday]]), monday)).toBeNull();
     // A week-old reminder doesn't.
     expect(pickBuyerStep(facts(), new Map([["rerun_mid:r1", monday - 7 * D]]), monday)?.kind).toBe("digest");
-    // Emails about another report don't block this one.
-    expect(pickBuyerStep(facts(), new Map([["rerun_mid:r2", monday - 3600e3]]), monday)?.kind).toBe("digest");
+    // An email about another report holds it back for a day (the per-person gap), but not for the week.
+    expect(pickBuyerStep(facts(), new Map([["rerun_mid:r2", monday - 3600e3]]), monday)).toBeNull();
+    expect(pickBuyerStep(facts(), new Map([["rerun_mid:r2", monday - 25 * 3600e3]]), monday)?.kind).toBe("digest");
   });
   it("one digest per person per week, even with several reports", () => {
     expect(pickBuyerStep(facts(), new Map([["digest:r2:2026-W53", monday - 3600e3]]), monday)).toBeNull();

@@ -295,6 +295,9 @@ export type BuyerStep = { kind: BuyerStepKind; key: string };
 /** Steps this person was sent, with when (ms). */
 export type SentLog = ReadonlyMap<string, number>;
 
+/** The newer buyer steps wait this long after any email to the same person (about any report). */
+export const PERSON_GAP_DAYS = 1;
+
 /** Is this sent step about report `id`? Keys look like "step:<id>" or "digest:<id>:<week>". */
 const isAbout = (key: string, id: string) => key.endsWith(`:${id}`) || key.includes(`:${id}:`);
 
@@ -308,6 +311,8 @@ const isAbout = (key: string, id: string) => key.endsWith(`:${id}`) || key.inclu
  * - offer_expired (day 61–68): the included re-run closed unused. offer_again (30–37 days after a re-run completed).
  *   Never two re-run offers to one person within 7 days. Both go to the newest report in the chain only.
  * - postrerun (2–5 days after a re-run completed): once per chain.
+ * - The newer steps (day21 onwards) keep a 2-day gap after any email about this report and a PERSON_GAP_DAYS gap
+ *   after any email to this person at all.
  * - digest: Mondays 13–20 UTC, day 7–90, newest report in its chain, at least one open task overdue or due within
  *   7 days, at most DIGEST_MAX per report and one per person per week, never in an ISO week that already had
  *   another email about this report.
@@ -338,6 +343,10 @@ export function pickBuyerStep(f: BuyerFacts, sent: SentLog, now: number): BuyerS
   // Newer steps: keep a 2-day gap after any other email about this report.
   const last = Math.max(0, ...[...sent].filter(([k]) => isAbout(k, id)).map(([, t]) => t));
   if (now - last < 2 * D) return null;
+  // And a 1-day gap after any email to this person (about any report, or a checkout/lead email), so someone with
+  // several reports doesn't get one of these in each hourly run.
+  const lastAny = Math.max(0, ...sent.values());
+  if (now - lastAny < PERSON_GAP_DAYS * D) return null;
 
   if (f.kind === "snapshot" && !child && !f.upgraded && days(21, 28)) {
     const s = step("day21");
@@ -439,10 +448,15 @@ export function rerunOfferEmail(
   };
 }
 
-/** Did this comparison find clear gains (and no clear overall drop)? Pure. */
+/**
+ * Did this comparison find clear gains? A clear overall gain counts; otherwise only engine gains with no clear drop
+ * anywhere (overall or on any engine). Mixed results ("gains on Perplexity, drops on ChatGPT") get the neutral ask,
+ * so they're never framed as a success. Pure.
+ */
 export function clearGains(c: Pick<Comparison, "overall" | "perEngine">): boolean {
-  if (c.overall.clear && c.overall.points < 0) return false;
-  return (c.overall.clear && c.overall.points > 0) || Object.values(c.perEngine).some((x) => x.clear && x.points > 0);
+  if (c.overall.clear) return c.overall.points > 0;
+  const engines = Object.values(c.perEngine);
+  return engines.some((x) => x.clear && x.points > 0) && !engines.some((x) => x.clear && x.points < 0);
 }
 
 /** 2–5 days after a re-run: a testimonial ask that matches the verdict, plus the referral link. Pure. */

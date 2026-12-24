@@ -210,6 +210,17 @@ describe("buyer lifecycle: day 21, paid re-run offers, after a re-run", () => {
     expect(pickBuyerStep(base(), new Map([...early, ["rerun_open:s1", now - D]]), now)).toBeNull();
     expect(pickBuyerStep(base(), new Map([...early, ["rerun_open:s1", now - 2 * D]]), now)?.kind).toBe("day21");
   });
+  it("one person with two Snapshots in the day-21 window gets the second a day later, not in the next hourly run", () => {
+    const b = base({ id: "s2", chainRoot: "s2" });
+    const sent = new Map([...early, ["upgrade:s2", now - 18 * D], ["feedback:s2", now - 17 * D]]);
+    expect(pickBuyerStep(base(), sent, now)?.key).toBe("day21:s1");
+    sent.set("day21:s1", now);
+    expect(pickBuyerStep(b, sent, now + 3600e3)).toBeNull();
+    expect(pickBuyerStep(b, sent, now + D - 3600e3)).toBeNull();
+    expect(pickBuyerStep(b, sent, now + D)?.key).toBe("day21:s2");
+    // The gap counts every logged email to the person, e.g. a free-check tips email an hour ago.
+    expect(pickBuyerStep(base(), new Map([...early, ["tips1", now - 3600e3]]), now)).toBeNull();
+  });
 
   const pro = (over: Partial<BuyerFacts> = {}) => base({ id: "p1", chainRoot: "p1", kind: "pro", entitled: true, completedAt: now - 61 * D, ...over });
   const proSent = new Map([
@@ -324,6 +335,17 @@ describe("buyer lifecycle emails", () => {
     expect(clearGains({ overall: ch(2, false), perEngine: { a: ch(15, true) } })).toBe(true);
     expect(clearGains({ overall: ch(-9, true), perEngine: { a: ch(15, true) } })).toBe(false);
     expect(clearGains({ overall: ch(3, false), perEngine: { a: ch(4, false) } })).toBe(false);
+  });
+  it("sends mixed results (gains on one engine, drops on another, no clear overall change) the neutral ask", () => {
+    const ch = (points: number, clear: boolean) => ({ before: { k: 0, n: 1 }, now: { k: 0, n: 1 }, points, clear });
+    const mixed = { overall: ch(1, false), perEngine: { perplexity: ch(15, true), chatgpt: ch(-12, true) } };
+    expect(clearGains(mixed)).toBe(false);
+    const headline = "no clear change overall; gains on Perplexity, drops on ChatGPT";
+    const m = postRerunEmail({ brand: "Acme", headline, verdict: "v", gains: clearGains(mixed), reportUrl: "https://x/r/2?t=b", referUrl: null });
+    expect(m.subject).toBe(`Acme: ${headline}. Did the report still help?`);
+    expect(m.text).not.toMatch(/Looks like|what you changed/);
+    // A clear overall gain still counts, even with a drop on one engine (the headline says so).
+    expect(clearGains({ overall: ch(9, true), perEngine: { perplexity: ch(15, true), chatgpt: ch(-12, true) } })).toBe(true);
   });
 });
 
