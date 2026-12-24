@@ -43,6 +43,13 @@
       "when": 1798071177540,
       "tag": "0005_security_share_rerun_trial",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798151974818,
+      "tag": "0006_friend_referrals",
+      "breakpoints": true
     }
   ]
 }

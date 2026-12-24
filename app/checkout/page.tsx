@@ -13,6 +13,12 @@ import { getDb, schema } from "@/lib/db";
 import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 import { dfyBlockMessage, dfyUpgradeFor, dfyUpgradePriceCents, isDfyUpgrade } from "@/lib/dfy-upgrade";
 import { DfyUpgradeCheckout } from "./DfyUpgradeCheckout";
+import { RerunCheckout } from "./RerunCheckout";
+import { checkExtraRerun, extraRerunMessage } from "@/lib/rerun";
+import { TIERS } from "@/lib/pipeline/presets";
+import { customerFor, readyRewards, FRIEND_COOKIE, FRIEND_RE } from "@/lib/friend-referral";
+import { friendReferralsOn } from "@/lib/env";
+import { cookies } from "next/headers";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
@@ -56,6 +62,9 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
   }
   const slots = await liveSlots();
 
+  // A $39 re-run of the newest run (linked from the report, the plan and emails), or a free one with a friend reward.
+  if (s("tier") === "rerun") return rerunPage(s("rerunOf"), s("rt"), s("credit") === "1", slots.pro.priceCents);
+
   // Pro Report -> Done-for-you for an existing report (linked from the report and the plan).
   if (s("tier") === "dfy" && s("dfyFor")) {
     const dfy = await dfyUpgradeFor(s("dfyFor"), s("dt"));
@@ -87,8 +96,10 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
   if (up) initialEmail = up.email ?? initialEmail;
   const saved = up ? null : await savedDraft(s("draft"), s("dt"));
   const tier = saved ? saved.kind : s("tier") === "snapshot" && !s("upgrade") ? "snapshot" : "pro";
+  const friendCode = (await cookies()).get(FRIEND_COOKIE)?.value ?? "";
   return (
     <CheckoutFlow
+      friendInvite={!up && friendReferralsOn() && FRIEND_RE.test(friendCode)}
       upgrade={up ? { id: up.id, token: s("ut"), creditCents: await upgradeCreditCents(up, slots.pro.priceCents) } : undefined}
       initialTier={tier}
       initialDfy={(s("dfy") === "1" || s("tier") === "dfy") && !up}
@@ -105,17 +116,65 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
   );
 }
 
-/** An owner's upgrade link that can't be used right now: say why, and lead back to the report. */
-function Notice({ text, href }: { text: string; href: string }) {
+/** The $39 re-run checkout, or a notice saying why this link can't be used (with a link to the right report). */
+async function rerunPage(id: string, token: string, credit: boolean, proCents: number) {
+  const r = id && token ? await getReport(id).catch(() => null) : null;
+  if (!r || !tokenOk(r.accessToken, token)) return <Notice title="Re-run" text="This re-run link isn't valid. Open it again from your report or your email." href="/reports" cta="Find your reports" />;
+  const back = `/r/${r.id}?t=${encodeURIComponent(token)}`;
+  const { eligibility: e } = await checkExtraRerun(r);
+  if (!e.ok) {
+    if (e.reason === "not_newest" && e.newest) {
+      const newest = e.newest;
+      return <Notice title="Re-run" text={extraRerunMessage(e)} href={`/checkout?${new URLSearchParams({ tier: "rerun", rerunOf: newest.id, rt: newest.accessToken, ...(credit ? { credit: "1" } : {}) })}`} cta="Re-run the newest report" secondary={{ href: `/r/${newest.id}?t=${encodeURIComponent(newest.accessToken)}`, label: "See the newest report" }} />;
+    }
+    return <Notice title="Re-run" text={extraRerunMessage(e)} href={back} cta="Back to your report" />;
+  }
+  const db = await getDb();
+  const prompts = await db.select({ id: schema.prompts.id }).from(schema.prompts).where(eq(schema.prompts.reportId, r.id));
+  const competitors = Array.isArray(r.competitors) ? r.competitors.length : 0;
+  const brand = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
+  // A Snapshot can instead be upgraded to Pro (50 questions, a re-run included), with what they paid counted.
+  const up = r.kind === "snapshot" && r.source !== "rerun" && !r.whiteLabel ? await upgradableSnapshot(r.id, token) : null;
+  const upgrade = up ? { toPayCents: proCents - (await upgradeCreditCents(up, proCents)), creditCents: await upgradeCreditCents(up, proCents), href: `/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: token })}` } : null;
+  const rewards = credit && r.email && friendReferralsOn() ? (await readyRewards((await customerFor(r.email)).id)).length : 0;
+  return (
+    <RerunCheckout
+      reportId={r.id}
+      token={token}
+      brand={brand}
+      domain={r.domain}
+      email={r.email}
+      kind={r.kind as "snapshot" | "pro"}
+      questions={prompts.length}
+      competitors={competitors}
+      reportDate={new Date(r.completedAt ?? r.createdAt).toISOString()}
+      priceCents={TIERS.rerun.priceCents}
+      upgrade={upgrade}
+      creditAsked={credit}
+      rewardReady={rewards > 0}
+      reportHref={back}
+    />
+  );
+}
+
+/** An owner's link that can't be used right now: say why, and lead back to the report. */
+function Notice({ text, href, title = "Done-for-you", cta = "Back to your report", secondary }: { text: string; href: string; title?: string; cta?: string; secondary?: { href: string; label: string } }) {
   return (
     <div className="mx-auto max-w-2xl px-5 pb-24 pt-14 sm:pt-20">
-      <h1 className="text-3xl font-semibold tracking-tight text-balance">Done-for-you</h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-balance">{title}</h1>
       <p role="status" className="mt-4 text-[15px] leading-relaxed text-muted">
         {text}
       </p>
-      <a href={href} className="btn-primary mt-8">
-        Back to your report
-      </a>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <a href={href} className="btn-primary">
+          {cta}
+        </a>
+        {secondary && (
+          <a href={secondary.href} className="btn-ghost">
+            {secondary.label}
+          </a>
+        )}
+      </div>
     </div>
   );
 }

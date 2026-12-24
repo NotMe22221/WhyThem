@@ -26,6 +26,7 @@ vi.mock("@/lib/email", () => ({
   sendAdminAlert: vi.fn(async (subject: string) => void mocks.alerts.push(subject)),
   sendAgencyWelcome: vi.fn(async (email: string) => void mocks.welcomes.push(email)),
   sendGenerating: vi.fn(async () => {}),
+  sendMarketing: vi.fn(async () => true),
 }));
 vi.mock("@/lib/reports", () => ({
   kickoff: vi.fn(async (id: string) => {

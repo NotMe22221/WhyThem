@@ -56,11 +56,15 @@ const schema = z.object({
   TEASER_DAILY_CAP: z.coerce.number().default(300),
   DAILY_SPEND_CAP_USD: z.coerce.number().default(75),
   CRON_SECRET: z.string().optional(),
+  /** Friend referrals (20% off a friend's first report, a free re-run for the referrer). "off" pauses the program: no discount, no new rewards. */
+  FRIEND_REFERRALS: z.string().default("on"),
 });
 
 export const env = schema.parse(process.env);
 
 export const isProd = env.NODE_ENV === "production";
+/** Kill switch for friend referrals (read per call so tests can flip it). */
+export const friendReferralsOn = () => (process.env.FRIEND_REFERRALS ?? env.FRIEND_REFERRALS).trim().toLowerCase() !== "off";
 /**
  * Public base URL for redirects and email links. Explicit setting wins; on Vercel fall back to the
  * production domain (or this deployment's URL on previews) so links never point at localhost.
