@@ -2,18 +2,16 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
-import { getReport, tokenOk } from "@/lib/reports";
-import { toView } from "@/lib/view-load";
-import { fullReportLabel, gateReportPlan } from "@/lib/plan-free";
+import { fullReportLabel } from "@/lib/plan-free";
+import { openTaskCount } from "@/lib/plan";
+import { loadPlan } from "./load";
 import { getSlots } from "@/lib/slots";
 import { dollars, slotLine } from "@/lib/ladder";
 import { GUARANTEE } from "@/lib/guarantee";
-import { appUrl } from "@/lib/env";
 import { PageLoading } from "@/components/PageLoading";
-import { PlanChecklist } from "@/components/PlanChecklist";
-import { ShareBar } from "@/components/ShareBar";
+import { CopyLink, PlanChecklist } from "@/components/PlanChecklist";
 import { privateTitle } from "@/components/report/meta";
-import { IconArrowLeft, IconCalendar, IconDownload, IconShare } from "@/components/app/icons";
+import { IconArrowLeft, IconCalendar, IconDownload, IconMail, IconShare } from "@/components/app/icons";
 
 export async function generateMetadata(props: PageProps<"/p/[id]">): Promise<Metadata> {
   return privateTitle(props, "AI visibility action plan");
@@ -24,23 +22,34 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
   const { id } = await props.params;
   const sp = await props.searchParams;
   const t = typeof sp.t === "string" ? sp.t : null;
-  const r = await getReport(id);
-  if (!r || !tokenOk(r.accessToken, t) || r.status !== "complete" || !r.metrics) notFound();
-  const v = toView(r);
+  const s = typeof sp.s === "string" ? sp.s : null;
+  // Team links (?s=) can read the plan and tick tasks. They never see the owner's token, the re-run button, upgrades
+  // or the buyer's email.
+  const p = await loadPlan(id, t, s);
+  if (!p) notFound();
+  const { r, v, owner, token, tokenParam, teamUrl, state, tasks: all } = p;
+  const q = `?${tokenParam}=${encodeURIComponent(token)}`;
   const brand = v.metrics.site.brandName;
   const isFree = v.kind === "teaser";
-  const all = gateReportPlan(v);
+  const wl = v.whiteLabel;
   const tasks = all.filter((x) => !x.locked);
   const lockedCount = all.length - tasks.length;
-  const q = `?t=${encodeURIComponent(t!)}`;
-  const planUrl = `${appUrl}/p/${id}${q}`;
-  const wl = v.whiteLabel;
+  const openCount = openTaskCount(tasks, state);
   // One name for the paid report across the page: white-label prospects never see WhyThem's tier names.
   const label = fullReportLabel(wl);
-  const upsell = isFree && lockedCount > 0 ? <Upsell wl={wl} domain={v.domain} id={id} token={t!} locked={lockedCount} /> : null;
+  const upsell = owner && isFree && lockedCount > 0 ? <Upsell wl={wl} domain={v.domain} id={id} token={t!} locked={lockedCount} /> : null;
+  // Pro owners with work left can hand it over (WS4 prices the upgrade; the Pro payment counts toward it). Not from a
+  // re-run's plan: it shares the original's order, so the Pro payment could be credited twice.
+  const dfyHref = owner && v.kind === "pro" && !wl && !r.agencyId && r.source !== "rerun" && openCount >= 2 ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: id, dt: t! })}` : null;
 
-  const backHref = `/${v.kind === "teaser" ? "t" : "r"}/${id}${q}`;
-  const backLabel = v.kind === "teaser" ? "results" : "full report";
+  const backHref = `/${isFree ? "t" : "r"}/${id}${q}`;
+  const backLabel = isFree ? "results" : owner ? "full report" : "report";
+  const mailto = `mailto:?${new URLSearchParams({
+    subject: `${brand} AI visibility plan`,
+    body: `Here's our plan to get ${brand} recommended by AI assistants (${tasks.length} tasks, with due dates). Tick tasks off as you go; progress is shared with everyone on this link:\n\n${teamUrl}`,
+  })
+    .toString()
+    .replace(/\+/g, "%20")}`;
 
   return (
     <div className="mx-auto max-w-3xl px-5 pb-20 pt-8 sm:pt-12">
@@ -52,10 +61,13 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
       <h1 className="mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{brand}: AI visibility plan</h1>
       <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
         {isFree && lockedCount > 0
-          ? `The ${tasks.length} fixes from your free check, with due dates and how to do them. ${lockedCount} more ${lockedCount === 1 ? "fix was" : "fixes were"} flagged and ${lockedCount === 1 ? "is" : "are"} listed below. ${label[0].toUpperCase() + label.slice(1)} runs a fuller check and explains every fix it finds.`
-          : `${tasks.length} tasks from your ${isFree ? "free check" : "report"}, with due dates.`}{" "}
-        Tick them off as you go: progress is saved for everyone with this link.
+          ? `The ${tasks.length} fixes from ${owner ? "your" : "the"} free check, with due dates and how to do them. ${lockedCount} more ${lockedCount === 1 ? "fix was" : "fixes were"} flagged and ${lockedCount === 1 ? "is" : "are"} listed below. ${label[0].toUpperCase() + label.slice(1)} runs a fuller check and explains every fix it finds.`
+          : `${tasks.length} tasks from ${owner ? "your" : "the"} ${isFree ? "free check" : "report"}, with due dates.`}{" "}
+        {owner ? "Tick them off as you go: progress is saved for you and everyone you share the team link with." : "Tick them off as you go: progress is shared with everyone on this team link."}
       </p>
+      {p.carried && (
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">Fixes you ticked off before the re-run are already marked done.</p>
+      )}
 
       <div className="no-print mt-5 flex flex-wrap gap-2">
         <a href="#share" className="btn-ghost btn-sm">
@@ -69,22 +81,36 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
       <div className="mt-8">
         <PlanChecklist
           id={id}
-          token={t!}
-          initial={v.planState}
+          token={token}
+          tokenParam={tokenParam}
+          initial={state}
+          now={new Date().toISOString()}
           tasks={all.map((x) => ({ ...x, due: x.due.toISOString() }))}
           lockedNote={`In ${label}`}
         />
       </div>
+      {dfyHref && (
+        <p className="no-print mt-6 text-sm text-muted">
+          {openCount} tasks still open?{" "}
+          <a href={dfyHref} className="font-medium text-foreground underline decoration-line-strong underline-offset-4 hover:decoration-foreground">
+            Have us do the open tasks
+          </a>{" "}
+          (done for you within 7 days; your Pro payment counts toward it).
+        </p>
+      )}
       {upsell && <div className="no-print mt-10">{upsell}</div>}
       <section id="share" aria-label="Share and export" className="no-print card-muted mt-12 scroll-mt-24 space-y-8 p-5 sm:p-6">
         <div>
           <h2 className="text-base font-semibold">Share with your team</h2>
-          <ShareBar
-            className="mt-3"
-            url={planUrl}
-            title={`${brand} AI visibility plan`}
-            text={`Our plan to get ${brand} recommended by ChatGPT, Gemini and Perplexity (${tasks.length} tasks):`}
-          />
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">
+            The team link opens this plan and lets anyone tick tasks off.{owner ? " It doesn't give access to your re-run, upgrades or your email address." : ""}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <CopyLink url={teamUrl} />
+            <a className="btn-ghost btn-sm" href={mailto}>
+              <IconMail className="h-4 w-4 text-muted" /> Email to a teammate
+            </a>
+          </div>
         </div>
         <div>
           <h2 className="text-base font-semibold">Put it in your tools</h2>
@@ -97,7 +123,7 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
             </a>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted">
-            Calendar file works with Google Calendar, Outlook and Apple Calendar. In Notion use Import, then CSV; in Trello, Asana and most task tools use their CSV import.
+            Calendar file works with Google Calendar, Outlook and Apple Calendar. In Notion use Import, then CSV; in Trello, Asana and most task tools use their CSV import. Both link back to the team link.
           </p>
         </div>
         <a href={backHref} className="btn-link text-sm">

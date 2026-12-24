@@ -1,18 +1,19 @@
 import { NextRequest } from "next/server";
-import { getReport, tokenOk } from "@/lib/reports";
-import { toView } from "@/lib/view-load";
 import { toIcs } from "@/lib/plan";
-import { planTasks } from "@/lib/plan-free";
-import { appUrl } from "@/lib/env";
+import { loadPlan } from "../load";
 
+/** The plan as calendar events. Owner (?t=) or team link (?s=); either way the events link to the team link. */
 export async function GET(req: NextRequest, ctx: RouteContext<"/p/[id]/calendar.ics">) {
   const { id } = await ctx.params;
-  const t = req.nextUrl.searchParams.get("t");
-  const r = await getReport(id);
-  if (!r || !tokenOk(r.accessToken, t) || r.status !== "complete" || !r.metrics) return new Response("Not found", { status: 404 });
-  const v = toView(r);
-  const ics = toIcs(planTasks(v), v.metrics.site.brandName, `${appUrl}/p/${id}?t=${t}`);
+  const sp = req.nextUrl.searchParams;
+  const p = await loadPlan(id, sp.get("t"), sp.get("s"), { forExport: true });
+  if (!p) return new Response("Not found", { status: 404 });
+  const ics = toIcs(
+    p.tasks.filter((x) => !x.locked),
+    p.v.metrics.site.brandName,
+    p.teamUrl,
+  );
   return new Response(ics, {
-    headers: { "content-type": "text/calendar; charset=utf-8", "content-disposition": `attachment; filename="${v.domain}-ai-visibility-plan.ics"` },
+    headers: { "content-type": "text/calendar; charset=utf-8", "content-disposition": `attachment; filename="${p.v.domain}-ai-visibility-plan.ics"`, "cache-control": "private, no-store" },
   });
 }

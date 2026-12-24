@@ -18,11 +18,14 @@ export async function upgradeCreditCents(snapshot: { orderId: string | null }, p
   return Math.max(0, Math.min(paid, proCents - MIN_UPGRADE_CENTS));
 }
 
-/** A paid, completed Snapshot (not agency) that hasn't been upgraded yet. Returns it, or null. */
+/**
+ * A paid, completed Snapshot (not agency, not a re-run) that hasn't been upgraded yet. Returns it, or null.
+ * A re-run shares its parent's order, so upgrading it would credit the same payment twice.
+ */
 export async function upgradableSnapshot(id: string | null | undefined, token: string | null | undefined) {
   if (!id || !token) return null;
   const r = await getReport(id);
-  if (!r || !tokenOk(r.accessToken, token) || r.kind !== "snapshot" || r.status !== "complete" || r.agencyId || !r.orderId) return null;
+  if (!r || !tokenOk(r.accessToken, token) || r.kind !== "snapshot" || r.status !== "complete" || r.agencyId || !r.orderId || r.source === "rerun") return null;
   const db = await getDb();
   const [o] = await db.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, r.orderId));
   if (!o || !["paid", "dev_unpaid"].includes(o.status)) return null;

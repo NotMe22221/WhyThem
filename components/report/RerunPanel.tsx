@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { IconCalendar } from "@/components/app/icons";
 
 type S =
   | { state: "available"; until: string }
@@ -13,12 +14,12 @@ export function RerunPanel({ id, token, status }: { id: string; token: string; s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="no-print card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+    <div id="rerun" className="no-print card flex scroll-mt-24 flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
       <div className="text-sm">
         <p className="font-medium">Your included re-run</p>
         <p className="mt-1 text-muted">
           {status.state === "available" && `Ask the same questions again and see what changed since this report. Available until ${fmt(status.until)}.`}
-          {status.state === "early" && `Available from ${fmt(status.availableFrom)}, so your fixes have time to take effect. We'll compare it with this report.`}
+          {status.state === "early" && `Available from ${fmt(status.availableFrom)}, so your fixes have time to take effect. We'll compare it with this report and email you when it opens.`}
           {status.state === "used" && "You've used your re-run. See the before/after comparison."}
           {status.state === "expired" && "The re-run window for this report has ended."}
         </p>
@@ -46,6 +47,12 @@ export function RerunPanel({ id, token, status }: { id: string; token: string; s
         >
           {busy ? "Starting…" : "Run my re-run"}
         </button>
+      )}
+      {status.state === "early" && (
+        // The plan's calendar file has a "Run your re-run" event inside the window, next to the fixes it should follow.
+        <a href={`/p/${id}/calendar.ics?t=${encodeURIComponent(token)}`} className="btn-ghost shrink-0">
+          <IconCalendar className="h-4 w-4 text-muted" /> Add to calendar
+        </a>
       )}
       {status.state === "used" && (
         <a href={status.href} className="btn-ghost shrink-0">

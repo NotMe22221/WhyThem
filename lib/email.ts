@@ -7,6 +7,8 @@ import { getSlots } from "@/lib/slots";
 import { getDb, schema } from "@/lib/db";
 import { POSTAL_ADDRESS } from "@/lib/site";
 import { signFor, signingReady } from "@/lib/session";
+import { compareRuns, scopeLine, type RunLike } from "@/lib/compare";
+import { hasRerun, rerunWindow } from "@/lib/rerun";
 
 async function logEmail(name: "email_sent" | "email_failed" | "email_skipped", to: string, subject: string, error?: string) {
   try {
@@ -114,20 +116,68 @@ export async function sendReportReady(reportId: string) {
       `Hi,\n\nWe asked ChatGPT and Perplexity ${m?.overall?.promptsTotal ?? 5} questions your buyers ask. ${name} came up in ${mine} of ${total} answers.\n\n${lines ? `Who came up instead:\n${lines}\n\n` : ""}${fixes ? `Where we'd start:\n${fixes}\n\n` : ""}Your results: ${url}\n\nThis was a quick check. The full report asks 50 questions across ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude (the first three asked 3 times each), lists the exact pages AI reads before recommending ${top?.name ?? "your competitors"}, and gives you a ranked fix plan with ready-to-paste copy.\n\nGet it here (one-time ${dollars(slots.pro.priceCents)}${slotLine(slots.pro) ? `, early-buyer price: ${slotLine(slots.pro)}` : ""}, 7-day money-back guarantee): ${checkout}\n\nQuestions? Just reply.\n\n— ${env.FOUNDER_NAME}`,
     );
   } else if (r.source === "rerun" && r.parentReportId) {
-    const [prev] = await db.select({ score: schema.reports.score }).from(schema.reports).where(eq(schema.reports.id, r.parentReportId));
-    const before = prev?.score ?? null;
-    await send(
-      r.email,
-      `Your re-run for ${name}: AI Visibility Score ${before ?? "?"} → ${r.score ?? "?"}`,
-      `Hi,\n\nYour re-run is ready. Same questions, same competitors, asked again on every engine.\n\nSee what changed (score, mentions per engine, questions won and lost): ${url}#changes\n\n${summary.summary ?? ""}\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
-    );
+    const [prev] = await db.select().from(schema.reports).where(eq(schema.reports.id, r.parentReportId));
+    const mail = rerunReadyEmail({ name, url, before: prev?.metrics ? (prev.metrics as RunLike["metrics"]) : null, now: r.metrics as RunLike["metrics"] | null });
+    await send(r.email, mail.subject, mail.text);
   } else {
+    const done = r.completedAt ?? new Date();
+    const window = (await hasRerun(r)) ? rerunWindow(done) : null;
     await send(
       r.email,
       `Your AI Visibility Report for ${name} is ready`,
-      `Hi,\n\nYour report is ready: ${url}\n\nHeadline: ${summary.headline ?? ""}\n\n${summary.summary ?? ""}\n\nYour action plan (tick tasks off, share with your team, add to your calendar or Notion/Trello/Asana):\n${appUrl}/p/${r.id}?t=${r.accessToken}\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
+      `Hi,\n\nYour report is ready: ${url}\n\nHeadline: ${summary.headline ?? ""}\n\n${summary.summary ?? ""}\n\nYour action plan (tick tasks off, share with your team, add to your calendar or Notion/Trello/Asana):\n${appUrl}/p/${r.id}?t=${r.accessToken}\n\n${window ? `${rerunWindowLine(r.kind, window)}\n\n` : ""}Can't find this email later? Get your links again at ${appUrl}/reports\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
     );
   }
+}
+
+const longDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
+/** "Your free re-run opens January 2 and closes February 23; we'll remind you." Pure. */
+export function rerunWindowLine(kind: string, w: { from: Date; until: Date }) {
+  return `Your ${kind === "pro" ? "free" : "included"} re-run opens ${longDay(w.from)} and closes ${longDay(w.until)}; we'll remind you.`;
+}
+
+/** The re-run-finished email: leads with the same tested verdict as the report's "What changed" section. Pure. */
+export function rerunReadyEmail(x: { name: string; url: string; before: RunLike["metrics"] | null; now: RunLike["metrics"] | null }) {
+  const c = x.before && x.now ? compareRuns({ metrics: x.before }, { metrics: x.now }) : null;
+  const has = !!c && c.overall.before.n > 0 && c.overall.now.n > 0;
+  return {
+    subject: has ? `Your re-run for ${x.name}: ${c!.headline}` : `Your re-run for ${x.name} is ready`,
+    text: `Hi,\n\nYour re-run is ready. Same questions, same competitors, asked again on every engine.\n\n${has ? `${c!.verdict}\n${scopeLine(c!)} AI answers vary from run to run, so we only call a change clear when it's bigger than that noise.\n\n` : ""}See what changed, question by question and engine by engine: ${x.url}#changes\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
+  };
+}
+
+/** One line per report for the "email me my links" email. Pure. */
+export type ReportLinkItem = { kind: string; domain: string; brand: string; date: Date; url: string; planUrl?: string | null; rerun?: string | null; building?: boolean; isRerun?: boolean };
+
+export function reportLinksEmail(items: ReportLinkItem[]) {
+  const paid = items.filter((i) => i.kind !== "teaser");
+  const free = items.filter((i) => i.kind === "teaser");
+  const kindName = (k: string) => (k === "pro" ? "Pro Report" : k === "snapshot" ? "Snapshot" : "Free check");
+  const block = (i: ReportLinkItem) =>
+    [
+      `${i.brand} (${i.domain}) · ${kindName(i.kind)}${i.isRerun ? " re-run" : ""} · ${longDay(i.date)}${i.building ? " · still building" : ""}`,
+      `  Report: ${i.url}`,
+      i.planUrl ? `  Action plan: ${i.planUrl}` : "",
+      i.rerun ? `  Re-run: ${i.rerun}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  const sections = [
+    paid.length ? `Your reports:\n\n${paid.map(block).join("\n\n")}` : "",
+    free.length ? `${paid.length ? "Your recent free checks" : "Your free checks"}:\n\n${free.map(block).join("\n\n")}` : "",
+  ].filter(Boolean);
+  return {
+    subject: "Your WhyThem report links",
+    text: `Hi,\n\nYou asked for your report links. These links are private: anyone with them can open the report, so share the read-only link inside each report instead.\n\n${sections.join("\n\n")}\n\nDidn't ask for this? Ignore this email; nobody else got these links.\n\n— ${env.FOUNDER_NAME}`,
+  };
+}
+
+/** Send the links email (transactional: the person asked for it on /reports). */
+export async function sendReportLinks(to: string, items: ReportLinkItem[]) {
+  if (!items.length) return false;
+  const mail = reportLinksEmail(items);
+  return send(to, mail.subject, mail.text);
 }
 
 /** The "report ready" email for agency (white-label) reports. Pure, so it can be tested. */

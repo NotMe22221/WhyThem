@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dueLeadSteps, emailKey, leadEmail, needsHandFollowUp, recoveryEmail } from "@/lib/nurture";
+import { dueLeadSteps, dueRerunStep, emailKey, leadEmail, needsHandFollowUp, recoveryEmail, rerunEmail } from "@/lib/nurture";
+import { rerunReadyEmail, rerunWindowLine, reportLinksEmail } from "@/lib/email";
 import { slotPrices } from "@/lib/ladder";
 
 const D = 864e5;
@@ -81,5 +82,75 @@ describe("checkout recovery emails", () => {
     expect(snap.text).not.toMatch(/Prices have gone up/);
     const agency = recoveryEmail(1, { ...base, tier: "agency10", amountCents: 100 }, slotPrices({ snapshot: 50, pro: 50, dfy: 50 }));
     expect(agency.text).not.toMatch(/Prices have gone up/);
+  });
+});
+
+describe("re-run reminders", () => {
+  const none = new Set<string>();
+  it("opens on day 7, nudges on day 30 and warns on day 53, once each", () => {
+    expect(dueRerunStep(6 * D, none, false, 7)).toBeNull();
+    expect(dueRerunStep(7 * D, none, false, 7)).toBe("rerun_open");
+    expect(dueRerunStep(8 * D, new Set(["rerun_open"]), false, 7)).toBeNull();
+    expect(dueRerunStep(30 * D, new Set(["rerun_open"]), false, 7)).toBe("rerun_mid");
+    expect(dueRerunStep(31 * D, new Set(["rerun_open", "rerun_mid"]), false, 7)).toBeNull();
+    expect(dueRerunStep(53 * D, new Set(["rerun_open", "rerun_mid"]), false, 7)).toBe("rerun_last");
+    expect(dueRerunStep(54 * D, new Set(["rerun_open", "rerun_mid", "rerun_last"]), false, 7)).toBeNull();
+  });
+  it("stops once the re-run is used or the window has closed", () => {
+    expect(dueRerunStep(7 * D, none, true, 7)).toBeNull();
+    expect(dueRerunStep(53 * D, none, true, 7)).toBeNull();
+    expect(dueRerunStep(60 * D, none, false, 7)).toBeNull();
+  });
+  it("never sends a late 'open' email next to the day-30 one (each step has its own window)", () => {
+    expect(dueRerunStep(25 * D, none, false, 7)).toBeNull();
+    expect(dueRerunStep(45 * D, new Set(["rerun_open"]), false, 7)).toBeNull();
+  });
+
+  const x = { brand: "Acme", kind: "pro", done: 3, total: 9, reportUrl: "https://x/r/1?t=a", planUrl: "https://x/p/1?t=a", until: new Date("2027-01-30T12:00:00Z"), now: Date.parse("2027-01-23T12:00:00Z") };
+  it("report real plan progress and the real closing date, with no invented urgency", () => {
+    const open = rerunEmail("rerun_open", x);
+    expect(open.subject).toBe("Your free re-run for Acme is open");
+    expect(open.text).toContain("best run after you've shipped at least one fix. Your plan shows 3 of 9 tasks done.");
+    expect(open.text).toContain("https://x/r/1?t=a#rerun");
+    expect(open.text).toContain("https://x/p/1?t=a");
+    const last = rerunEmail("rerun_last", x);
+    expect(last.subject).toBe("Your re-run for Acme closes on January 30");
+    expect(last.text).toContain("(7 days left)");
+    for (const m of [open, rerunEmail("rerun_mid", x), last]) expect(m.subject + m.text).not.toMatch(/hurry|last chance|act now/i);
+    expect(rerunEmail("rerun_open", { ...x, kind: "snapshot" }).subject).toBe("Your included re-run for Acme is open");
+  });
+  it("the report-ready email says when the re-run opens and closes", () => {
+    const line = rerunWindowLine("pro", { from: new Date("2026-12-08T10:00:00Z"), until: new Date("2027-01-30T10:00:00Z") });
+    expect(line).toBe("Your free re-run opens December 8 and closes January 30; we'll remind you.");
+  });
+});
+
+describe("re-run finished email", () => {
+  const q = (text: string, k: number) => ({ text, perEngine: { perplexity_api: { mentioned: k, total: 3, noResult: 0 } } });
+  it("leads with the tested verdict, not a bare score change", () => {
+    const before = { prompts: Array.from({ length: 10 }, (_, i) => q(`Q${i}`, 0)) };
+    const now = { prompts: Array.from({ length: 10 }, (_, i) => q(`Q${i}`, 2)) };
+    const m = rerunReadyEmail({ name: "Acme", url: "https://x/r/2?t=b", before, now });
+    expect(m.subject).toBe("Your re-run for Acme: clear gains on Perplexity");
+    expect(m.text).toContain("Compared on the 10 questions and 1 engine both runs answered.");
+    expect(m.subject + m.text).not.toMatch(/Score \d+ → \d+/);
+  });
+  it("says 'no clear change yet' when moves are within noise", () => {
+    const before = { prompts: Array.from({ length: 10 }, (_, i) => q(`Q${i}`, i < 3 ? 1 : 0)) };
+    const now = { prompts: Array.from({ length: 10 }, (_, i) => q(`Q${i}`, i < 4 ? 1 : 0)) };
+    expect(rerunReadyEmail({ name: "Acme", url: "u", before, now }).subject).toBe("Your re-run for Acme: no clear change yet");
+  });
+});
+
+describe("report links email", () => {
+  it("lists paid reports with plan and re-run status, then free checks", () => {
+    const m = reportLinksEmail([
+      { kind: "pro", domain: "acme.com", brand: "Acme", date: new Date("2026-12-01T12:00:00Z"), url: "https://x/r/1?t=a", planUrl: "https://x/p/1?t=a", rerun: "opens December 8" },
+      { kind: "teaser", domain: "acme.com", brand: "Acme", date: new Date("2026-11-20T12:00:00Z"), url: "https://x/t/2?t=b" },
+    ]);
+    expect(m.text).toContain("Acme (acme.com) · Pro Report · December 1");
+    expect(m.text).toContain("Action plan: https://x/p/1?t=a");
+    expect(m.text).toContain("Re-run: opens December 8");
+    expect(m.text.indexOf("Your reports:")).toBeLessThan(m.text.indexOf("Your recent free checks:"));
   });
 });

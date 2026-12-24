@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
 import { createReport, getReport, kickoff, tokenOk, track } from "@/lib/reports";
 import { rerunStatus } from "@/lib/rerun";
+import { carriedPlanState } from "@/lib/plan";
 import { isUniqueViolation } from "@/lib/db-errors";
 import { appUrl } from "@/lib/env";
 
@@ -25,10 +26,11 @@ async function finishSetup(parent: Report, child: Report) {
       await db.insert(schema.prompts).values(prompts.map((x) => ({ reportId: child.id, text: x.text, intent: x.intent, position: x.position, userEdited: x.userEdited })));
     }
   }
-  // Same order → paid-report safeguards (no demo data in production) apply to the re-run too.
+  // Same order → paid-report safeguards (no demo data in production) apply to the re-run too. The re-run's plan
+  // starts with the fixes already ticked off on the original (fix ids are stable across runs).
   const queued = await db
     .update(schema.reports)
-    .set({ orderId: parent.orderId, status: "queued" })
+    .set({ orderId: parent.orderId, status: "queued", planState: { ...carriedPlanState(parent.planState), ...(child.planState ?? {}) } })
     .where(and(eq(schema.reports.id, child.id), eq(schema.reports.status, "draft")))
     .returning({ id: schema.reports.id });
   if (queued.length) {
