@@ -65,3 +65,22 @@ describe("white-label first paint (app/layout.tsx)", async () => {
     expect(src).toContain("<style dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_CSS }} />");
   });
 });
+
+describe("white-label sample (/sample?view=agency and its PDF)", async () => {
+  const { EXAMPLE_AGENCY, exampleWhiteLabel, withExampleLabel } = await import("@/app/sample/example-agency");
+  it("uses a clearly fictional agency, a neutral colour and no WhyThem branding", () => {
+    expect(EXAMPLE_AGENCY.agencyName).toBe("Example Agency");
+    const web = exampleWhiteLabel("web");
+    expect(web).toMatchObject({ agencyName: "Example Agency", bookingUrl: "#", showPoweredBy: false });
+    expect(web.logoUrl).toMatch(/^data:image\/svg\+xml,/);
+    expect(decodeURIComponent(web.logoUrl!)).toContain(">EA<");
+    expect(JSON.stringify(exampleWhiteLabel("pdf"))).not.toMatch(/whythem/i);
+    expect(exampleWhiteLabel("pdf").bookingUrl).toBe("https://example.com/book-a-call");
+  });
+  it("only swaps the white label", () => {
+    const r = { id: "x", kind: "pro", whiteLabel: null } as unknown as Parameters<typeof withExampleLabel>[0];
+    const out = withExampleLabel(r);
+    expect(out).toMatchObject({ id: "x", kind: "pro", whiteLabel: { agencyName: "Example Agency" } });
+    expect(r.whiteLabel).toBeNull();
+  });
+});

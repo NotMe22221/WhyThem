@@ -120,3 +120,75 @@ describe("plan links in client deliveries", async () => {
     expect(e.body).not.toContain("/p/");
   });
 });
+
+describe("client list", async () => {
+  const { groupClients, clientCsvRow, searchText, CLIENT_CSV_HEAD } = await import("@/app/agency/clients");
+  const d = (s: string) => new Date(`2026-12-${s}T10:00:00Z`);
+  const row = (id: string, o: Partial<Parameters<typeof groupClients>[0][number]> = {}) => ({
+    id,
+    domain: "acme.com",
+    kind: "pro",
+    status: "complete",
+    score: 40,
+    token: "t",
+    shareToken: "s",
+    createdAt: d("01"),
+    completedAt: d("01"),
+    parentReportId: null,
+    source: "agency",
+    ...o,
+  });
+  const rows = [
+    row("p1", { score: 41, createdAt: d("01") }),
+    row("c1", { score: 48, createdAt: d("09"), parentReportId: "p1", source: "rerun" }),
+    row("c2", { status: "running", score: null, createdAt: d("20"), completedAt: null, parentReportId: "c1", source: "rerun" }),
+    row("snap", { kind: "snapshot", score: 30, createdAt: d("02") }), // a separate chain: never in the score history
+    row("q", { domain: "prospect.io", kind: "teaser", score: 12, createdAt: d("15") }),
+  ];
+  const views = new Map([
+    ["c1", { n: 2, last: d("12") }],
+    ["p1", { n: 1, last: d("03") }],
+  ]);
+  const trend = new Map([["c1", { line: "Mentioned 12% → 19% · clear gain", clear: true, points: 7 }]]);
+  const clients = groupClients(rows, { brand: (id) => (id === "c1" ? "Acme" : null), views, trend });
+
+  it("groups one row per client, newest client first, latest report on top", () => {
+    expect(clients.map((c) => c.domain)).toEqual(["acme.com", "prospect.io"]);
+    const acme = clients[0];
+    expect(acme.latest.id).toBe("c2");
+    expect(acme.latestDone?.id).toBe("c1");
+    expect(acme.reports.map((r) => r.id)).toEqual(["c2", "c1", "snap", "p1"]);
+    expect(acme.brand).toBe("Acme");
+    expect(clients[1].brand).toBe("prospect.io");
+  });
+  it("shows the chain's trend and score history, and sums views", () => {
+    const acme = clients[0];
+    expect(acme.trend?.line).toBe("Mentioned 12% → 19% · clear gain");
+    expect(acme.history).toEqual([41, 48]);
+    expect(acme.views).toEqual({ n: 3, last: d("12") });
+    expect(clients[1].history).toEqual([]);
+    expect(clients[1].views.n).toBe(0);
+  });
+  it("search text and CSV row", () => {
+    expect(searchText(clients[0])).toBe("acme.com acme");
+    expect(CLIENT_CSV_HEAD).toEqual(["domain", "brand", "latest kind", "latest date", "score", "trend", "views", "client link"]);
+    expect(clientCsvRow(clients[0], "https://x/v/c1?s=s")).toEqual(["acme.com", "Acme", "Pro", "2026-12-01", 48, "Mentioned 12% → 19% · clear gain", 3, "https://x/v/c1?s=s"]);
+    expect(clientCsvRow(clients[1], null)).toEqual(["prospect.io", "prospect.io", "Quick check", "2026-12-01", 12, "", 0, ""]);
+  });
+});
+
+describe("client list: trend stays within one chain", async () => {
+  const { groupClients } = await import("@/app/agency/clients");
+  it("a newer separate report hides an older chain's trend", () => {
+    const base = { domain: "a.com", kind: "pro", status: "complete", token: "t", shareToken: "s", completedAt: null };
+    const rows = [
+      { ...base, id: "p", score: 40, createdAt: new Date("2026-12-01"), parentReportId: null, source: "agency" },
+      { ...base, id: "c", score: 45, createdAt: new Date("2026-12-10"), parentReportId: "p", source: "rerun" },
+      { ...base, id: "n", kind: "snapshot", score: 30, createdAt: new Date("2026-12-20"), parentReportId: null, source: "agency" },
+    ];
+    const [c] = groupClients(rows, { trend: new Map([["c", { line: "x", clear: false, points: 1 }]]) });
+    expect(c.latestDone?.id).toBe("n");
+    expect(c.trend).toBeNull();
+    expect(c.history).toEqual([]);
+  });
+});

@@ -7,6 +7,7 @@ import { ScorecardPreview } from "@/components/marketing/ReportPreview";
 import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
 import { PRESETS } from "@/lib/pipeline/presets";
 import { packCredits } from "@/lib/money";
+import { WhiteLabelSample } from "./WhiteLabelSample";
 
 export const metadata = pageMeta({
   title: "White-label AI visibility (GEO) audits for agencies",
@@ -23,6 +24,14 @@ const AGENCY_FAQ: [string, string][] = [
   ["What does a report cost me?", "$43 a report in the 3-pack ($129), $39.90 in the 10-pack ($399) and under $40 in the 25-pack ($999), which also includes 5 Pro reports. Credits never expire, and you can try one report free."],
   ["Is there a subscription?", "No. You buy a pack once and use the credits whenever a client or prospect needs a report."],
   ["Which countries and languages do reports cover?", "Every question is asked in English from a US location, and Google AI Overviews are US results. For clients whose buyers search mainly in another country or language, results there may differ: email us first and we'll tell you honestly whether a report fits."],
+  [
+    "Will I know when a client opens the report?",
+    "Yes. Send the client link from your dashboard and each report shows how often it was opened and when; we email you the first time it's opened. Link previews from Slack, LinkedIn, WhatsApp and similar apps, and repeat opens within 30 minutes, don't count. IP addresses aren't stored.",
+  ],
+  [
+    "Can I re-run a client's report later?",
+    "Yes, from 7 days after it finishes, for 1 credit of the same type. It asks the same questions about the same competitors again and shows what changed, separating clear changes from normal run-to-run variation, so you can show a client progress honestly.",
+  ],
   ["Can I use the free quick checks for outreach?", "Yes. Every pack includes free quick checks you can run on prospects and send as a hook: who AI recommends instead of them, from 10 live answers."],
 ];
 
@@ -152,6 +161,8 @@ export default function AgenciesPage() {
         </div>
         <p className="mt-3 text-sm text-muted">Every pack includes Snapshots; the 25-pack also includes {packCredits("agency25").pro} Pro reports.</p>
       </section>
+
+      <WhiteLabelSample />
 
       <section id="packs" className="mt-24 scroll-mt-24" aria-labelledby="packs-h">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

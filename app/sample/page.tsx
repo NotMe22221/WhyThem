@@ -5,6 +5,9 @@ import { getSampleExtras, getSampleView } from "./sample-data";
 import { FullReport } from "@/components/report/FullReport";
 import { dollars } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
+import { Suspense } from "react";
+import { INDEPENDENCE } from "@/lib/seo";
+import { withExampleLabel } from "./example-agency";
 
 export const metadata: Metadata = pageMeta({
   title: "Sample AI visibility report: a full Pro Report example",
@@ -19,7 +22,7 @@ export const metadata: Metadata = pageMeta({
  * Both reads are cached, so the whole report is prerendered into the HTML: no loading skeleton, no
  * layout shift, readable without JavaScript.
  */
-export default async function Sample() {
+export default async function Sample(props: PageProps<"/sample">) {
   const [slots, r] = await Promise.all([getSlots(), getSampleView()]);
   if (!r) {
     const sections = [
@@ -60,8 +63,13 @@ export default async function Sample() {
   }
   const extras = await getSampleExtras(r);
   return (
-    <div>
-      <div className="no-print sticky top-[61px] z-20 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-stone-900 px-5 py-2.5 text-sm text-white">
+    <>
+      {/* ?view=agency: the white-label version. Only this hole reads the URL, so /sample itself stays prerendered. */}
+      <Suspense fallback={null}>
+        <AgencyView searchParams={props.searchParams} />
+      </Suspense>
+      <div id="sample-default">
+        <div className="no-print sticky top-[61px] z-20 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-stone-900 px-5 py-2.5 text-sm text-white">
         <span>
           {r.demo ? "This is a sample Pro Report (demo data)" : "This is a real Pro Report"}
           {r.completedAt ? `, run on ${r.completedAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}` : ""}.
@@ -76,6 +84,47 @@ export default async function Sample() {
         </span>
       </div>
       <FullReport r={r} sample={{ proPrice: dollars(slots.pro.priceCents), checkoutHref: "/checkout?tier=pro" }} answersHref={extras.answersHref} stats={extras.stats} />
-    </div>
+      </div>
+    </>
   );
 }
+
+/**
+ * /sample?view=agency: the same sample report as an agency's client sees it, with the demo white label of a fictional
+ * agency. Not indexed (canonical stays /sample). Hides the standard sample and WhyThem's site chrome, like a real
+ * white-label report; the bar above it is ours and says what this is.
+ */
+async function AgencyView({ searchParams }: { searchParams: PageProps<"/sample">["searchParams"] }) {
+  const sp = await searchParams;
+  if (sp.view !== "agency") return null;
+  const base = await getSampleView();
+  if (!base) return null;
+  const extras = await getSampleExtras(base);
+  return (
+    <>
+      <meta name="robots" content="noindex, follow" />
+      <style>{"#sample-default{display:none}"}</style>
+      <div className="no-print sticky top-0 z-30 bg-stone-900 px-5 py-2.5 text-sm text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <span className="text-center">
+            <strong className="font-semibold">Sample:</strong> how your clients see a white-label report. Your logo, colours and booking link go here.
+          </span>
+          <span className="flex flex-wrap justify-center gap-2">
+            <a href="/sample/white-label.pdf" className="rounded-md border border-white/40 px-2.5 py-1 text-xs font-medium hover:bg-white/10">
+              White-label PDF
+            </a>
+            <Link href="/agencies#packs" className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-stone-900 hover:bg-stone-100">
+              Agency packs
+            </Link>
+          </span>
+        </div>
+        <p className="mx-auto mt-1 max-w-6xl text-center text-[11px] text-white/60">
+          Example Agency is fictional. {r0(base)} {INDEPENDENCE}
+        </p>
+      </div>
+      <FullReport r={withExampleLabel(base, "web")} stats={extras.stats} />
+    </>
+  );
+}
+
+const r0 = (r: { demo: boolean }) => (r.demo ? "The answers are demo data." : "The data is a real Pro Report.");
