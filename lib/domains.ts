@@ -91,3 +91,101 @@ export const SOURCE_LABELS: Record<SourceType, string> = {
   own: "Your site",
   other: "Other",
 };
+
+/* ---------- Vendor pages (a competitor's own site, or a page that is only about one competitor) ---------- */
+
+export type VendorBrand = { name: string; domain?: string | null; key?: string | null };
+export type PageRef = { url: string; title?: string | null; type?: string; domain?: string };
+
+/** Lower-case letters and digits only: "Builder.io" → "builderio", "v0" → "v0". */
+const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** A "best of" list, comparison, review roundup or alternatives page (title or URL). */
+export const LIST_STYLE_RE = /\b(best|top[\s-]?\d+|\d+\s+(?:best|top)|alternatives?|vs\.?|versus|compared|comparisons?|reviews?|reviewed|ranked|rankings?|picks|roundup|tested)\b/i;
+
+export function isListStyle(page: PageRef) {
+  let path = "";
+  try {
+    path = decodeURIComponent(new URL(page.url).pathname).replace(/[-_/]+/g, " ");
+  } catch {}
+  return LIST_STYLE_RE.test(`${page.title ?? ""} ${path}`);
+}
+
+/** Every spelling a brand's own domain label could take: name, name without a TLD ("Builder.io" → "builder"), key, domain label. */
+function brandTokens(b: VendorBrand): string[] {
+  const out = new Set<string>();
+  const add = (x?: string | null) => {
+    const c = x ? compact(x) : "";
+    if (c.length >= 2) out.add(c);
+  };
+  add(b.name);
+  add(b.name.replace(/\.[a-z]{2,6}$/i, ""));
+  add(b.name.replace(/,?\s+(inc|llc|ltd|co|corp|gmbh|software|app|hq|ai)\.?$/i, ""));
+  add(b.key);
+  if (b.domain) add(b.domain.split(".")[0]);
+  return [...out];
+}
+
+function pathSegments(url: string): string[] | null {
+  try {
+    return new URL(url).pathname.split("/").filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+const TITLE_SEP = /\s+[|–—-]\s+|:\s+/;
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The brand a vendor-style page title names: "Visit v0" → "v0", "FlutterFlow website" → "FlutterFlow", "Base44 | tagline" → "Base44". */
+function vendorTitleBrand(title: string, label: string, tokens: Set<string>): string | null {
+  const t = title.trim();
+  const visit = t.match(/^visit\s+(.{2,40})$/i);
+  if (visit) return visit[1].trim();
+  const site = t.match(/^(.{2,40}?)\s+(?:official\s+)?(?:web\s?site|homepage|home page)$/i);
+  if (site) return site[1].trim();
+  if (/^(official\s+)?(web\s?site|homepage|home)$/i.test(t)) return titleCase(label);
+  if (compact(t) === compact(label) || tokens.has(compact(t))) return t;
+  const parts = t.split(TITLE_SEP).map((x) => x.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    const hit = parts.find((p) => compact(p) === compact(label) || tokens.has(compact(p)));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * The competitor a page belongs to, or null when it's an independent page worth pitching. A page is a vendor page when:
+ * - its registrable domain (subdomains included) is a tracked or discovered competitor's domain;
+ * - its domain label is a tracked brand's name ("v0.app" ↔ v0, "softr.io" ↔ Softr), whatever its real domain;
+ * - it's a homepage or top-level product page titled like a vendor site ("Visit X", "X website", "X | tagline");
+ * - it's a Wikipedia article or G2 product page about one competitor.
+ * Pure: also used at view time to clean reports stored before this check existed.
+ */
+export function vendorBrand(page: PageRef, brands: VendorBrand[]): string | null {
+  const d = page.domain || domainOfUrl(page.url);
+  if (!d) return null;
+  const label = d.split(".")[0];
+  const segs = pathSegments(page.url) ?? [];
+  const tokenOf = new Map<string, string>();
+  for (const b of brands) for (const t of brandTokens(b)) if (!tokenOf.has(t)) tokenOf.set(t, b.name);
+  const byDomain = brands.find((b) => b.domain && domainOfUrl(`https://${b.domain}`) === d);
+  if (byDomain) return byDomain.name;
+  const byLabel = tokenOf.get(compact(label));
+  if (byLabel) return byLabel;
+  // One competitor's Wikipedia article or G2 product page.
+  if (d === "wikipedia.org" && segs[0] === "wiki" && segs[1]) {
+    const subject = decodeURIComponent(segs[1]).replace(/_\((company|software|website|app|brand)\)$/i, "");
+    return tokenOf.get(compact(subject)) ?? null;
+  }
+  if (d === "g2.com" && segs[0] === "products" && segs[1]) return tokenOf.get(compact(segs[1])) ?? null;
+  // Homepages and top-level product pages that read like a vendor's own site.
+  if (["own", "reddit", "review", "wikipedia", "youtube", "qa", "news", "social"].includes(page.type ?? "")) return null;
+  if (isListStyle(page) || segs.length > 1 || /^(blog|news|articles?|resources|guides?|posts?)$/i.test(segs[0] ?? "")) return null;
+  const fromTitle = page.title ? vendorTitleBrand(page.title, label, new Set(tokenOf.keys())) : null;
+  return fromTitle ? (tokenOf.get(compact(fromTitle)) ?? fromTitle) : null;
+}
+
+export function isVendorPage(page: PageRef, brands: VendorBrand[]) {
+  return vendorBrand(page, brands) != null;
+}

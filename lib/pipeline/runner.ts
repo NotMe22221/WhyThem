@@ -4,21 +4,23 @@ import { revalidateTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, env, isProd } from "@/lib/env";
 import { analyzeSite, discoverCompetitors, type Competitor, type SiteAnalysis } from "./site";
-import { generatePrompts, type GeneratedPrompt } from "./prompts";
+import { fillPrompts, generatePrompts, templatePrompts, type GeneratedPrompt } from "./prompts";
 import { extractBatch, type Extraction } from "./extract";
 import { runPool, shouldStoreRun } from "./pool";
-import { PRESETS, WEB_ANSWER_MAX_PROMPTS, type ReportKind } from "./presets";
-import { factAudit, writeFixKit, writeSummary, type FactError } from "./writer";
+import { FIXKIT_MAX_RETRIES, fixkitRetryDue, PRESETS, runningMessage, WEB_ANSWER_MAX_PROMPTS, type ReportKind } from "./presets";
+import { factAudit, writeFixKit, writeSummary, type FactError, type SitePageText, type UnconfirmedClaim } from "./writer";
 import { resolveEngine } from "@/lib/engines/adapters";
 import type { EngineId } from "@/lib/engines/types";
 import { findBrands, slugKey, type TrackedBrand } from "@/lib/analysis/matcher";
 import { computeMetrics, type ExtractedAnswer } from "@/lib/analysis/scoring";
-import { buildFixes, outreachTargets } from "@/lib/analysis/recommendations";
+import { buildFixes, competitorPages, outreachTargets, pageRole, vendorBrands, type OutreachTarget } from "@/lib/analysis/recommendations";
+import { cleanQuote } from "@/lib/analysis/copy-guard";
 import { classifySource } from "@/lib/domains";
 import * as cdev from "@/lib/contextdev";
 import { logCost } from "@/lib/costs";
 import { sendAdminAlert, sendReportReady } from "@/lib/email";
 import type { ReportProgress } from "@/lib/db/schema";
+import type { StoredMetrics } from "@/lib/view";
 
 type Report = typeof schema.reports.$inferSelect;
 /**
@@ -202,12 +204,13 @@ export async function prepare(report: Report) {
     const gen: GeneratedPrompt[] = await generatePrompts(profile, competitors, preset.promptCount, reportId, { neutral: kind === "leaderboard" });
     await db.insert(schema.prompts).values(gen.map((p, i) => ({ reportId, text: p.text, intent: p.intent, position: i })));
     prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
-  } else if (kind === "pro" && prompts.length <= PRESETS.snapshot.promptCount && prompts.length < preset.promptCount) {
-    // Switched from Snapshot to Pro after the questions were drafted: top up to the Pro count, keeping theirs.
-    await progress(reportId, "prompting", "Adding the extra Pro questions…");
-    const have = new Set(prompts.map((p) => p.text.trim().toLowerCase()));
+  } else if (kind !== "leaderboard" && prompts.length < preset.promptCount) {
+    // Fewer questions than the tier promises (switched from Snapshot to Pro after drafting, questions deleted while
+    // editing, an older run's deduped set): top up to the full count, keeping theirs as they are.
+    await progress(reportId, "prompting", kind === "pro" ? "Adding the extra Pro questions…" : "Adding the remaining questions…");
     const gen: GeneratedPrompt[] = await generatePrompts(site.profile, competitors, preset.promptCount, reportId, { neutral: false });
-    const extra = gen.filter((p) => !have.has(p.text.trim().toLowerCase())).slice(0, preset.promptCount - prompts.length);
+    const pool = [...gen, ...templatePrompts(site.profile, competitors, preset.promptCount * 2)];
+    const extra = fillPrompts<{ text: string; intent: string }>(prompts, pool, preset.promptCount).slice(prompts.length);
     if (extra.length) await db.insert(schema.prompts).values(extra.map((p, i) => ({ reportId, text: p.text, intent: p.intent, position: prompts.length + i })));
     prompts = await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, reportId)).orderBy(schema.prompts.position);
   }
@@ -252,7 +255,8 @@ async function execute(report: Report, deadline: number) {
   const doneKeys = new Set(existing.map((x) => `${x.promptId}|${x.engine}|${x.run}`));
   const todo = jobs.filter((j) => !doneKeys.has(`${j.promptId}|${j.engine}|${j.run}`));
   let done = jobs.length - todo.length;
-  await progress(reportId, "running_engines", `Asking ${resolved.length} AI engines ${jobs.length} questions…`, done, jobs.length);
+  // Questions, engines and answers are different numbers: never call the 318 answers "questions".
+  await progress(reportId, "running_engines", runningMessage(prompts.length, resolved.length, jobs.length), done, jobs.length);
 
   // Start from everything this report has already spent (earlier chunks, site analysis, LLM calls):
   // reports.costUsd is only written at completion, so it would reset the guard every chunk.
@@ -388,7 +392,9 @@ async function execute(report: Report, deadline: number) {
 
   /* ---- Step 7: outreach targets (scrape top cited pages, see who they mention) ---- */
   const pageMentions: Record<string, string[]> = {};
-  const candidates = metrics.sources.topUrls.filter((u) => !["own", "competitor"].includes(u.type)).slice(0, preset.outreachScrapes);
+  const brandsForPages = vendorBrands(metrics);
+  // Competitors' own pages are studied, never pitched: don't spend scrapes on them.
+  const candidates = metrics.sources.topUrls.filter((u) => u.type !== "own" && pageRole(u, brandsForPages).role !== "competitor").slice(0, preset.outreachScrapes);
   if (candidates.length) {
     await progress(reportId, "recommending", `Checking the ${candidates.length} most-cited pages…`);
     await Promise.all(
@@ -407,19 +413,25 @@ async function execute(report: Report, deadline: number) {
     const others = [...new Set(citing.flatMap((a) => a.brandsInOrder.filter((k) => k !== "target")))];
     pageMentions[u.url] = withTarget / Math.max(1, citing.length) >= 0.5 ? ["target", ...others] : others;
   }
-  const outreach = outreachTargets(metrics, pageMentions);
+  const outreach = outreachTargets(metrics, pageMentions, "target", brandsForPages);
+  const rivalPages = competitorPages(metrics.sources.topUrls, brandsForPages);
 
   /* ---- Step 8: quotes, facts, fixes, kit, summary ---- */
   const promptText = new Map(prompts.map((p) => [p.id, p.text]));
   const quotes = collectQuotes(answers, promptText, metrics.brands.filter((b) => !b.isTarget)[0]?.key);
   let factErrors: FactError[] = [];
+  let unconfirmedClaims: UnconfirmedClaim[] = [];
   if (preset.factAudit && !anyDemo) {
     const claimsByEngine: Record<string, string[]> = {};
     for (const r of runs) {
       const claims = (r.extraction as Extraction | null)?.targetClaims ?? [];
       if (claims.length) (claimsByEngine[r.engine] ??= []).push(...claims);
     }
-    factErrors = await factAudit(site.profile, claimsByEngine, reportId);
+    if (Object.keys(claimsByEngine).length) {
+      const audit = await factAudit(site.profile, claimsByEngine, reportId, await sitePageTexts(site, reportId));
+      factErrors = audit.errors;
+      unconfirmedClaims = audit.unconfirmed;
+    }
   }
   const brandedIds = new Set(prompts.filter((p) => p.intent === "branded").map((p) => p.id));
   const brandedSents = answers.filter((a) => brandedIds.has(a.promptId)).map((a) => a.sentiment["target"]).filter((s): s is number => typeof s === "number");
@@ -434,6 +446,7 @@ async function execute(report: Report, deadline: number) {
   });
 
   let fixkit = null;
+  let fixkitPending = false;
   if (preset.fixkit) {
     await progress(reportId, "recommending", "Drafting your fix kit…");
     const missed = prompts.filter((p) => metrics.promptWinners[p.id] !== "target" && p.intent !== "branded").map((p) => p.text);
@@ -446,6 +459,8 @@ async function execute(report: Report, deadline: number) {
       factErrors,
       reportId,
     });
+    // Never deferred to the re-run: the resume schedule retries it from the stored data (retryPendingFixKits).
+    fixkitPending = !fixkit;
   }
   const summary = await writeSummary(site.brandName, metrics, fixes, outreach.length, factErrors.length, reportId);
 
@@ -470,7 +485,18 @@ async function execute(report: Report, deadline: number) {
     .set({
       status: "complete",
       score: metrics.score,
-      metrics: { ...metrics, prompts: promptRows, quotes, factErrors, outreach, site: siteSummary(site), engineVia: engineViaFromRuns(resolved.map((x) => ({ e: x.e, demo: x.r!.demo, id: x.r!.adapter.id })), runs) },
+      metrics: {
+        ...metrics,
+        prompts: promptRows,
+        quotes,
+        factErrors,
+        unconfirmedClaims,
+        outreach,
+        competitorPages: rivalPages,
+        site: siteSummary(site),
+        engineVia: engineViaFromRuns(resolved.map((x) => ({ e: x.e, demo: x.r!.demo, id: x.r!.adapter.id })), runs),
+        ...(fixkitPending ? { fixkitPending: true, fixkitAttempts: 0 } : {}),
+      },
       recommendations: fixes,
       fixkit,
       summary,
@@ -554,7 +580,7 @@ function collectQuotes(answers: ExtractedAnswer[], promptText: Map<string, strin
   for (const e of engines) {
     const mine = answers
       .filter((a) => a.engine === e && a.quotes["target"])
-      .map((a) => ({ engine: e, prompt: promptText.get(a.promptId) ?? "", quote: a.quotes["target"], sentiment: a.sentiment["target"] ?? 0 }))
+      .map((a) => ({ engine: e, prompt: promptText.get(a.promptId) ?? "", quote: cleanQuote(a.quotes["target"]), sentiment: a.sentiment["target"] ?? 0 }))
       // Skip sentences that just echo the question back ("Here are some options for 'Is X good?'").
       .filter((q) => !echoes(q.quote, q.prompt))
       .sort((a, b) => b.sentiment - a.sentiment);
@@ -565,7 +591,7 @@ function collectQuotes(answers: ExtractedAnswer[], promptText: Map<string, strin
       const other = answers.find((a) => a.engine === e && !a.brandsInOrder.includes("target") && (leaderKey ? a.quotes[leaderKey] : Object.keys(a.quotes).length));
       if (other) {
         const key = leaderKey && other.quotes[leaderKey] ? leaderKey : Object.keys(other.quotes)[0];
-        insteadOfYou.push({ engine: e, prompt: promptText.get(other.promptId) ?? "", quote: other.quotes[key], brand: key });
+        insteadOfYou.push({ engine: e, prompt: promptText.get(other.promptId) ?? "", quote: cleanQuote(other.quotes[key]), brand: key });
       }
     }
   }
@@ -576,6 +602,83 @@ function echoes(quote: string, prompt: string) {
   const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
   const p = norm(prompt);
   return p.length > 12 && norm(quote).includes(p.slice(0, Math.min(40, p.length)));
+}
+
+/**
+ * The site's key pages as text, for the fact check's "is this quote really on the site?" test. Site analyses cached
+ * before page texts were stored are re-scraped (a handful of pages, only for Pro reports with claims to check).
+ */
+async function sitePageTexts(site: SiteAnalysis, reportId: string): Promise<SitePageText[]> {
+  if (site.pageTexts?.length) return site.pageTexts;
+  const urls = site.pages.map((p) => p.url).slice(0, 6);
+  const scraped = await Promise.all(urls.map((u) => cdev.scrape(u, { reportId })));
+  return scraped.filter((x): x is cdev.ScrapeResult => !!x?.markdown).map((x) => ({ url: x.url, text: x.markdown.slice(0, 12_000) }));
+}
+
+/** Writes a Pro fix kit again from what the finished report stored (profile from the brand row, metrics from the report). */
+async function fixKitFromStored(r: Report) {
+  const db = await getDb();
+  const m = r.metrics as StoredMetrics;
+  const [brand] = r.brandId
+    ? await db.select().from(schema.brands).where(eq(schema.brands.id, r.brandId))
+    : await db.select().from(schema.brands).where(eq(schema.brands.domain, r.domain));
+  const profile = (brand?.siteAnalysis as SiteAnalysis | null)?.profile ?? (brand?.profile as SiteAnalysis["profile"] | null);
+  if (!profile) return null;
+  return writeFixKit({
+    profile,
+    domain: r.domain,
+    topCompetitors: m.brands.filter((b) => !b.isTarget).slice(0, 3).map((b) => b.name),
+    missedPrompts: m.prompts.filter((p) => !p.winnerIsTarget && p.intent !== "branded").map((p) => p.text),
+    outreach: m.outreach as OutreachTarget[],
+    factErrors: m.factErrors ?? [],
+    reportId: r.id,
+  });
+}
+
+/**
+ * Retries Pro fix kits that couldn't be written when the report completed (see FIXKIT_RETRY_AFTER_MIN). Each retry is
+ * claimed atomically on the stored attempt count, so overlapping schedule runs never write it twice. On success the
+ * pending flag is cleared and the report shows the kit; after the last failed retry the owner is alerted.
+ */
+export async function retryPendingFixKits(limit = 2, now = new Date()) {
+  const db = await getDb();
+  const R = schema.reports;
+  const rows = await db
+    .select()
+    .from(R)
+    .where(and(eq(R.status, "complete"), isNull(R.fixkit), sql`${R.metrics}->>'fixkitPending' = 'true'`))
+    .orderBy(R.completedAt)
+    .limit(20);
+  let tried = 0;
+  for (const r of rows) {
+    if (tried >= limit) break;
+    const done = Number((r.metrics as { fixkitAttempts?: number }).fixkitAttempts ?? 0);
+    if (!fixkitRetryDue(done, r.completedAt, now)) continue;
+    const claimed = await db
+      .update(R)
+      .set({ metrics: sql`jsonb_set(${R.metrics}, '{fixkitAttempts}', to_jsonb(${done + 1}::int))` })
+      .where(and(eq(R.id, r.id), isNull(R.fixkit), sql`coalesce((${R.metrics}->>'fixkitAttempts')::int, 0) = ${done}`))
+      .returning({ id: R.id });
+    if (!claimed.length) continue;
+    tried++;
+    const kit = await fixKitFromStored(r).catch((e) => {
+      console.error("[fixkit retry]", r.id, e);
+      return null;
+    });
+    if (kit) {
+      await db.update(R).set({ fixkit: kit, metrics: sql`${R.metrics} - 'fixkitPending'` }).where(eq(R.id, r.id));
+      try {
+        revalidateTag(`report-pdf:${r.id}`, "max");
+      } catch {}
+      console.log(`[fixkit retry] ${r.id}: fix kit written on retry ${done + 1}`);
+    } else if (done + 1 >= FIXKIT_MAX_RETRIES) {
+      await sendAdminAlert(
+        `Fix kit still missing: ${r.domain}`,
+        `The fix kit for a ${r.kind}${r.orderId ? " (PAID)" : ""} report for ${r.domain} failed at completion and on ${FIXKIT_MAX_RETRIES} retries. The report tells the customer it is still being drafted.\n\nCheck the OpenAI key and balance, then write it by hand or re-trigger it. Admin: ${appUrl}/admin\nReport: ${r.id}`,
+      ).catch((e) => console.error("[fixkit alert]", e));
+    }
+  }
+  return tried;
 }
 
 /** Resume stalled/queued reports (called by the cron endpoint). */

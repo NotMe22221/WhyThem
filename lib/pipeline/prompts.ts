@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { structured } from "@/lib/llm";
 import type { BrandProfile, Competitor } from "./site";
-import { isMass, isPlural, withArticle } from "@/lib/analysis/grammar";
+import { isMass, isPlural, uniq, withArticle } from "@/lib/analysis/grammar";
 
 export type Intent = "recommendation" | "comparison" | "pricing" | "problem" | "branded";
 export type GeneratedPrompt = { text: string; intent: Intent };
@@ -63,47 +63,128 @@ Return JSON: {"prompts":[{"text":"...","intent":"..."}]}`,
     .filter((p) => p.intent === "branded" || !p.text.toLowerCase().includes(profile.brandName.toLowerCase()))
     // neutral studies: drop anything naming a tracked brand
     .filter((p) => !neutral || !competitors.some((c) => c.name.length > 2 && p.text.toLowerCase().includes(c.name.toLowerCase())));
-  if (cleaned.length >= Math.min(n, 5)) return cleaned.slice(0, n);
-  return templatePrompts(profile, competitors, n, neutral);
+  // Whatever the model returned (or nothing), the buyer gets exactly n distinct questions: templates fill the gap.
+  return fillPrompts(uniquePrompts(cleaned), templatePrompts(profile, competitors, n, neutral), n);
+}
+
+const promptKey = (t: string) => t.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Drops repeated questions (case and punctuation ignored), keeping the first. */
+export function uniquePrompts<P extends { text: string }>(prompts: P[]): P[] {
+  const seen = new Set<string>();
+  return prompts.filter((p) => {
+    const k = promptKey(p.text);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/**
+ * Tops `have` up to n with questions from `extra` that aren't already there. `have` is kept as is, in order
+ * (the buyer's edited questions are never replaced); returns only what fits in n.
+ */
+export function fillPrompts<P extends { text: string }>(have: P[], extra: P[], n: number): P[] {
+  const seen = new Set(have.map((p) => promptKey(p.text)));
+  const out = have.slice(0, n);
+  for (const p of extra) {
+    if (out.length >= n) break;
+    const k = promptKey(p.text);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(p);
+  }
+  return out;
 }
 
 /** Deterministic fallback used when no LLM key is configured. */
 export function templatePrompts(profile: BrandProfile, competitors: Competitor[], n: number, neutral = false): GeneratedPrompt[] {
   const cat = profile.category.toLowerCase();
-  const icps = profile.icps.length ? profile.icps : ["small businesses", "startups", "growing teams", "agencies", "enterprise teams"];
-  const uses = profile.useCases.length ? profile.useCases : ["getting started quickly", "saving time", "scaling up", "working with a remote team", "keeping costs low"];
+  // A profile with only one or two ICPs or use cases is padded with generic ones, so there are always enough
+  // distinct combinations for a 50-question Pro set (the profile's own come first).
+  const pad = (own: string[], defaults: string[]) => uniq([...own, ...defaults]).slice(0, Math.max(5, own.length));
+  const icps = pad(
+    profile.icps,
+    profile.isLocalBusiness ? ["homeowners", "families", "small businesses", "landlords", "first-time customers"] : ["small businesses", "startups", "growing teams", "agencies", "enterprise teams"],
+  );
+  const uses = pad(
+    profile.useCases,
+    profile.isLocalBusiness ? ["an urgent job", "regular upkeep", "a tight budget", "a quick turnaround", "a bigger project"] : ["getting started quickly", "saving time", "scaling up", "working with a remote team", "keeping costs low"],
+  );
   const comps = competitors;
   const area = profile.isLocalBusiness && profile.serviceArea ? ` in ${profile.serviceArea}` : "";
   // ICPs are plural groups ("small businesses", "growing teams") and the category may be plural too
   // ("products and services"), so every template reads correctly either way.
   const plural = isPlural(cat);
   const options = plural ? cat : `${cat} options`;
-  const rec = [
-    (i: number) => `What ${plural ? "are" : "is"} the best ${cat} for ${icps[i % icps.length]}${area}?`,
-    (i: number) => `Recommend ${withArticle(cat)} that ${plural ? "are" : "is"} good for ${uses[i % uses.length]}`,
-    (i: number) => `Top ${options} in 2026 for ${icps[(i + 1) % icps.length]}`,
-    (i: number) => `Which ${cat} should ${icps[(i + 2) % icps.length]} use?`,
-    (i: number) => `For ${icps[(i + 3) % icps.length]}, what ${cat} do you recommend for ${uses[(i + 1) % uses.length]}?`,
+  type T = (icp: string, use: string, k: number) => string;
+  const rec: T[] = [
+    (icp) => `What ${plural ? "are" : "is"} the best ${cat} for ${icp}${area}?`,
+    (_icp, use) => `Recommend ${withArticle(cat)} that ${plural ? "are" : "is"} good for ${use}`,
+    (icp) => `Top ${options} in 2026 for ${icp}`,
+    (icp) => `Which ${cat} should ${icp} use?`,
+    (icp, use) => `For ${icp}, what ${cat} do you recommend for ${use}?`,
+    (icp, use) => `I'm looking for ${plural ? cat : withArticle(cat)} for ${icp} that ${plural ? "help" : "helps"} with ${use}. What should I try?`,
   ];
-  const comp =
+  const comp: T[] =
     comps.length >= 2
-      ? [(i: number) => `Best alternatives to ${comps[i % comps.length].name}`, (i: number) => `${comps[i % comps.length].name} vs ${comps[(i + 1) % comps.length].name} for ${icps[i % icps.length]}`]
+      ? [
+          (_icp, _use, k) => `Best alternatives to ${comps[k % comps.length].name}`,
+          (icp, _use, k) => `${comps[k % comps.length].name} vs ${comps[(k + 1) % comps.length].name} for ${icp}`,
+          (_icp, use, k) => `Is there something better than ${comps[k % comps.length].name} for ${use}?`,
+        ]
       : comps.length === 1
-        ? [() => `Best alternatives to ${comps[0].name}`, (i: number) => `${comps[0].name} vs other ${options} for ${icps[i % icps.length]}`]
-        : [(i: number) => `How do the leading ${options} compare for ${icps[i % icps.length]}?`];
-  const price = [(i: number) => `Most affordable ${cat} for ${icps[i % icps.length]}${area}`, (i: number) => `Cheapest ${cat} that ${plural ? "are" : "is"} still good for ${uses[i % uses.length]}`];
-  const prob = [(i: number) => `How can ${icps[i % icps.length]} get better at ${uses[i % uses.length]}? Which tools help?`];
-  const brand = [() => (plural || isMass(cat) ? `Is ${profile.brandName} a good choice for ${cat}?` : `Is ${profile.brandName} a good ${cat}?`), () => `${profile.brandName} reviews and alternatives`];
+        ? [() => `Best alternatives to ${comps[0].name}`, (icp) => `${comps[0].name} vs other ${options} for ${icp}`, (_icp, use) => `Is there something better than ${comps[0].name} for ${use}?`]
+        : [(icp) => `How do the leading ${options} compare for ${icp}?`, (_icp, use) => `Which ${cat} ${plural ? "are" : "is"} strongest for ${use}, and how do they compare?`];
+  const price: T[] = [
+    (icp) => `Most affordable ${cat} for ${icp}${area}`,
+    (_icp, use) => `Cheapest ${cat} that ${plural ? "are" : "is"} still good for ${use}`,
+    (icp, use) => `What ${cat} ${plural ? "give" : "gives"} ${icp} the best value for ${use}?`,
+  ];
+  const prob: T[] = profile.isLocalBusiness
+    ? [(icp, use) => `Who should ${icp}${area} call for ${use}?`, (icp, use) => `Where can ${icp} find reliable help with ${use}${area}?`]
+    : [
+        (icp, use) => `How can ${icp} get better at ${use}? Which tools help?`,
+        (icp, use) => `What's the easiest way for ${icp} to handle ${use}, and which providers do it well?`,
+      ];
+  const brand: T[] = [
+    () => (plural || isMass(cat) ? `Is ${profile.brandName} a good choice for ${cat}?` : `Is ${profile.brandName} a good ${cat}?`),
+    () => `${profile.brandName} reviews and alternatives`,
+    (icp) => `Is ${profile.brandName} a good fit for ${icp}?`,
+    (_icp, use) => `Is ${profile.brandName} good for ${use}?`,
+    () => `What do users say about ${profile.brandName}? Pros and cons`,
+    (_icp, _use, k) => (comps.length ? `${profile.brandName} vs ${comps[k % comps.length].name}: which is better?` : `How does ${profile.brandName} compare with other ${options}?`),
+    () => `How much does ${profile.brandName} cost, and is it worth it?`,
+  ];
   const mix = intentMix(n, neutral);
   const out: GeneratedPrompt[] = [];
-  const push = (fns: ((i: number) => string)[], k: number, intent: Intent) => {
-    for (let i = 0; i < k; i++) out.push({ text: fns[i % fns.length](Math.floor(i / fns.length) + i), intent });
-  };
-  push(rec, mix.recommendation, "recommendation");
-  push(comp, mix.comparison, "comparison");
-  push(price, mix.pricing, "pricing");
-  push(prob, mix.problem, "problem");
-  push(brand, mix.branded, "branded");
   const seen = new Set<string>();
-  return out.filter((p) => (seen.has(p.text) ? false : (seen.add(p.text), true))).slice(0, n);
+  /**
+   * k distinct questions per intent: walks template × ICP × use case combinations in a fixed order and skips any
+   * repeat, so dedupe can never shrink the set below what was asked for (when enough combinations exist).
+   */
+  const take = (fns: T[], k: number, intent: Intent) => {
+    let added = 0;
+    const max = fns.length * icps.length * uses.length * Math.max(1, comps.length);
+    for (let i = 0; i < max && added < k; i++) {
+      const f = fns[i % fns.length];
+      const step = Math.floor(i / fns.length);
+      const text = f(icps[step % icps.length], uses[(step + Math.floor(step / icps.length)) % uses.length], step);
+      const key = promptKey(text);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ text, intent });
+      added++;
+    }
+    return k - added;
+  };
+  // Short intents (e.g. branded questions with no use cases) hand their shortfall to recommendation questions.
+  let short = 0;
+  short += take(comp, mix.comparison, "comparison");
+  short += take(price, mix.pricing, "pricing");
+  short += take(prob, mix.problem, "problem");
+  short += take(brand, mix.branded, "branded");
+  take(rec, mix.recommendation + short, "recommendation");
+  const order: Intent[] = ["recommendation", "comparison", "pricing", "problem", "branded"];
+  return out.sort((a, b) => order.indexOf(a.intent) - order.indexOf(b.intent)).slice(0, n);
 }

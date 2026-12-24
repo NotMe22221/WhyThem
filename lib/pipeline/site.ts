@@ -51,6 +51,8 @@ export type SiteAnalysis = {
   techScore: number;
   profile: BrandProfile;
   usedContextDev: boolean;
+  /** Readable text of the key pages (for the fact check's exact-quote test). Missing in analyses cached before Dec 2026. */
+  pageTexts?: { url: string; text: string }[];
 };
 
 const BOTS = ["OAI-SearchBot", "ChatGPT-User", "GPTBot", "PerplexityBot", "ClaudeBot", "Claude-SearchBot", "Googlebot", "Google-Extended", "Bingbot", "CCBot"];
@@ -252,6 +254,11 @@ export async function analyzeSite(domain: string, opts: { reportId: string; deep
     techScore,
     profile,
     usedContextDev: !!brand || scraped.length > 0 || urls.length > 0,
+    pageTexts: scraped.length
+      ? scraped.map((sp) => ({ url: sp.url, text: sp.markdown.slice(0, 12_000) }))
+      : homeMd
+        ? [{ url: base, text: homeMd.slice(0, 12_000) }]
+        : [],
   };
 }
 

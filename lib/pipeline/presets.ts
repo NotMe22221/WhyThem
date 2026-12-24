@@ -75,3 +75,21 @@ export const TIERS = {
   dfy: { name: "Done-for-you", priceCents: 49000, kind: "pro" as const },
 } as const;
 export type TierId = keyof typeof TIERS;
+
+/** Progress line while the engines run: questions, engines and answers are three different numbers. */
+export function runningMessage(questions: number, engines: number, answers: number) {
+  return `Asking ${questions} question${questions === 1 ? "" : "s"} on ${engines} engine${engines === 1 ? "" : "s"} (${answers} answer${answers === 1 ? "" : "s"} in total)…`;
+}
+
+/**
+ * When a Pro fix kit that failed at completion is retried (from the stored report data): 3 retries, about 20 minutes,
+ * 2 hours and 6 hours after the report completed. After the last one fails, a human is alerted.
+ */
+export const FIXKIT_RETRY_AFTER_MIN = [20, 120, 360] as const;
+export const FIXKIT_MAX_RETRIES = FIXKIT_RETRY_AFTER_MIN.length;
+
+export function fixkitRetryDue(retriesDone: number, completedAt: Date | null, now: Date) {
+  if (retriesDone >= FIXKIT_MAX_RETRIES) return false;
+  if (!completedAt) return true;
+  return now.getTime() - completedAt.getTime() >= FIXKIT_RETRY_AFTER_MIN[retriesDone] * 60_000;
+}

@@ -2,6 +2,7 @@
 import type { Metrics } from "./scoring";
 import { uniq, withArticle } from "./grammar";
 import type { SiteAnalysis } from "@/lib/pipeline/site";
+import { isListStyle, vendorBrand, type VendorBrand } from "@/lib/domains";
 
 export type Fix = {
   id: string;
@@ -24,7 +25,14 @@ export type OutreachTarget = {
   engines: string[];
   competitorsMentioned: string[];
   action: string;
+  /** Set on a competitor's own "best of" list: still listed, but pitching a rival's list rarely works. */
+  note?: string;
 };
+
+/** A page on a competitor's own site (or only about one competitor) that AI cites: study it, don't pitch it. */
+export type CompetitorPage = { url: string; title?: string; domain: string; brand: string; citations: number; engines: string[] };
+
+export const VENDOR_LIST_NOTE = "Vendor's own list: low odds";
 
 export const EVIDENCE: Record<string, { claim: string; source: string; url: string }> = {
   "g2-ai-shortlist": { claim: "51% of B2B software buyers now start their research in an AI chatbot more often than in Google (1,076 buyers, March 2026).", source: "G2 AI Search Insight Report, 2026", url: "https://learn.g2.com/g2-2026-ai-search-insight-report" },
@@ -60,31 +68,94 @@ const ACTION: Record<string, string> = {
   other: "Ask to be included",
 };
 
-export function outreachTargets(metrics: Metrics, pageMentions: Record<string, string[]>, targetKey = "target"): OutreachTarget[] {
+type CitedUrl = Metrics["sources"]["topUrls"][number];
+
+/** Competitor brands (never the target) in the shape the vendor-page check wants. */
+export function vendorBrands(metrics: Pick<Metrics, "brands">, extra: VendorBrand[] = []): VendorBrand[] {
+  return [...metrics.brands.filter((b) => !b.isTarget).map((b) => ({ name: b.name, domain: b.domain, key: b.key })), ...extra];
+}
+
+/** Classifies a cited page: an independent page to pitch, a competitor's own list (pitch, low odds) or a competitor page. */
+export function pageRole(u: { url: string; title?: string; type: string; domain: string }, brands: VendorBrand[]): { role: "outreach" | "vendor-list" | "competitor"; brand?: string } {
+  if (u.type === "own") return { role: "outreach" };
+  const brand = vendorBrand(u, brands) ?? (u.type === "competitor" ? u.domain : null);
+  if (!brand) return { role: "outreach" };
+  return isListStyle(u) ? { role: "vendor-list", brand } : { role: "competitor", brand };
+}
+
+export function outreachTargets(metrics: Metrics, pageMentions: Record<string, string[]>, targetKey = "target", brands: VendorBrand[] = vendorBrands(metrics)): OutreachTarget[] {
   return metrics.sources.topUrls
-    .filter((u) => !["own", "competitor"].includes(u.type))
-    .map((u) => {
+    .filter((u) => u.type !== "own")
+    .map((u) => ({ u, role: pageRole(u, brands).role }))
+    .filter((x) => x.role !== "competitor")
+    .map(({ u, role }) => {
       const mentioned = pageMentions[u.url] ?? [];
-      return {
+      // A competitor's own "best of" list is still a list page: pitchable, with a warning.
+      const type = role === "vendor-list" && !["listicle", "review", "news"].includes(u.type) ? "listicle" : u.type;
+      const t: OutreachTarget & { includesTarget: boolean } = {
         url: u.url,
         title: u.title,
-        type: u.type,
+        type,
         domain: u.domain,
         citations: u.count,
         engines: u.engines,
         competitorsMentioned: mentioned.filter((k) => k !== targetKey),
         includesTarget: mentioned.includes(targetKey),
-        action: ACTION[u.type] ?? ACTION.other,
+        action: ACTION[type] ?? ACTION.other,
       };
+      if (role === "vendor-list") t.note = VENDOR_LIST_NOTE;
+      return t;
     })
     .filter((t) => !t.includesTarget)
-    .sort((a, b) => b.citations - a.citations || b.competitorsMentioned.length - a.competitorsMentioned.length)
+    // Independent pages first: a rival's own list is a long shot, whatever its citation count.
+    .sort((a, b) => Number(!!a.note) - Number(!!b.note) || b.citations - a.citations || b.competitorsMentioned.length - a.competitorsMentioned.length)
     .slice(0, 20)
     .map((x) => {
       const rest: Omit<typeof x, "includesTarget"> & { includesTarget?: boolean } = { ...x };
       delete rest.includesTarget;
       return rest;
     });
+}
+
+/** Up to 10 competitor pages AI cites most (homepages, product pages, their Wikipedia/G2 pages), each with its brand. */
+export function competitorPages(topUrls: CitedUrl[], brands: VendorBrand[], limit = 10): CompetitorPage[] {
+  return topUrls
+    .map((u) => ({ u, r: pageRole(u, brands) }))
+    .filter((x) => x.r.role === "competitor")
+    .sort((a, b) => b.u.count - a.u.count)
+    .slice(0, limit)
+    .map(({ u, r }) => ({ url: u.url, ...(u.title ? { title: u.title } : {}), domain: u.domain, brand: r.brand!, citations: u.count, engines: u.engines }));
+}
+
+/** List pages worth a pitch: independent "best of" lists, not a competitor's own list. */
+export const pitchableListicles = (outreach: OutreachTarget[]) => outreach.filter((o) => o.type === "listicle" && !o.note);
+
+export function listicleFix(n: number, brandName: string): Fix {
+  return {
+    id: "listicle-gap",
+    tier: "A",
+    title: n === 1 ? "Get onto the “best of” list AI reads most" : `Get onto the ${n} “best of” lists AI reads`,
+    why: `AI engines cited ${n} comparison/listicle page${n === 1 ? " that mentions" : "s that mention"} competitors but not ${brandName}. These pages are the biggest single source type behind product recommendations.`,
+    how: `Start with the most-cited pages in the outreach list (section 5). Email the author with a short, specific pitch (drafts in the Fix kit): what ${brandName} does better for the article's audience, plus a free account or data they can use. Ask for inclusion, then for placement higher in the list.`,
+    impact: "High",
+    effort: "Medium",
+    phase: 60,
+    evidence: ["ahrefs-listicles", "ahrefs-self-listicle"],
+  };
+}
+
+export function factsFix(n: number): Fix {
+  return {
+    id: "facts",
+    tier: "C",
+    title: `Correct the ${n} wrong fact${n > 1 ? "s" : ""} AI repeats about you`,
+    why: "AI engines stated things about you that your own site contradicts. Wrong facts get repeated across answers.",
+    how: "Publish a clear “at a glance” facts page (draft in the Fix kit), make pricing and key facts explicit on your site, and update third-party profiles that repeat the error.",
+    impact: "High",
+    effort: "Small",
+    phase: 30,
+    evidence: [],
+  };
 }
 
 export function buildFixes(args: {
@@ -103,20 +174,8 @@ export function buildFixes(args: {
   const leader = metrics.brands.find((b) => !b.isTarget);
   const target = metrics.brands.find((b) => b.isTarget);
 
-  const listicles = outreach.filter((o) => o.type === "listicle");
-  if (listicles.length) {
-    fixes.push({
-      id: "listicle-gap",
-      tier: "A",
-      title: listicles.length === 1 ? "Get onto the “best of” list AI reads most" : `Get onto the ${listicles.length} “best of” lists AI reads`,
-      why: `AI engines cited ${listicles.length} comparison/listicle pages that mention competitors but not ${brandName}. These pages are the biggest single source type behind product recommendations.`,
-      how: `Start with the most-cited pages in the outreach list (section 5). Email the author with a short, specific pitch (drafts in the Fix kit): what ${brandName} does better for the article's audience, plus a free account or data they can use. Ask for inclusion, then for placement higher in the list.`,
-      impact: "High",
-      effort: "Medium",
-      phase: 60,
-      evidence: ["ahrefs-listicles", "ahrefs-self-listicle"],
-    });
-  }
+  const listicles = pitchableListicles(outreach);
+  if (listicles.length) fixes.push(listicleFix(listicles.length, brandName));
   const reviews = outreach.filter((o) => o.type === "review");
   if (reviews.length || (share.review ?? 0) > 0.08) {
     fixes.push({
@@ -212,12 +271,22 @@ export function buildFixes(args: {
     fixes.push({ id: "js-render", tier: "B", title: "Serve your key content without JavaScript", why: "Your homepage text appears to load via JavaScript. Most AI crawlers don't run JavaScript, so they may see an almost empty page.", how: "Server-render or pre-render your homepage, pricing and product pages (SSR/SSG). Check by viewing the page source: your headline and product copy should be in the HTML.", impact: "High", effort: "Medium", phase: 30, evidence: ["vercel-crawlers"] });
 
   // Tier C — facts & content
-  if (args.factErrors > 0)
-    fixes.push({ id: "facts", tier: "C", title: `Correct the ${args.factErrors} wrong fact${args.factErrors > 1 ? "s" : ""} AI repeats about you`, why: "AI engines stated things about you that your own site contradicts. Wrong facts get repeated across answers.", how: "Publish a clear “at a glance” facts page (draft in the Fix kit), make pricing and key facts explicit on your site, and update third-party profiles that repeat the error.", impact: "High", effort: "Small", phase: 30, evidence: [] });
+  // Only fixes from verified errors: the site must contradict the claim (see factAudit).
+  if (args.factErrors > 0) fixes.push(factsFix(args.factErrors));
+  // We couldn't list the site's pages: we don't know these pages are missing, so the fix is worded as a condition.
+  const inventoryKnown = site.urlInventory.total > 0;
   if (!site.urlInventory.hasCompare && !site.urlInventory.hasAlternatives && topCompetitor)
-    fixes.push({ id: "comparison-pages", tier: "C", title: `Create an honest “${brandName} vs ${topCompetitor}” page`, why: "Buyers ask AI to compare options, and you have no comparison or alternatives pages for AI to read.", how: "Publish a fair comparison page (outline in the Fix kit): who each product is best for, a feature table with facts only, pricing, and an FAQ.", impact: "Medium", effort: "Medium", phase: 60, evidence: ["ahrefs-listicles"] });
+    fixes.push(
+      inventoryKnown
+        ? { id: "comparison-pages", tier: "C", title: `Create an honest “${brandName} vs ${topCompetitor}” page`, why: "Buyers ask AI to compare options, and you have no comparison or alternatives pages for AI to read.", how: "Publish a fair comparison page (outline in the Fix kit): who each product is best for, a feature table with facts only, pricing, and an FAQ.", impact: "Medium", effort: "Medium", phase: 60, evidence: ["ahrefs-listicles"] }
+        : { id: "comparison-pages", tier: "C", title: `Have an honest “${brandName} vs ${topCompetitor}” page`, why: `Buyers ask AI to compare options. We couldn't list your site's pages, so we can't tell whether you have one. If you don't already have a “vs ${topCompetitor}” page, AI only has your competitors' version to read.`, how: "If you don't have one yet, publish a fair comparison page (outline in the Fix kit): who each product is best for, a feature table with facts only, pricing, and an FAQ. If you do, check it covers those points.", impact: "Medium", effort: "Medium", phase: 60, evidence: ["ahrefs-listicles"] },
+    );
   if (!site.urlInventory.hasFaq)
-    fixes.push({ id: "faq", tier: "C", title: "Answer your buyers' questions on your site", why: "Your site doesn't directly answer the questions buyers ask AI assistants. Pages whose headings match the question are easier for AI to find and quote; the FAQ format itself isn't what matters.", how: "Use the exact buyer questions in section 4 as headings on your product, pricing and comparison pages, each with a short, factual answer (drafts in the Fix kit). Skip generic FAQ filler.", impact: "Medium", effort: "Small", phase: 30, evidence: [] });
+    fixes.push(
+      inventoryKnown
+        ? { id: "faq", tier: "C", title: "Answer your buyers' questions on your site", why: "Your site doesn't directly answer the questions buyers ask AI assistants. Pages whose headings match the question are easier for AI to find and quote; the FAQ format itself isn't what matters.", how: "Use the exact buyer questions in section 4 as headings on your product, pricing and comparison pages, each with a short, factual answer (drafts in the Fix kit). Skip generic FAQ filler.", impact: "Medium", effort: "Small", phase: 30, evidence: [] }
+        : { id: "faq", tier: "C", title: "Answer your buyers' questions on your site", why: "We couldn't read your site's page list, so we can't tell whether your pages answer the questions buyers ask AI. If they don't already, pages whose headings match the question are easier for AI to find and quote; the FAQ format itself isn't what matters.", how: "If your product, pricing and comparison pages don't already use the buyer questions in section 4 as headings, add them, each with a short, factual answer (drafts in the Fix kit). Skip generic FAQ filler.", impact: "Medium", effort: "Small", phase: 30, evidence: [] },
+    );
   const thin = site.pages.filter((p) => p.words > 150 && p.stats < 2);
   if (thin.length)
     fixes.push({ id: "stats-quotes", tier: "D", title: "Optional: add concrete numbers and quotes to key pages", why: `${thin.length} key page${thin.length > 1 ? "s have" : " has"} almost no statistics. A 2024 benchmark found statistics and quotes helped; it hasn't been replicated on today's engines, so treat this as good writing rather than a proven AI lever.`, how: "Add concrete numbers (customers, time saved, results), a customer quote with name and role, and links to credible sources on your homepage and product pages.", impact: "Low", effort: "Small", phase: 90, evidence: ["geo-paper"] });

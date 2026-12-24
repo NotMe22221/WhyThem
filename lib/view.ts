@@ -1,7 +1,7 @@
 /** Types for rendering stored report data (shared by teaser/report pages). */
 import type { Metrics } from "@/lib/analysis/scoring";
-import type { Fix, OutreachTarget } from "@/lib/analysis/recommendations";
-import type { FixKit, FactError } from "@/lib/pipeline/writer";
+import type { CompetitorPage, Fix, OutreachTarget } from "@/lib/analysis/recommendations";
+import type { FixKit, FactError, UnconfirmedClaim } from "@/lib/pipeline/writer";
 import type { QuoteSet } from "@/lib/pipeline/runner";
 import type { TechCheck } from "@/lib/pipeline/site";
 
@@ -30,7 +30,20 @@ export type StoredMetrics = Metrics & {
     usedContextDev: boolean;
   };
   engineVia: Record<string, string>;
+  /**
+   * Competitor and vendor pages AI cites (study them, don't pitch them), at most 10. Stored by the pipeline since
+   * Dec 2026; toView derives it for older reports, so a view always has it.
+   */
+  competitorPages?: CompetitorPage[];
+  /** Claims AI made that the site doesn't confirm or contradict ("state it on your site if true"), at most 8. */
+  unconfirmedClaims?: UnconfirmedClaim[];
+  /** Pro fix kit couldn't be written at completion; the resume schedule is retrying it (cleared on success). */
+  fixkitPending?: boolean;
+  /** Fix kit retries done so far (internal). */
+  fixkitAttempts?: number;
 };
+
+export type { CompetitorPage, OutreachTarget, FactError, UnconfirmedClaim };
 
 export type ViewReport = {
   id: string;
