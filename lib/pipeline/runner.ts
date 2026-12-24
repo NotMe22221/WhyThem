@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, isNull, lt, or, sql, inArray } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, env, isProd } from "@/lib/env";
 import { analyzeSite, discoverCompetitors, type Competitor, type SiteAnalysis } from "./site";
@@ -477,9 +478,21 @@ async function execute(report: Report, deadline: number) {
     })
     .where(eq(schema.reports.id, reportId));
   await progress(reportId, "complete", "Your report is ready.");
+  refreshPublicPages(report);
   await db.insert(schema.events).values({ name: "report_completed", reportId, props: { kind, cost: totalCost, demo: anyDemo } });
   if (totalCost > preset.budgetUsd) console.warn(`[runner] report ${reportId} cost $${totalCost.toFixed(2)} > budget $${preset.budgetUsd}`);
   if (report.email && kind !== "leaderboard") await sendReportReady(reportId).catch((e) => console.error("[email]", e));
+}
+
+/** Public pages built from reports (leaderboards, /sample) are cached: refresh them when their report completes. */
+function refreshPublicPages(report: Report) {
+  try {
+    if (report.kind === "leaderboard") revalidateTag("leaderboards", "max");
+    if (report.source === "sample") revalidateTag("sample", "max");
+  } catch (e) {
+    // Outside a request (scripts/smoke.ts) there is no cache to refresh; the pages pick it up on their own schedule.
+    console.warn("[runner] couldn't refresh cached pages", e instanceof Error ? e.message : e);
+  }
 }
 
 /** How each engine's answers were actually collected: the most common source among its successful runs (fallbacks included). */

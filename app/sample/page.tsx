@@ -1,12 +1,7 @@
 import { pageMeta } from "@/lib/seo";
-import { Suspense } from "react";
-import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq } from "drizzle-orm";
-import { getDb, schema } from "@/lib/db";
-import { io } from "next/cache";
-import { toView } from "@/lib/view-load";
+import { getSampleView } from "./sample-data";
 import { FullReport } from "@/components/report/FullReport";
 import { dollars } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
@@ -18,17 +13,14 @@ export const metadata: Metadata = pageMeta({
   path: "/sample",
 });
 
-/** Shows the latest completed report created with source "sample" (create one with: SOURCE=sample node --conditions=react-server --import tsx scripts/smoke.ts <domain> pro). */
-async function SampleInner() {
-  await io();
-  const slots = await getSlots();
-  const db = await getDb();
-  const [r] = await db
-    .select()
-    .from(schema.reports)
-    .where(and(eq(schema.reports.source, "sample"), eq(schema.reports.status, "complete")))
-    .orderBy(desc(schema.reports.completedAt))
-    .limit(1);
+/**
+ * Shows the latest completed report created with source "sample" (create one from /admin, or with:
+ * SOURCE=sample node --conditions=react-server --import tsx scripts/smoke.ts <domain> pro).
+ * Both reads are cached, so the whole report is prerendered into the HTML: no loading skeleton, no
+ * layout shift, readable without JavaScript.
+ */
+export default async function Sample() {
+  const [slots, r] = await Promise.all([getSlots(), getSampleView()]);
   if (!r) {
     const sections = [
       ["Executive scorecard", "Your 0–100 AI Visibility Score, mention rate per engine with a confidence range, and the 3 fixes to start with."],
@@ -82,15 +74,7 @@ async function SampleInner() {
           </Link>
         </span>
       </div>
-      <FullReport r={toView(r)} sample={{ proPrice: dollars(slots.pro.priceCents), checkoutHref: "/checkout?tier=pro" }} />
+      <FullReport r={r} sample={{ proPrice: dollars(slots.pro.priceCents), checkoutHref: "/checkout?tier=pro" }} />
     </div>
-  );
-}
-
-export default function Sample() {
-  return (
-    <Suspense fallback={<PageLoading />}>
-      <SampleInner />
-    </Suspense>
   );
 }
