@@ -44,8 +44,11 @@ const DFY_INCLUDED = [
 const PREVIEW = 5;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-let nextKey = 0;
+// Rows rendered on the server are keyed by position (the same on the server and the client, so ids like q-0 hydrate
+// cleanly); rows added or replaced later in the browser take keys from a counter that starts far above them.
+let nextKey = 1_000_000;
 const withKeys = (ps: Prompt[]): Row[] => ps.map((p) => ({ ...p, k: nextKey++ }));
+const initialKeys = (ps: Prompt[]): Row[] => ps.map((p, i) => ({ ...p, k: i }));
 
 export function CheckoutFlow(props: {
   initialTier: Tier;
@@ -72,7 +75,7 @@ export function CheckoutFlow(props: {
   const [domain, setDomain] = useState(props.initialDomain);
   const [email, setEmail] = useState(props.initialEmail ?? "");
   const [draft, setDraft] = useState<Draft | null>(props.initialDraft ?? null);
-  const [prompts, setPrompts] = useState<Row[]>(() => withKeys(props.initialDraft?.prompts ?? []));
+  const [prompts, setPrompts] = useState<Row[]>(() => initialKeys(props.initialDraft?.prompts ?? []));
   const [competitors, setCompetitors] = useState<Draft["competitors"]>(props.initialDraft?.competitors ?? []);
   const [rerun, setRerun] = useState(false);
   const [consent, setConsent] = useState(false);

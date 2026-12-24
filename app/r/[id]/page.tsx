@@ -117,7 +117,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
                   ...next,
                   price,
                   ...(next.variant === "addon" && canUpgrade && upgrade && upgradeHref
-                    ? { upgrade: { href: upgradeHref, label: `Or upgrade to Pro for ${dollars(upgrade.pro - upgrade.credit)}: 50 questions, a re-run included` } }
+                    ? { upgrade: { href: upgradeHref, label: `Or upgrade to Pro for ${dollars(upgrade.pro - upgrade.credit)}${upgrade.credit > 0 ? ` (your ${dollars(upgrade.credit)} counts)` : ""}: 50 questions, a re-run included` } }
                     : {}),
                 }
         }
