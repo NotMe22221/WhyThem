@@ -602,7 +602,7 @@ export function CheckoutFlow(props: {
               </div>
               <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                <span>Email me a link to finish if I don&apos;t complete checkout, plus a few tips. Unsubscribe in one click.</span>
+                <span>If I don&apos;t finish, email me a link to my saved checkout, plus one reminder a day later. Unsubscribe in one click.</span>
               </label>
               {error && (
                 <p id="co-error" ref={errorRef} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800 outline-none">

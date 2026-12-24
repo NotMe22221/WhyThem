@@ -6,11 +6,12 @@ import { appUrl, env } from "@/lib/env";
 import { stripe } from "@/lib/stripe";
 import { track } from "@/lib/reports";
 import { sendMarketing } from "@/lib/email";
-import { START_SLOTS, dollars, slotLine, type Slots } from "@/lib/ladder";
+import { START_SLOTS, dollars, slotLine, type LadderTier, type Slots } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { upgradeCreditCents } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
+import { TIERS } from "@/lib/pipeline/presets";
 
 /*
  * Follow-up emails. Every send is opt-in (free-check leads who ticked the box, people who ticked it at checkout)
@@ -181,11 +182,43 @@ async function runBuyers(now: number, budget: { left: number }, slots: Slots) {
   }
 }
 
+const ladderTierOf = (tier: string): LadderTier | null => (tier === "snapshot" || tier === "pro" || tier === "dfy" ? tier : null);
+
+/** "January 22", in UTC (Stripe's recovery links expire at a UTC timestamp). */
+const day = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
+/**
+ * Checkout-recovery emails. Pure, so the wording is unit-tested: no invented deadlines (Stripe's recovery link lasts
+ * 30 days and we say until when), and a price note only when it's true: the saved checkout keeps the price the buyer
+ * started with, so we mention it only once new orders really cost more.
+ */
+export function recoveryEmail(
+  step: 1 | 2,
+  a: { what: string; url: string; expiresAt?: number | null; tier: string; amountCents: number; addons?: string[] | null },
+  slots: Slots = START_SLOTS,
+) {
+  const until = a.expiresAt ? ` The link works until ${day(a.expiresAt)}.` : "";
+  const lt = ladderTierOf(a.tier);
+  // What they were quoted for the product itself (the re-run add-on is a fixed price on top).
+  const held = a.amountCents - (a.addons?.includes("rerun") ? TIERS.rerun.priceCents : 0);
+  const now = lt ? slots[lt].priceCents : 0;
+  const priceNote = lt && now > held ? `\n\nPrices have gone up since you started (${dollars(now)} for new orders), but your saved checkout keeps the ${dollars(held)} price you were quoted.` : "";
+  if (step === 1)
+    return {
+      subject: `Your ${a.what} is saved`,
+      text: `Hi,\n\nYou started checkout for the ${a.what} but didn't finish. Everything you set up is saved. Pick up where you left off: ${a.url}${until}${priceNote}\n\nIf something went wrong or you had a question, just reply.\n\n${GUARANTEE.long}\n\n${sign}`,
+    };
+  return {
+    subject: "Your saved WhyThem checkout is still here",
+    text: `Hi,\n\nOne last note from me, then I'll stop: your saved checkout for the ${a.what} is still here if you want it: ${a.url}${until}${priceNote}\n\nIf you decided against it, no problem. A one-line reply telling me why helps me a lot.\n\n${GUARANTEE.long}\n\n${sign}`,
+  };
+}
+
 /**
  * Abandoned checkouts: Stripe sessions expire after 2h; if the buyer ticked the follow-up box, send Stripe's recovery
- * link once, then once more 24h later. Polls Stripe, so it works without extra webhook configuration.
+ * link once, then one reminder 24h later. Polls Stripe, so it works without extra webhook configuration.
  */
-async function runRecovery(now: number, budget: { left: number }) {
+async function runRecovery(now: number, budget: { left: number }, slots: Slots) {
   const s = stripe();
   if (!s) return;
   const db = await getDb();
@@ -197,31 +230,33 @@ async function runRecovery(now: number, budget: { left: number }) {
     .limit(100);
   for (const o of pending) {
     if (budget.left <= 0) return;
-    const meta = (o.metadata ?? {}) as { email?: string; domain?: string; consent?: boolean; recovery?: { url?: string; firstAt?: number; secondAt?: number } };
+    const meta = (o.metadata ?? {}) as {
+      email?: string;
+      domain?: string;
+      consent?: boolean;
+      recovery?: { url?: string; expiresAt?: number | null; firstAt?: number; secondAt?: number };
+    };
     if (!meta.consent || !meta.email) continue;
     if (meta.recovery?.secondAt) continue;
     if (await hasPaid(meta.email)) continue;
     let rec = meta.recovery ?? {};
+    const what = o.tier.startsWith("agency") ? "agency pack" : o.tier === "dfy" ? "done-for-you order" : `report for ${meta.domain ?? "your site"}`;
+    const order = { what, tier: o.tier, amountCents: o.amountCents, addons: o.addons as string[] | null };
     if (!rec.firstAt) {
       const session = await s.checkout.sessions.retrieve(o.stripeCheckoutSessionId!).catch(() => null);
       if (!session || session.status !== "expired") continue;
       const url = session.after_expiration?.recovery?.url;
       if (!url) continue;
-      const what = o.tier.startsWith("agency") ? "agency pack" : o.tier === "dfy" ? "done-for-you order" : `report for ${meta.domain ?? "your site"}`;
-      const ok = await sendMarketing(
-        meta.email,
-        `Your ${what} is saved`,
-        `Hi,\n\nYou started checkout for the ${what} but didn't finish. Everything you set up is saved. Pick up where you left off: ${url}\n\nIf something went wrong or you had a question, just reply.\n\n${GUARANTEE.long}\n\n${sign}`,
-      );
-      if (!ok) continue;
-      rec = { url, firstAt: now };
+      const exp = session.after_expiration?.recovery?.expires_at;
+      const expiresAt = exp ? exp * 1000 : null;
+      const e = recoveryEmail(1, { ...order, url, expiresAt }, slots);
+      if (!(await sendMarketing(meta.email, e.subject, e.text))) continue;
+      rec = { url, expiresAt, firstAt: now };
     } else if (now - rec.firstAt >= D && rec.url) {
-      const ok = await sendMarketing(
-        meta.email,
-        `Still want it? Your checkout link expires soon`,
-        `Hi,\n\nLast note from me on this: your saved checkout is still here if you want it: ${rec.url}\n\n${GUARANTEE.long}\n\n${sign}`,
-      );
-      if (!ok) continue;
+      // Never remind about a link that no longer works.
+      if (rec.expiresAt && rec.expiresAt <= now) continue;
+      const e = recoveryEmail(2, { ...order, url: rec.url, expiresAt: rec.expiresAt }, slots);
+      if (!(await sendMarketing(meta.email, e.subject, e.text))) continue;
       rec = { ...rec, secondAt: now };
     } else continue;
     await db.update(O).set({ metadata: { ...meta, recovery: rec } }).where(eq(O.id, o.id));
@@ -234,7 +269,7 @@ async function runRecovery(now: number, budget: { left: number }) {
 export async function runNurture(now = Date.now(), max = 40) {
   const budget = { left: max };
   const slots = await getSlots();
-  await runRecovery(now, budget);
+  await runRecovery(now, budget, slots);
   await runLeads(now, budget, slots);
   await runBuyers(now, budget, slots);
   return { sent: max - budget.left };
