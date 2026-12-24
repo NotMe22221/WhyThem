@@ -55,4 +55,4 @@ export function parseDomains(text: string, limit = MAX_BULK) {
  * the read-only share token (WS3), so no agency ever sends a client a link that 404s. tests/agency-outreach.test.ts
  * fails while this disagrees with app/p/[id]/page.tsx: flip it in the commit that brings in the ?s= plan page.
  */
-export const PLAN_VIEWER_LINKS = false;
+export const PLAN_VIEWER_LINKS = true;
