@@ -1,16 +1,65 @@
 import "server-only";
 import crypto from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, gt, sql, type SQL } from "drizzle-orm";
 import type Stripe from "stripe";
 import { getDb, schema } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { kickoff, track } from "@/lib/reports";
 import { sendAdminAlert, sendAgencyWelcome, sendGenerating } from "@/lib/email";
-import { TIERS } from "@/lib/pipeline/presets";
 import { brandByDomain, brandLogo, brandPrimaryColor } from "@/lib/contextdev";
 import { hashToken } from "@/lib/session";
-import { recordReferral, reverseReferral } from "@/lib/referrals";
+import { recordReferral, syncReferral } from "@/lib/referrals";
 import { refreshSlots } from "@/lib/slots";
+import {
+  CLAIMABLE_STATUSES,
+  REVENUE_STATUSES,
+  chargedFromSession,
+  creditDelta,
+  disputeFeeCents,
+  disputeTakesMoney,
+  isAgencyTier,
+  packCredits,
+  revokeTarget,
+  statusWithoutDispute,
+  toRevenueCents,
+  type DisputeMeta,
+  type OrderMoneyMeta,
+  type PackCredits,
+} from "@/lib/money";
+
+type Order = typeof schema.orders.$inferSelect;
+type Meta = OrderMoneyMeta & {
+  email?: string;
+  domain?: string;
+  agencyDomain?: string;
+  /** Agency top-up bought from the signed-in dashboard: the agency id comes from the session, never from the form. */
+  topUpAgencyId?: string;
+  /** Snapshot of what was paid for (CODE-2): restored onto the report when this order is the one that's paid. */
+  kind?: "snapshot" | "pro";
+  prompts?: { text: string; intent: string }[];
+  competitors?: unknown;
+  earlyRefund?: { amountRefunded: number; chargeAmount: number };
+  welcomeSentAt?: string;
+  dfy?: unknown;
+};
+const metaOf = (o: { metadata: unknown }) => (o.metadata ?? {}) as Meta;
+
+/** jsonb merge of `patch` into orders.metadata in SQL, so concurrent writers never clobber each other's keys. */
+const mergeMeta = (patch: Record<string, unknown>) => sql`coalesce(${schema.orders.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`;
+
+/** Rows from db.execute on either driver (neon-http returns { rows }, PGlite returns { rows } too; some return arrays). */
+const rowsOf = <T,>(r: unknown) => (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as T[];
+
+/** Run slow, non-essential work after the response (Stripe wants its 200 within seconds). */
+async function background(label: string, fn: () => Promise<unknown>) {
+  const run = () => fn().catch((e) => console.error(`[${label}]`, e));
+  try {
+    const { after } = await import("next/server");
+    after(run);
+  } catch {
+    void run(); // outside a request (scripts, tests)
+  }
+}
 
 async function upsertCustomer(email: string, stripeCustomerId?: string | null, source?: string | null) {
   const db = await getDb();
@@ -37,111 +86,279 @@ async function feeInfo(s: Stripe, paymentIntentId: string | null) {
   }
 }
 
+const piOf = (x: { payment_intent?: string | { id: string } | null }) => (typeof x.payment_intent === "string" ? x.payment_intent : (x.payment_intent?.id ?? null));
+
+/**
+ * checkout.session.completed / async_payment_succeeded. Safe to receive any number of times, in any order:
+ * 1. one delivery atomically moves the order to "paid" (a conditional UPDATE, no transactions needed);
+ * 2. fulfilment runs under a short lease and records `fulfilledAt`, so a retry after a crash finishes the job
+ *    instead of being skipped, and two concurrent deliveries never fulfil twice.
+ */
 export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Session) {
   const db = await getDb();
   const orderId = session.metadata?.orderId;
   if (!orderId) return;
   const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
-  if (!order || order.status === "paid") return; // idempotent
-  // "no_payment_required" = a 100%-off promotion code (e.g. an internal test). It fulfils, but brings in $0 revenue.
-  if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") return;
-  const email = session.customer_details?.email ?? (order.metadata as { email?: string })?.email ?? "";
-  const customer = email ? await upsertCustomer(email, typeof session.customer === "string" ? session.customer : null) : null;
-  const pi = typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? null);
-  const fees = await feeInfo(s, pi);
-  await db
-    .update(schema.orders)
-    .set({
-      status: "paid",
-      paidAt: new Date(),
-      customerId: customer?.id,
-      amountCents: session.amount_total ?? order.amountCents,
-      currency: session.currency ?? "usd",
-      stripePaymentIntentId: pi,
-      livemode: session.livemode,
-      ...fees,
-    })
-    .where(eq(schema.orders.id, order.id));
-  await track("order_paid", { tier: order.tier, amount: session.amount_total, livemode: session.livemode }, order.reportId ?? undefined);
-  refreshSlots(); // a slot was taken: pages show the new price at once
-  const [paidOrder] = await db.select().from(schema.orders).where(eq(schema.orders.id, order.id));
-  if (paidOrder) await recordReferral(paidOrder, email).catch((e) => console.error("[referral]", e));
-
-  if (order.tier === "agency3" || order.tier === "agency10" || order.tier === "agency25") {
-    await fulfillAgency(order.id, { email, agencyDomain: (order.metadata as { agencyDomain?: string })?.agencyDomain ?? "", customerId: customer?.id });
+  if (!order) return;
+  const pi = piOf(session);
+  // Delayed payment methods (bank debits): the session completes before the money arrives. Not paid yet, no slot taken,
+  // no report built; async_payment_succeeded or async_payment_failed follows.
+  if (session.payment_status === "unpaid") {
+    await db
+      .update(schema.orders)
+      .set({ status: "processing", stripePaymentIntentId: pi ?? order.stripePaymentIntentId, metadata: mergeMeta({ processingSessionId: session.id }) })
+      .where(and(eq(schema.orders.id, order.id), inArray(schema.orders.status, ["pending", "superseded"])));
     return;
   }
-  if (order.reportId) {
-    await db.update(schema.reports).set({ status: "queued", orderId: order.id, email }).where(eq(schema.reports.id, order.reportId));
-    await sendGenerating(order.reportId).catch(() => {});
-    await kickoff(order.reportId);
-  }
-  if (order.tier === "dfy") {
-    const meta = (order.metadata ?? {}) as Record<string, unknown>;
-    await db.update(schema.orders).set({ metadata: { ...meta, dfy: { status: "new", dueAt: new Date(Date.now() + 7 * 86400e3).toISOString() } } }).where(eq(schema.orders.id, order.id));
+  // "no_payment_required" = a 100%-off promotion code (e.g. an internal test). It fulfils, but brings in $0 revenue.
+  if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") return;
+
+  const meta = metaOf(order);
+  const email = session.customer_details?.email ?? meta.email ?? "";
+  const money = chargedFromSession(session, meta.listCents ?? order.amountCents);
+  const claimable = CLAIMABLE_STATUSES as readonly string[];
+  if (claimable.includes(order.status) || order.status === "payment_failed") {
+    const customer = email ? await upsertCustomer(email, typeof session.customer === "string" ? session.customer : null) : null;
+    const fees = await feeInfo(s, pi);
+    const claimed = await db
+      .update(schema.orders)
+      .set({
+        status: "paid",
+        paidAt: new Date(),
+        customerId: customer?.id,
+        // What Stripe actually charged (after promotion codes, without tax), never the list price.
+        amountCents: money.amountCents,
+        currency: session.currency ?? "usd",
+        stripePaymentIntentId: pi,
+        stripeCheckoutSessionId: session.id,
+        livemode: session.livemode,
+        ...fees,
+        metadata: mergeMeta({ listCents: money.listCents, discountCents: money.discountCents, taxCents: money.taxCents }),
+      })
+      .where(and(eq(schema.orders.id, order.id), inArray(schema.orders.status, [...claimable, "payment_failed"])))
+      .returning();
+    if (claimed.length) {
+      await track("order_paid", { tier: order.tier, amount: money.amountCents, list: money.listCents, livemode: session.livemode }, order.reportId ?? undefined);
+      refreshSlots(); // a slot was taken: pages show the new price at once
+      // A refund that Stripe delivered before this event (out of order) is applied now.
+      const early = metaOf(claimed[0]).earlyRefund;
+      if (early) await applyRefund(order.id, early.amountRefunded, early.chargeAmount);
+    }
+  } else if (order.stripePaymentIntentId && pi && order.stripePaymentIntentId !== pi) {
+    // A second, separate payment for an order that's already paid (e.g. the original session and a recovery-link copy
+    // both paid). It's real money: tell the owner to refund it.
     await sendAdminAlert(
-      `New done-for-you order: ${meta.domain ?? ""}`,
-      `A done-for-you order was paid.\n\nSite: ${meta.domain ?? ""}\nCustomer: ${email}\nAmount: $${((session.amount_total ?? order.amountCents) / 100).toFixed(2)}\nDeliver within 7 days (full refund otherwise).\n\nAdmin: ${appUrl}/admin\nPlaybook: marketing/DFY_PLAYBOOK.md in the repo.`,
-    ).catch((e) => console.error("[dfy alert]", e));
+      `Duplicate payment for order ${order.id}`,
+      `Order ${order.id} (${order.tier}) was already paid with ${order.stripePaymentIntentId}, and another payment came in: ${pi} (session ${session.id}, ${((session.amount_total ?? 0) / 100).toFixed(2)} ${session.currency ?? "usd"}).\n\nRefund the duplicate in Stripe (the refund webhook will not find an order for it).\n\nAdmin: ${appUrl}/admin`,
+    ).catch((e) => console.error("[dup alert]", e));
+    return;
+  }
+  await fulfilOrder(order.id, { email, session });
+}
+
+/** Payment for a delayed method failed: the order is marked so it's never counted, and the owner can follow up. */
+export async function onAsyncPaymentFailed(session: Stripe.Checkout.Session) {
+  const orderId = session.metadata?.orderId;
+  if (!orderId) return;
+  const db = await getDb();
+  const [o] = await db
+    .update(schema.orders)
+    .set({ status: "payment_failed" })
+    .where(and(eq(schema.orders.id, orderId), inArray(schema.orders.status, ["pending", "processing", "superseded"])))
+    .returning();
+  if (!o) return;
+  const meta = metaOf(o);
+  await track("payment_failed", { tier: o.tier }, o.reportId ?? undefined);
+  await sendAdminAlert(
+    `Delayed payment failed: ${meta.domain ?? meta.agencyDomain ?? o.tier}`,
+    `A delayed payment (bank debit) for order ${o.id} (${o.tier}) failed, so nothing was built or charged.\n\nBuyer: ${session.customer_details?.email ?? meta.email ?? "unknown"}\nYou may want to send them a fresh checkout link personally.\n\nAdmin: ${appUrl}/admin`,
+  ).catch((e) => console.error("[payment_failed alert]", e));
+}
+
+/**
+ * Fulfil a paid order exactly once. A lease in metadata stops concurrent deliveries; each step is itself idempotent,
+ * so a retry after a crash (lease expired or released) completes whatever is missing.
+ */
+async function fulfilOrder(orderId: string, ctx: { email: string; session?: Stripe.Checkout.Session }) {
+  const db = await getDb();
+  const O = schema.orders;
+  const leased = await db
+    .update(O)
+    .set({ metadata: mergeMeta({ fulfilLease: new Date().toISOString() }) })
+    .where(
+      and(
+        eq(O.id, orderId),
+        inArray(O.status, ["paid", "partially_refunded"]),
+        sql`${O.metadata}->>'fulfilledAt' is null`,
+        sql`(${O.metadata}->>'fulfilLease' is null or (${O.metadata}->>'fulfilLease')::timestamptz < now() - interval '3 minutes')`,
+      ),
+    )
+    .returning();
+  const order = leased[0];
+  if (!order) return; // done already, being done right now, or refunded in full before we got to it
+  try {
+    if (isAgencyTier(order.tier)) {
+      await fulfillAgency(order.id, { email: ctx.email, agencyDomain: metaOf(order).agencyDomain ?? "", customerId: order.customerId ?? undefined });
+    } else if (order.reportId) {
+      await queuePaidReport(order, ctx.email);
+    }
+    if (order.tier === "dfy") await startDfy(order, ctx.email);
+    // After fulfilment, so an agency's own top-up already carries its agencyId and earns no commission (CODE-12).
+    const [fresh] = await db.select().from(O).where(eq(O.id, order.id));
+    if (fresh) await recordReferral(fresh, ctx.email).catch((e) => console.error("[referral]", e));
+    await db
+      .update(O)
+      .set({ metadata: sql`(coalesce(${O.metadata}, '{}'::jsonb) - 'fulfilLease') || ${JSON.stringify({ fulfilledAt: new Date().toISOString() })}::jsonb` })
+      .where(eq(O.id, order.id));
+  } catch (e) {
+    // Release the lease so Stripe's retry (we return 500) can finish the job straight away.
+    await db
+      .update(O)
+      .set({ metadata: sql`coalesce(${O.metadata}, '{}'::jsonb) - 'fulfilLease'` })
+      .where(eq(O.id, order.id))
+      .catch(() => {});
+    throw e;
   }
 }
 
-/** Create the agency with credits + white-label defaults from Context.dev Brand; returns a sign-in URL. */
+/**
+ * Queue the report this order paid for, with the tier, questions and competitors of THIS order (CODE-2): a later
+ * /api/checkout call for a different tier can't change what a paid session delivers. Only the first paid order for a
+ * report queues it; a second one is a duplicate payment and goes to the owner for a refund.
+ */
+async function queuePaidReport(order: Order, email: string) {
+  const db = await getDb();
+  const R = schema.reports;
+  const [r] = await db.select().from(R).where(eq(R.id, order.reportId!));
+  if (!r) return;
+  const meta = metaOf(order);
+  const kind: "snapshot" | "pro" = order.tier === "snapshot" ? "snapshot" : "pro";
+  if (r.status === "awaiting_payment") {
+    // Restore the paid order's questions before the report can be picked up (the resume cron takes queued reports).
+    if (meta.prompts?.length) {
+      await db.delete(schema.prompts).where(eq(schema.prompts.reportId, r.id));
+      await db.insert(schema.prompts).values(meta.prompts.map((x, i) => ({ reportId: r.id, text: x.text, intent: x.intent, position: i, userEdited: true })));
+    }
+    const claimed = await db
+      .update(R)
+      .set({ status: "queued", orderId: order.id, kind, ...(email ? { email } : {}), ...(meta.competitors ? { competitors: meta.competitors } : {}) })
+      .where(and(eq(R.id, r.id), eq(R.status, "awaiting_payment")))
+      .returning({ id: R.id });
+    if (claimed.length) {
+      await sendGenerating(r.id).catch(() => {});
+      await kickoff(r.id);
+      return;
+    }
+  }
+  const [now] = await db.select({ orderId: R.orderId, status: R.status }).from(R).where(eq(R.id, r.id));
+  if (now?.orderId === order.id) return; // queued by an earlier delivery of this same payment
+  await sendAdminAlert(
+    `Second payment for one report: ${r.domain}`,
+    `Order ${order.id} (${order.tier}, $${(order.amountCents / 100).toFixed(2)}, ${order.stripePaymentIntentId ?? "no payment intent"}) was paid for report ${r.id}, but that report is already ${now?.status ?? r.status} under order ${now?.orderId ?? "none"}.\n\nThe buyer paid twice. Refund this order in Stripe (or deliver what it paid for by hand).\n\nAdmin: ${appUrl}/admin`,
+  ).catch((e) => console.error("[dup report alert]", e));
+}
+
+async function startDfy(order: Order, email: string) {
+  const db = await getDb();
+  const O = schema.orders;
+  const due = new Date(Date.now() + 7 * 86400e3).toISOString();
+  const set = await db
+    .update(O)
+    .set({ metadata: mergeMeta({ dfy: { status: "new", dueAt: due } }) })
+    .where(and(eq(O.id, order.id), sql`${O.metadata}->'dfy' is null`))
+    .returning({ id: O.id });
+  if (!set.length) return;
+  const meta = metaOf(order);
+  await sendAdminAlert(
+    `New done-for-you order: ${meta.domain ?? ""}`,
+    `A done-for-you order was paid.\n\nSite: ${meta.domain ?? ""}\nCustomer: ${email}\nAmount: $${(order.amountCents / 100).toFixed(2)}\nDeliver within 7 days (full refund otherwise).\n\nAdmin: ${appUrl}/admin\nPlaybook: marketing/DFY_PLAYBOOK.md in the repo.`,
+  ).catch((e) => console.error("[dfy alert]", e));
+}
+
+/**
+ * Give a paid pack's credits to the right agency, exactly once, and email a sign-in link.
+ * - Top-up from the dashboard: the agency id was taken from the signed-in session at checkout (UX-13).
+ * - Otherwise an existing agency is topped up only when the buyer provably belongs to it (same contact email, or an
+ *   email at the agency's own domain); anyone else typing an existing agency's website gets a separate account,
+ *   never a sign-in link to someone else's (that was an account-takeover hole).
+ * The grant and the order's agency_id are written in ONE statement, so a retry can't add the credits twice.
+ */
 export async function fulfillAgency(orderId: string, args: { email: string; agencyDomain: string; customerId?: string; devMode?: boolean }) {
   const db = await getDb();
   const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
-  const tier = order?.tier === "agency25" ? "agency25" : order?.tier === "agency3" ? "agency3" : "agency10";
-  const credits = TIERS[tier].credits;
-  const pro = tier === "agency25" ? 5 : 0;
-  // Already have an account (e.g. from the free trial)? Top it up instead of creating a second one, but ONLY when the
-  // buyer provably belongs to that agency: the same contact email, or an email at the agency's own domain (the sign-in
-  // link goes to that inbox). Anyone else typing an existing agency's website gets a separate account of their own,
-  // never a sign-in link to someone else's (that was an account-takeover hole).
-  const [existingByDomain] = args.agencyDomain ? await db.select().from(schema.agencies).where(eq(schema.agencies.domain, args.agencyDomain)).limit(1) : [];
-  const buyer = args.email.trim().toLowerCase();
-  const buyerDomain = buyer.split("@")[1] ?? "";
-  const ownsIt =
-    !!existingByDomain &&
-    (existingByDomain.contactEmail?.trim().toLowerCase() === buyer ||
-      buyerDomain === args.agencyDomain ||
-      buyerDomain.endsWith(`.${args.agencyDomain}`));
-  const existing = ownsIt ? existingByDomain : undefined;
-  if (existingByDomain && !ownsIt) {
-    await sendAdminAlert(
-      `Agency pack bought for an existing agency's domain: ${args.agencyDomain}`,
-      `${args.email} bought an agency pack for ${args.agencyDomain}, which already has an account (contact ${existingByDomain.contactEmail ?? "unknown"}).\n\nThey were given a NEW separate account, not access to the existing one. If they really are the same agency, merge the credits by hand in the database.\n\nAdmin: ${appUrl}/admin`,
-    ).catch((e) => console.error("[agency alert]", e));
+  if (!order || !isAgencyTier(order.tier)) return null;
+  const meta = metaOf(order);
+  const email = (args.email || meta.email || "").trim();
+  const c = packCredits(order.tier);
+  const dev = !!args.devMode;
+  let agencyId = order.agencyId;
+  let granted = false;
+
+  if (!agencyId) {
+    let target: typeof schema.agencies.$inferSelect | undefined;
+    if (meta.topUpAgencyId) {
+      [target] = await db.select().from(schema.agencies).where(eq(schema.agencies.id, meta.topUpAgencyId)).limit(1);
+    } else {
+      const [existingByDomain] = args.agencyDomain ? await db.select().from(schema.agencies).where(eq(schema.agencies.domain, args.agencyDomain)).limit(1) : [];
+      const buyer = email.toLowerCase();
+      const buyerDomain = buyer.split("@")[1] ?? "";
+      const ownsIt =
+        !!existingByDomain &&
+        (existingByDomain.contactEmail?.trim().toLowerCase() === buyer || buyerDomain === args.agencyDomain || buyerDomain.endsWith(`.${args.agencyDomain}`));
+      if (ownsIt) target = existingByDomain;
+      else if (existingByDomain) {
+        await sendAdminAlert(
+          `Agency pack bought for an existing agency's domain: ${args.agencyDomain}`,
+          `${email} bought an agency pack for ${args.agencyDomain}, which already has an account (contact ${existingByDomain.contactEmail ?? "unknown"}).\n\nThey were given a NEW separate account, not access to the existing one. If they really are the same agency, merge the credits by hand in the database.\n\nAdmin: ${appUrl}/admin`,
+        ).catch((e) => console.error("[agency alert]", e));
+      }
+    }
+    if (target) {
+      const res = await db.execute(sql`
+        with claimed as (
+          update orders set agency_id = ${target.id}, status = case when ${dev} then 'dev_unpaid' else status end
+          where id = ${orderId} and agency_id is null returning id
+        )
+        update agencies set credits_snapshot = credits_snapshot + ${c.snapshot}, credits_pro = credits_pro + ${c.pro}, credits_teaser = credits_teaser + ${c.teaser}
+        where id = ${target.id} and exists (select 1 from claimed) returning id`);
+      granted = rowsOf(res).length > 0;
+    } else {
+      const customer = args.customerId ? { id: args.customerId } : await upsertCustomer(email, null, "agency");
+      const newId = crypto.randomUUID();
+      const res = await db.execute(sql`
+        with claimed as (
+          update orders set agency_id = ${newId}, status = case when ${dev} then 'dev_unpaid' else status end
+          where id = ${orderId} and agency_id is null returning id
+        )
+        insert into agencies (id, customer_id, agency_name, domain, primary_color, contact_email, credits_snapshot, credits_pro, credits_teaser)
+        select ${newId}, ${customer.id}, ${args.agencyDomain.split(".")[0] || "Agency"}, ${args.agencyDomain}, '#111827', ${email}, ${c.snapshot}, ${c.pro}, ${c.teaser}
+        where exists (select 1 from claimed) returning id`);
+      granted = rowsOf(res).length > 0;
+      // Branding from Context.dev can take a while (retries): fill it in after Stripe has its 200.
+      if (granted && args.agencyDomain) await background("agency brand", () => brandAgency(newId, args.agencyDomain));
+    }
+    const [now] = await db.select({ agencyId: schema.orders.agencyId }).from(schema.orders).where(eq(schema.orders.id, orderId));
+    agencyId = now?.agencyId ?? null;
   }
-  if (existing) {
-    await db
-      .update(schema.agencies)
-      .set({ creditsSnapshot: existing.creditsSnapshot + credits, creditsPro: existing.creditsPro + pro, creditsTeaser: existing.creditsTeaser + credits * 2 })
-      .where(eq(schema.agencies.id, existing.id));
-    await db.update(schema.orders).set({ agencyId: existing.id, ...(args.devMode ? { status: "dev_unpaid" } : {}) }).where(eq(schema.orders.id, orderId));
-    const url = await createMagicLink(args.email, existing.id);
-    await sendAgencyWelcome(args.email, url, credits);
-    return url;
+  if (!agencyId) return null;
+  if (!email) return null;
+  const url = await createMagicLink(email, agencyId);
+  // Welcome email once (a retry that finds the credits already granted only re-sends it if it never went out).
+  if (granted || !meta.welcomeSentAt) {
+    await sendAgencyWelcome(email, url, c.snapshot);
+    await db.update(schema.orders).set({ metadata: mergeMeta({ welcomeSentAt: new Date().toISOString() }) }).where(eq(schema.orders.id, orderId));
   }
-  const customer = args.customerId ? { id: args.customerId } : await upsertCustomer(args.email, null, "agency");
-  const brand = args.agencyDomain ? await brandByDomain(args.agencyDomain) : null;
-  const [agency] = await db
-    .insert(schema.agencies)
-    .values({
-      customerId: customer.id,
-      agencyName: brand?.name ?? args.agencyDomain.split(".")[0],
-      domain: args.agencyDomain,
-      logoUrl: brandLogo(brand) ?? null,
-      primaryColor: brandPrimaryColor(brand) ?? "#111827",
-      contactEmail: args.email,
-      creditsSnapshot: credits,
-      creditsPro: pro,
-      creditsTeaser: credits * 2,
-    })
-    .returning();
-  await db.update(schema.orders).set({ agencyId: agency.id, ...(args.devMode ? { status: "dev_unpaid" } : {}) }).where(eq(schema.orders.id, orderId));
-  const url = await createMagicLink(args.email, agency.id);
-  await sendAgencyWelcome(args.email, url, credits);
   return url;
+}
+
+async function brandAgency(agencyId: string, domain: string) {
+  const brand = await brandByDomain(domain);
+  if (!brand) return;
+  const db = await getDb();
+  await db
+    .update(schema.agencies)
+    .set({ agencyName: brand.name ?? undefined, logoUrl: brandLogo(brand) ?? null, primaryColor: brandPrimaryColor(brand) ?? "#111827" })
+    .where(eq(schema.agencies.id, agencyId));
 }
 
 /** Free trial: an agency account with 1 white-label Snapshot credit (its AI cost counts as marketing). */
@@ -175,22 +392,164 @@ export async function createMagicLink(email: string, agencyId: string) {
   return `${appUrl}/agency/login?token=${token}`;
 }
 
-export async function onRefund(charge: Stripe.Charge) {
+/**
+ * The order behind a payment. Normally found by its PaymentIntent; if the refund or dispute arrives before the
+ * checkout event (Stripe doesn't guarantee order), find it through the Checkout Session's metadata instead.
+ */
+async function orderForPayment(s: Stripe | null, piId: string): Promise<Order | null> {
   const db = await getDb();
-  const piId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
-  if (!piId) return;
-  const status = charge.amount_refunded >= charge.amount ? "refunded" : "partially_refunded";
-  const updated = await db
-    .update(schema.orders)
-    .set({ status, refundedCents: charge.amount_refunded })
-    .where(eq(schema.orders.stripePaymentIntentId, piId))
-    .returning({ id: schema.orders.id });
-  if (status === "refunded") for (const o of updated) await reverseReferral(o.id).catch((e) => console.error("[referral]", e));
+  const [o] = await db.select().from(schema.orders).where(eq(schema.orders.stripePaymentIntentId, piId)).limit(1);
+  if (o) return o;
+  if (!s) return null;
+  try {
+    const list = await s.checkout.sessions.list({ payment_intent: piId, limit: 1 });
+    const orderId = list.data[0]?.metadata?.orderId;
+    if (!orderId) return null;
+    const [byId] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+    return byId ?? null;
+  } catch (e) {
+    console.error("[fulfill] order lookup by payment intent failed", e);
+    return null;
+  }
+}
+
+/**
+ * Record a refund (Stripe's amount_refunded is cumulative, so repeated or out-of-order events converge on the largest
+ * value), then take back unused pack credits and adjust the referral commission to match.
+ */
+async function applyRefund(orderId: string, amountRefunded: number, chargeAmount: number) {
+  const db = await getDb();
+  const O = schema.orders;
+  const [o] = await db.select().from(O).where(eq(O.id, orderId));
+  if (!o) return;
+  const refunded = toRevenueCents(amountRefunded, chargeAmount, o.amountCents);
+  const total = sql`greatest(${O.refundedCents}, ${refunded})`;
+  await db
+    .update(O)
+    .set({
+      refundedCents: total,
+      status: sql`case when ${O.status} = 'disputed' then 'disputed' when ${total} >= ${O.amountCents} then 'refunded' when ${total} > 0 then 'partially_refunded' else ${O.status} end`,
+    })
+    .where(and(eq(O.id, orderId), inArray(O.status, [...REVENUE_STATUSES])));
+  await syncAgencyCredits(orderId);
+  await syncReferral(orderId).catch((e) => console.error("[referral]", e));
   refreshSlots();
 }
 
-export async function onDispute(dispute: Stripe.Dispute) {
+export async function onRefund(s: Stripe | null, charge: Stripe.Charge) {
+  const piId = piOf(charge);
+  if (!piId) return;
+  const order = await orderForPayment(s, piId);
+  if (!order) return;
+  if (!(REVENUE_STATUSES as readonly string[]).includes(order.status)) {
+    // Refund delivered before the payment was recorded: keep it; onCheckoutCompleted applies it after claiming.
+    const db = await getDb();
+    await db
+      .update(schema.orders)
+      .set({ stripePaymentIntentId: piId, metadata: mergeMeta({ earlyRefund: { amountRefunded: charge.amount_refunded, chargeAmount: charge.amount } }) })
+      .where(eq(schema.orders.id, order.id));
+    return;
+  }
+  await applyRefund(order.id, charge.amount_refunded, charge.amount);
+}
+
+/**
+ * Any charge.dispute.* event. Keeps the latest dispute state on the order (status, disputed amount, Stripe's dispute
+ * fees), marks the order disputed while the money is withdrawn, and restores it if we win. Credits are frozen and the
+ * commission reversed while a dispute holds the money.
+ */
+export async function onDispute(s: Stripe | null, dispute: Stripe.Dispute) {
+  const piId = piOf(dispute);
+  if (!piId) return;
+  const order = await orderForPayment(s, piId);
+  if (!order || !(REVENUE_STATUSES as readonly string[]).includes(order.status)) return;
   const db = await getDb();
-  const piId = typeof dispute.payment_intent === "string" ? dispute.payment_intent : dispute.payment_intent?.id;
-  if (piId) await db.update(schema.orders).set({ status: "disputed" }).where(eq(schema.orders.stripePaymentIntentId, piId));
+  const meta = metaOf(order);
+  const prev = meta.dispute?.id === dispute.id ? meta.dispute : undefined;
+  const final = (st?: string) => st === "won" || st === "lost" || st === "warning_closed";
+  // Out-of-order events: never let an older "needs_response" overwrite a final outcome.
+  const status = prev && final(prev.status) && !final(dispute.status) ? prev.status : dispute.status;
+  const bts = (dispute.balance_transactions ?? []) as { fee?: number | null }[];
+  const fee = disputeFeeCents(bts);
+  const next: DisputeMeta = {
+    id: dispute.id,
+    status,
+    amountCents: toRevenueCents(dispute.amount, order.amountCents + (meta.taxCents ?? 0), order.amountCents),
+    feeCents: prev && (prev.bts ?? 0) > bts.length ? prev.feeCents : fee,
+    bts: Math.max(bts.length, prev?.bts ?? 0),
+  };
+  const newStatus = disputeTakesMoney(status) ? "disputed" : order.status === "disputed" ? statusWithoutDispute(order.refundedCents, order.amountCents) : order.status;
+  await db
+    .update(schema.orders)
+    .set({ status: newStatus, metadata: mergeMeta({ dispute: next }) })
+    .where(eq(schema.orders.id, order.id));
+  await syncAgencyCredits(order.id);
+  await syncReferral(order.id).catch((e) => console.error("[referral]", e));
+  refreshSlots();
+  if (!prev || prev.status !== status) {
+    await sendAdminAlert(
+      `Dispute ${status}: order ${order.id}`,
+      `Stripe dispute ${dispute.id} on order ${order.id} (${order.tier}, $${(order.amountCents / 100).toFixed(2)}) is now "${status}".${
+        status === "won" && isAgencyTier(order.tier) ? "\n\nFrozen agency credits are NOT given back automatically (some may have been used); restore them by hand if the agency should keep them." : ""
+      }\n\nAdmin: ${appUrl}/admin`,
+    ).catch((e) => console.error("[dispute alert]", e));
+  }
+}
+
+/**
+ * Take back the unused credits of a refunded or disputed agency pack. Applied as a delta against what was already
+ * taken (stored on the order), in one statement with a compare-and-set, so repeated events never take twice.
+ * Credits are only ever taken, never handed back automatically (the agency may already have used them).
+ */
+export async function syncAgencyCredits(orderId: string) {
+  const db = await getDb();
+  const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+  if (!o || !isAgencyTier(o.tier) || !o.agencyId || !(REVENUE_STATUSES as readonly string[]).includes(o.status)) return;
+  const meta = metaOf(o);
+  const disputed = o.status === "disputed" && disputeTakesMoney(meta.dispute?.status);
+  const zero: PackCredits = { snapshot: 0, pro: 0, teaser: 0 };
+  const prev: PackCredits = { ...zero, ...meta.creditsRevoked };
+  const target = revokeTarget(packCredits(o.tier), o.amountCents, o.refundedCents, disputed);
+  const d = creditDelta(target, prev);
+  const take = { snapshot: Math.max(0, d.snapshot), pro: Math.max(0, d.pro), teaser: Math.max(0, d.teaser) };
+  if (!take.snapshot && !take.pro && !take.teaser) return;
+  const after: PackCredits = { snapshot: prev.snapshot + take.snapshot, pro: prev.pro + take.pro, teaser: prev.teaser + take.teaser };
+  await db.execute(sql`
+    with c as (
+      update orders set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('creditsRevoked', ${JSON.stringify(after)}::jsonb)
+      where id = ${o.id} and coalesce(metadata->'creditsRevoked', ${JSON.stringify(zero)}::jsonb) = ${JSON.stringify(prev)}::jsonb
+      returning agency_id
+    )
+    update agencies set
+      credits_snapshot = greatest(credits_snapshot - ${take.snapshot}, 0),
+      credits_pro = greatest(credits_pro - ${take.pro}, 0),
+      credits_teaser = greatest(credits_teaser - ${take.teaser}, 0)
+    where id = (select agency_id from c)`);
+}
+
+/**
+ * Fill in Stripe fees that weren't available when the payment was recorded (the balance transaction can lag), so
+ * the profit export uses real fees instead of estimates. A few per call; runs after webhook responses.
+ */
+export async function backfillStripeFees(s: Stripe, limit = 5) {
+  const db = await getDb();
+  const O = schema.orders;
+  const missing = await db
+    .select({ id: O.id, pi: O.stripePaymentIntentId })
+    .from(O)
+    .where(
+      and(
+        inArray(O.status, [...REVENUE_STATUSES]),
+        isNull(O.stripeFeeCents),
+        isNotNull(O.stripePaymentIntentId),
+        gt(O.amountCents, 0),
+        lt(O.paidAt, new Date(Date.now() - 60_000)),
+      ) as SQL,
+    )
+    .limit(limit);
+  for (const m of missing) {
+    const fees = await feeInfo(s, m.pi);
+    if (fees.stripeFeeCents != null) await db.update(O).set(fees).where(eq(O.id, m.id));
+  }
+  return missing.length;
 }

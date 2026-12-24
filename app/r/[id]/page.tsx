@@ -31,7 +31,13 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   if (r.status !== "complete" || !r.metrics) {
     return (
       <div>
-        {sp.paid === "1" && (
+        {sp.paid === "1" && r.status === "awaiting_payment" && (
+          // Stripe hasn't confirmed the payment yet: a card takes seconds, a bank debit can take a few days.
+          <div role="status" className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-center text-sm text-amber-900">
+            Thanks! We&apos;re waiting for Stripe to confirm your payment. Card payments take a few seconds; bank payments can take a few days. Your report starts as soon as it&apos;s confirmed, and we&apos;ll email the link to {r.email ?? "you"}.
+          </div>
+        )}
+        {sp.paid === "1" && r.status !== "awaiting_payment" && (
           <div role="status" className="border-b border-emerald-200 bg-emerald-50 px-5 py-3 text-center text-sm text-emerald-900">
             Payment received, thank you. Your report is being built now, and we&apos;ll also email the link to {r.email ?? "you"}.
           </div>

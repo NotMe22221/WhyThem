@@ -1,19 +1,32 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { START_SLOTS, slotPrices, type Slots } from "@/lib/ladder";
 
-/** Orders that took a slot: real money only (paid, or partly refunded, in live mode). Upgrades count as Pro sales. */
-async function soldCounts() {
+/**
+ * Orders that took a slot: real money only. Paid or partly refunded, in live mode, for more than $0 (a 100%-off
+ * internal test code isn't a sale). Refunded, disputed, test-mode and unpaid orders never count. Upgrades count as Pro
+ * sales. With `before`, only orders paid before that moment (what the price was then).
+ */
+async function soldCounts(before?: Date) {
   const db = await getDb();
+  const O = schema.orders;
   const rows = await db
-    .select({ tier: schema.orders.tier, n: sql<number>`count(*)::int` })
-    .from(schema.orders)
-    .where(and(inArray(schema.orders.status, ["paid", "partially_refunded"]), eq(schema.orders.livemode, true)))
-    .groupBy(schema.orders.tier);
+    .select({ tier: O.tier, n: sql<number>`count(*)::int` })
+    .from(O)
+    .where(and(inArray(O.status, ["paid", "partially_refunded"]), eq(O.livemode, true), gt(O.amountCents, 0), before ? lt(O.paidAt, before) : undefined))
+    .groupBy(O.tier);
   const n = (t: string) => rows.find((r) => r.tier === t)?.n ?? 0;
   return { snapshot: n("snapshot"), pro: n("pro") + n("upgrade"), dfy: n("dfy") };
+}
+
+/** How long a checkout page's price is honoured after the price moves up (see honouredPriceCents in lib/money). */
+export const PRICE_GRACE_MS = 30 * 60 * 1000;
+
+/** Prices as they were PRICE_GRACE_MS ago: the lowest price a buyer can legitimately still have on screen. */
+export async function recentSlots(): Promise<Slots> {
+  return slotPrices(await soldCounts(new Date(Date.now() - PRICE_GRACE_MS)));
 }
 
 /** Live prices for checkout: always read from the database, never cached. */

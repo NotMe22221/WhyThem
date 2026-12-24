@@ -152,6 +152,8 @@ export function CheckoutFlow(props: {
           rerun: rerun && tier === "snapshot",
           upgradeFrom: props.upgrade?.id,
           upgradeToken: props.upgrade?.token,
+          // The price this page showed: if the slot price moved up meanwhile, the server honours it for a short while.
+          shownCents: withDfy ? props.prices.dfy : props.prices[tier],
           prompts: prompts
             .filter((p) => p.text.trim().length >= 5)
             .slice(0, props.maxPrompts[tier])

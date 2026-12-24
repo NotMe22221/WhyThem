@@ -1,25 +1,20 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, has, isProd } from "@/lib/env";
 import { getReport, kickoff, tokenOk, track } from "@/lib/reports";
 import { PRESETS, TIERS } from "@/lib/pipeline/presets";
-import { createCheckout, describeStripeError, lineItem, stripe } from "@/lib/stripe";
+import { createCheckout, describeStripeError, lineItem, sessionExtras, stripe } from "@/lib/stripe";
 import { normalizeDomain } from "@/lib/domains";
 import { slugKey } from "@/lib/analysis/matcher";
-import { fulfillAgency } from "@/lib/fulfill";
-import { liveSlots } from "@/lib/slots";
+import { liveSlots, recentSlots } from "@/lib/slots";
+import { honouredPriceCents } from "@/lib/money";
+import { dollars } from "@/lib/ladder";
+import { startAgencyCheckout } from "@/lib/agency-checkout";
 import { REF_COOKIE, REF_RE, recordReferral } from "@/lib/referrals";
 import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
-
-/** Shared Checkout settings: 2h expiry + Stripe's recovery link (emailed only to people who opted in), guarantee on the pay page. */
-const sessionExtras = (terms: string = GUARANTEE.long) => ({
-  expires_at: Math.floor(Date.now() / 1000) + 2 * 3600,
-  after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } },
-  custom_text: { submit: { message: `${terms} One-time payment, no subscription.` } },
-});
 
 const ReportBody = z.object({
   tier: z.enum(["snapshot", "pro"]),
@@ -32,6 +27,8 @@ const ReportBody = z.object({
   rerun: z.boolean().optional(),
   upgradeFrom: z.string().optional(),
   upgradeToken: z.string().optional(),
+  /** The product price the checkout page showed, in cents (honoured for a short while if the slot price moved up). */
+  shownCents: z.number().int().positive().max(1_000_000).optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
@@ -41,6 +38,7 @@ const AgencyBody = z.object({
   agencyDomain: z.string().min(3).max(200),
   consent: z.boolean().optional(),
 });
+
 
 export async function POST(req: NextRequest) {
   const json = await req.json().catch(() => null);
@@ -54,38 +52,9 @@ export async function POST(req: NextRequest) {
     if (!p.success) return Response.json({ error: "Enter your email and agency website." }, { status: 400 });
     const domain = normalizeDomain(p.data.agencyDomain);
     if (!domain) return Response.json({ error: "Invalid agency website." }, { status: 400 });
-    const tier = TIERS[p.data.tier];
-    const [order] = await db
-      .insert(schema.orders)
-      .values({ tier: p.data.tier, amountCents: tier.priceCents, metadata: { email: p.data.email, agencyDomain: domain, consent: !!p.data.consent, ...(ref ? { ref } : {}) } })
-      .returning();
-    const s = stripe();
-    if (!s) {
-      if (isProd) return Response.json({ error: "Payments are not configured." }, { status: 503 });
-      const url = await fulfillAgency(order.id, { email: p.data.email, agencyDomain: domain, devMode: true });
-      return Response.json({ url });
-    }
-    let session;
-    try {
-      session = await createCheckout(s, {
-      mode: "payment",
-      line_items: [lineItem(`WhyThem ${tier.name}`, tier.priceCents, `${tier.credits} white-label AI visibility reports. No subscription.`)],
-      customer_email: p.data.email,
-      customer_creation: "always",
-      allow_promotion_codes: true,
-      metadata: { orderId: order.id, tier: p.data.tier },
-      ...sessionExtras(GUARANTEE.agency),
-      success_url: `${appUrl}/agency/welcome?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}/agencies`,
-      });
-    } catch (err) {
-      const e = describeStripeError(err);
-      // The order stays "pending" (never paid, never counted).
-      return Response.json({ error: e.message, code: e.type, detail: e.detail }, { status: 502 });
-    }
-    await db.update(schema.orders).set({ stripeCheckoutSessionId: session.id }).where(eq(schema.orders.id, order.id));
-    await track("checkout_started", { tier: p.data.tier });
-    return Response.json({ url: session.url });
+    // (Top-ups for a signed-in agency go through the dashboard's server action, with the agency from the session.)
+    const res = await startAgencyCheckout({ tier: p.data.tier, email: p.data.email, agencyDomain: domain, consent: !!p.data.consent, ref });
+    return "url" in res ? Response.json({ url: res.url }) : Response.json({ error: res.error, code: res.code, detail: res.detail }, { status: res.status });
   }
 
   /* ---------- Snapshot / Pro ---------- */
@@ -114,15 +83,49 @@ export async function POST(req: NextRequest) {
     p.data.tier === "pro" && p.data.upgradeFrom && r.source === "upgrade" && r.parentReportId === p.data.upgradeFrom
       ? await upgradableSnapshot(p.data.upgradeFrom, p.data.upgradeToken)
       : null;
-  // Slot pricing: the server reads the live price from real sales at this moment (never the browser's number).
-  const slots = await liveSlots();
-  const credit = up ? await upgradeCreditCents(up, slots.pro.priceCents) : 0;
+  // Slot pricing: the server reads the live price from real sales at this moment (never the browser's number). The
+  // price is then fixed in the Stripe session, so nobody pays more than Stripe shows them. If the price moved up while
+  // the buyer had our checkout page open, the price that page showed is honoured (bounded: see honouredPriceCents).
+  const [slots, recent] = await Promise.all([liveSlots(), recentSlots()]);
   const dfy = !!p.data.dfy && p.data.tier === "pro" && !up;
-  const baseCents = dfy ? slots.dfy.priceCents : p.data.tier === "pro" ? slots.pro.priceCents : slots.snapshot.priceCents;
+  const product = dfy ? "dfy" : p.data.tier;
+  const baseCents = honouredPriceCents(p.data.shownCents, recent[product].priceCents, slots[product].priceCents);
+  const credit = up ? await upgradeCreditCents(up, baseCents) : 0;
   const amount = baseCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
+
+  // Pressing Pay again (e.g. after Stripe's back link) replaces the earlier session: expire it so only one can be paid.
+  // A copy of an expired session can still be paid via Stripe's recovery link; the webhook then delivers what THAT
+  // order paid for, or flags a second payment for a refund.
+  const s0 = stripe();
+  const older = await db
+    .select({ id: schema.orders.id, session: schema.orders.stripeCheckoutSessionId })
+    .from(schema.orders)
+    .where(and(eq(schema.orders.reportId, r.id), eq(schema.orders.status, "pending"), isNotNull(schema.orders.stripeCheckoutSessionId)));
+  for (const o of older) {
+    if (s0 && o.session) await s0.checkout.sessions.expire(o.session).catch(() => {});
+    await db.update(schema.orders).set({ status: "superseded" }).where(and(eq(schema.orders.id, o.id), inArray(schema.orders.status, ["pending"])));
+  }
+
   const [order] = await db
     .insert(schema.orders)
-    .values({ tier: up ? "upgrade" : dfy ? "dfy" : p.data.tier, reportId: r.id, amountCents: amount, addons, metadata: { email: p.data.email, domain: r.domain, consent: !!p.data.consent, ...(up ? { upgradeFrom: up.id } : {}), ...(ref ? { ref } : {}) } })
+    .values({
+      tier: up ? "upgrade" : dfy ? "dfy" : p.data.tier,
+      reportId: r.id,
+      amountCents: amount,
+      addons,
+      metadata: {
+        email: p.data.email,
+        domain: r.domain,
+        consent: !!p.data.consent,
+        listCents: amount,
+        // What this order pays for (CODE-2): the webhook restores it onto the report if this is the order that's paid.
+        kind: p.data.tier,
+        prompts: prompts.map((x) => ({ text: x.text.trim(), intent: x.intent })),
+        competitors,
+        ...(up ? { upgradeFrom: up.id, creditCents: credit } : {}),
+        ...(ref ? { ref } : {}),
+      },
+    })
     .returning();
 
   const s = stripe();
@@ -136,7 +139,7 @@ export async function POST(req: NextRequest) {
     return Response.json({ url: `${appUrl}/r/${r.id}?t=${r.accessToken}` });
   }
   const items = up
-    ? [lineItem(`WhyThem Pro Report upgrade — ${r.domain}`, baseCents - credit, `Pro Report with your $${credit / 100} Snapshot payment credited. One-time, no subscription.`)]
+    ? [lineItem(`WhyThem Pro Report upgrade — ${r.domain}`, baseCents - credit, `Pro Report with your ${dollars(credit)} Snapshot payment credited. One-time, no subscription.`)]
     : dfy
       ? [lineItem(`WhyThem Done-for-you — ${r.domain}`, baseCents, "Pro Report plus implementation: comparison and FAQ pages written, pitches to the top 5 pages AI cites, walkthrough video. Delivered within 7 days.")]
       : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, baseCents, "One-time AI search visibility report. No subscription.")];
