@@ -5,6 +5,7 @@ import { io } from "next/cache";
 import type { Metadata } from "next";
 import { ensureShareToken, getReport, reportAccess } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
+import { answerStats, dfyOffer } from "@/lib/report-stats";
 import { appUrl } from "@/lib/env";
 import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
@@ -72,6 +73,14 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
         ? `/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: t! })}`
         : `/checkout?tier=pro&domain=${encodeURIComponent(r.domain)}`;
   const q = `?t=${encodeURIComponent(t!)}`;
+  // Every number links to the raw answers, for the owner (?t=) and for shared viewers (?s=) alike.
+  const viewQ = owner ? q : `?s=${encodeURIComponent(s!)}`;
+  const isRerun = r.source === "rerun";
+  const stats = await answerStats({ id: r.id, completedAt: r.completedAt, metrics: view.metrics });
+  // Pro to Done-for-you upgrade (contract: WS4's checkout prices it). Offered only when the checkout would accept it:
+  // never to a Done-for-you buyer, after the upgrade, or on an unpaid Pro report.
+  const dfy = owner ? await dfyOffer(r) : null;
+  const dfyHref = dfy === "offer" ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: r.id, dt: t! })}` : undefined;
   // Re-run: compare with the original report.
   const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
   const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
@@ -100,8 +109,14 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       shareUrl={`${appUrl}/r/${r.id}?s=${encodeURIComponent(await ensureShareToken(r))}`}
       previous={previous}
       rerun={rerun}
-      answersHref={owner ? `/r/${r.id}/answers${q}` : undefined}
-      pdfHref={`/api/report/${r.id}/pdf${owner ? q : `?s=${encodeURIComponent(s!)}`}`}
+      answersHref={`/r/${r.id}/answers${viewQ}`}
+      pdfHref={`/api/report/${r.id}/pdf${viewQ}`}
+      isOwner={owner}
+      isRerun={isRerun}
+      stats={stats}
+      dfyHref={dfyHref}
+      dfyTaken={dfy === "taken"}
+      hasRerun={rr.state === "early" || rr.state === "available"}
       upgradeLabel={canUpgrade && upgrade ? `Upgrade to Pro for ${dollars(upgrade.pro - upgrade.credit)} (your ${dollars(upgrade.credit)} counts)` : undefined}
     />
   );

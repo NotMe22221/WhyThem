@@ -4,6 +4,7 @@ import { getReport } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
 import { appUrl } from "@/lib/env";
 import { fetchPdfImage, renderReportPdf } from "./report";
+import { answerStats } from "@/lib/report-stats";
 
 import { pdfCacheProfile } from "./version";
 
@@ -33,10 +34,12 @@ export async function cachedReportPdf(id: string, version: string, shareToken: s
   const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
   const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
   // Read-only share link only: a forwarded PDF must never carry the owner token.
+  const share = `?s=${encodeURIComponent(shareToken)}`;
   const pdf = await renderReportPdf(view, {
-    links: { report: `${appUrl}/r/${r.id}?s=${encodeURIComponent(shareToken)}` },
+    links: { report: `${appUrl}/r/${r.id}${share}`, answers: `${appUrl}/r/${r.id}/answers${share}` },
     previous,
     agencyLogo,
+    stats: await answerStats(view),
   });
   return new Uint8Array(pdf);
 }

@@ -1,7 +1,7 @@
 import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getSampleView } from "./sample-data";
+import { getSampleExtras, getSampleView } from "./sample-data";
 import { FullReport } from "@/components/report/FullReport";
 import { dollars } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
@@ -58,6 +58,7 @@ export default async function Sample() {
       </div>
     );
   }
+  const extras = await getSampleExtras(r);
   return (
     <div>
       <div className="no-print sticky top-[61px] z-20 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-stone-900 px-5 py-2.5 text-sm text-white">
@@ -74,7 +75,7 @@ export default async function Sample() {
           </Link>
         </span>
       </div>
-      <FullReport r={r} sample={{ proPrice: dollars(slots.pro.priceCents), checkoutHref: "/checkout?tier=pro" }} />
+      <FullReport r={r} sample={{ proPrice: dollars(slots.pro.priceCents), checkoutHref: "/checkout?tier=pro" }} answersHref={extras.answersHref} stats={extras.stats} />
     </div>
   );
 }

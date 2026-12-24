@@ -1,10 +1,11 @@
-import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
+import { engineName, engineShortName } from "@/lib/report-numbers";
 
+/** Plain engine names ("ChatGPT", "Google AI Overviews"); how each was collected is in the report's Method section. */
 export function engineLabel(e: string) {
-  return ENGINE_LABELS[e as EngineId]?.label ?? e;
+  return engineName(e);
 }
 export function engineShort(e: string) {
-  return ENGINE_LABELS[e as EngineId]?.short ?? e;
+  return engineShortName(e);
 }
 
 export function ScoreDial({ score, grade, size = 168 }: { score: number; grade: string; size?: number }) {
@@ -49,12 +50,23 @@ export function Section({ n, title, intro, children, id }: { n: number | string;
   );
 }
 
-export function Cell({ k, n }: { k: number; n: number }) {
+export function cellColor(k: number, n: number) {
+  const ratio = n ? k / n : 0;
+  return ratio === 0 ? "#f5f2ee" : ratio < 0.34 ? "#fde7c7" : ratio < 0.67 ? "#bfe3d6" : "#5fb59c";
+}
+
+/** "k/n" answers mentioning you; a link to exactly those answers when `href` is set. */
+export function Cell({ k, n, href, label }: { k: number; n: number; href?: string; label?: string }) {
   if (n === 0) return <span className="text-xs text-muted">—</span>;
-  const ratio = k / n;
-  const bg = ratio === 0 ? "#f5f2ee" : ratio < 0.34 ? "#fde7c7" : ratio < 0.67 ? "#bfe3d6" : "#5fb59c";
+  const cls = "inline-flex h-7 min-w-12 items-center justify-center rounded-md px-2 font-mono text-xs";
+  if (href)
+    return (
+      <a href={href} aria-label={label} className={`${cls} underline decoration-black/20 underline-offset-2 hover:decoration-foreground`} style={{ background: cellColor(k, n) }}>
+        {k}/{n}
+      </a>
+    );
   return (
-    <span className="inline-flex h-7 min-w-12 items-center justify-center rounded-md px-2 font-mono text-xs" style={{ background: bg }}>
+    <span className={cls} style={{ background: cellColor(k, n) }}>
       {k}/{n}
     </span>
   );
