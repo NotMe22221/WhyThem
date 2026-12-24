@@ -35,9 +35,9 @@ function Copy({ text, label, done = "Copied" }: { text: string; label: string; d
 }
 
 /** Per-report delivery actions on the agency dashboard: everything needed to hand a report to a client in two clicks. */
-export function RowActions({ links }: { links: RowLinks }) {
+export function RowActions({ links, children, className = "" }: { links: RowLinks; children?: React.ReactNode; className?: string }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={`flex flex-wrap gap-2 ${className}`}>
       {links.client && <Copy text={links.client} label="Copy client link" done="Client link copied" />}
       {links.pdf && (
         <a className={btn} href={links.pdf} download>
@@ -55,6 +55,7 @@ export function RowActions({ links }: { links: RowLinks }) {
       <a className={`${btn} text-muted`} href={links.owner}>
         Open as owner
       </a>
+      {children}
     </div>
   );
 }

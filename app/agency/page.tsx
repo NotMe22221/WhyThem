@@ -4,7 +4,7 @@ import { PageLoading } from "@/components/PageLoading";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { getAgencySession } from "@/lib/session";
 import { createReport, ensureShareToken, kickoff, track } from "@/lib/reports";
@@ -19,8 +19,14 @@ import { dollars } from "@/lib/ladder";
 import { brandSetupDone, markBrandConfirmed } from "@/lib/agency-auth";
 import { BrandSetup, type BrandValues } from "./BrandSetup";
 import { RowActions, type RowLinks } from "./RowActions";
+import { RerunButton } from "./RerunButton";
+import { ClientSearch } from "./ClientSearch";
 import { MAX_BULK, PLAN_VIEWER_LINKS, brandReady, kindLabel, parseDomains, shortDate, statusLabel } from "./labels";
-import { checkFacts, clientEmail, linkedInDm, mailtoHref, outreachEmail, type FactsMetrics, type Sender } from "./outreach";
+import { clientEmail, linkedInDm, mailtoHref, outreachEmail, type CheckFacts, type Sender } from "./outreach";
+import { loadDashboard } from "./data";
+import { searchText, type Client, type ReportRow } from "./clients";
+import { returnFailedRerunCredits, startAgencyRerun, type Eligibility } from "@/lib/agency-rerun";
+import { clientViewUrl, viewLabel, type ViewStats } from "@/lib/report-views";
 
 export const metadata: Metadata = { title: "Agency dashboard", robots: { index: false } };
 // Reports started here run in after() on this request (the cron resumes any that stall); a Snapshot takes about 10 minutes.
@@ -118,6 +124,16 @@ async function runReport(fd: FormData) {
   redirect("/agency?started=1");
 }
 
+/** Re-run a client's newest Snapshot or Pro for 1 credit of that kind (lib/agency-rerun re-checks everything). */
+async function rerunReport(fd: FormData) {
+  "use server";
+  const a = await requireAgency();
+  const res = await startAgencyRerun(a.id, String(fd.get("id") ?? ""), kickoff);
+  revalidatePath("/agency");
+  if (!res.ok) redirect(`/agency?err=rerun&why=${res.reason}#reports`);
+  redirect("/agency?rerun=1#reports");
+}
+
 /** Prospecting: one quick check per pasted domain (up to 10), within the quick-check credits left. */
 async function runQuickChecks(fd: FormData) {
   "use server";
@@ -164,68 +180,48 @@ function packLabel(tier: AgencyTier) {
   };
 }
 
-type Row = {
-  id: string;
-  domain: string;
-  kind: string;
-  status: string;
-  score: number | null;
-  token: string;
-  shareToken: string | null;
-  createdAt: Date;
-};
-
-/** Delivery links for one report: read-only links for the client, owner link only for the agency itself. */
-async function rowLinks(r: Row, facts: ReturnType<typeof checkFacts>, sender: Sender): Promise<RowLinks> {
+/** Delivery links for one report: tracked read-only links for the client, owner link only for the agency itself. */
+async function rowLinks(r: ReportRow, facts: CheckFacts | null, sender: Sender): Promise<RowLinks> {
   const path = r.kind === "teaser" ? "t" : "r";
   const owner = `/${path}/${r.id}?t=${encodeURIComponent(r.token)}`;
   if (r.status !== "complete") return { owner };
-  const s = encodeURIComponent(await ensureShareToken(r));
-  const client = `${appUrl}/${path}/${r.id}?s=${s}`;
+  const share = await ensureShareToken(r);
+  const client = clientViewUrl(appUrl, r.id, share);
   if (r.kind === "teaser") {
     if (!facts) return { owner, client };
     const mail = outreachEmail(facts, client, sender);
     return { owner, client, outreachEmail: `Subject: ${mail.subject}\n\n${mail.body}`, linkedInDm: linkedInDm(facts, client, sender) };
   }
-  // Team plan link (read-only viewers can view the plan and tick tasks): /p/<id>?s=<shareToken>. Only once /p accepts ?s=.
-  const plan = PLAN_VIEWER_LINKS ? `${appUrl}/p/${r.id}?s=${s}` : undefined;
+  // Team plan link (read-only viewers can view the plan and tick tasks): /p/<id>?s=<shareToken>.
+  const plan = PLAN_VIEWER_LINKS ? `${appUrl}/p/${r.id}?s=${encodeURIComponent(share)}` : undefined;
   const mail = clientEmail({ brand: facts?.brand ?? r.domain, kind: r.kind, clientLink: client, planLink: plan, sender });
   return { owner, client, ...(plan ? { plan } : {}), pdf: `/api/report/${r.id}/pdf?t=${encodeURIComponent(r.token)}`, emailClient: mailtoHref("", mail.subject, mail.body) };
 }
 
+const RERUN_ERR: Record<string, string> = {
+  credits: "No credits left for that report type.",
+  not_newest: "That report already has a newer run. Re-run the newest one.",
+  too_early: "A re-run opens 7 days after a report finishes, so there's time for changes to show.",
+  not_complete: "Only finished reports can be re-run.",
+  kind: "Quick checks can't be re-run. Run a Snapshot or Pro instead.",
+};
+
 const NOTICE = "mt-6 rounded-lg p-3 text-sm";
 
 async function AgencyDashboardInner(props: PageProps<"/agency">) {
-  const a = await requireAgency();
+  let a = await requireAgency();
+  // A re-run that ended failed gives its credit back (once) before the credits are shown.
+  if ((await returnFailedRerunCredits(a.id)) > 0) a = await requireAgency();
   const sp = await props.searchParams;
-  const db = await getDb();
   const refCode = await ensureRefCode(a.id);
   const [ref] = await referralTotals(a.id);
   const refLink = `${appUrl}/?ref=${refCode}`;
-  const R = schema.reports;
-  const reports: Row[] = await db
-    .select({ id: R.id, domain: R.domain, kind: R.kind, status: R.status, score: R.score, token: R.accessToken, shareToken: R.shareToken, createdAt: R.createdAt })
-    .from(R)
-    .where(eq(R.agencyId, a.id))
-    .orderBy(desc(R.createdAt))
-    .limit(100);
-  const setupDone = reports.length > 0 || (await brandSetupDone(a.id));
-  // Measured facts for finished reports (brand name; numbers for the quick checks' outreach messages).
-  const doneIds = reports.filter((r) => r.status === "complete").map((r) => r.id);
-  const metricRows = doneIds.length
-    ? await db
-        .select({ id: R.id, site: sql<FactsMetrics["site"]>`${R.metrics}->'site'`, overall: sql<FactsMetrics["overall"]>`${R.metrics}->'overall'`, brands: sql<FactsMetrics["brands"]>`${R.metrics}->'brands'`, engines: sql<FactsMetrics["engines"]>`${R.metrics}->'engines'` })
-        .from(R)
-        .where(inArray(R.id, doneIds))
-    : [];
-  const facts = new Map(metricRows.map((m) => [m.id, m]));
+  const d = await loadDashboard(a.id);
+  const setupDone = d.rows.length > 0 || (await brandSetupDone(a.id));
   const sender: Sender = { agencyName: a.agencyName ?? a.domain ?? "", bookingUrl: a.bookingUrl, contactEmail: a.contactEmail };
-  const rows = await Promise.all(
-    reports.map(async (r) => {
-      const f = checkFacts(facts.get(r.id) ?? null, r.domain);
-      return { r, f, links: await rowLinks(r, f, sender) };
-    }),
-  );
+  const links = new Map(await Promise.all(d.rows.map(async (r) => [r.id, await rowLinks(r, d.facts.get(r.id) ?? null, sender)] as const)));
+  const left = { snapshot: a.creditsSnapshot, pro: a.creditsPro };
+  const now = new Date();
   const brand: BrandValues = {
     agencyName: a.agencyName ?? "",
     logoUrl: a.logoUrl ?? "",
@@ -273,6 +269,25 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
         </p>
       )}
       {sp.err === "domain" && <p role="alert" className={`${NOTICE} bg-red-50 text-red-800`}>That doesn&apos;t look like a valid website.</p>}
+      {sp.err === "rerun" && (
+        <p role="alert" className={`${NOTICE} bg-red-50 text-red-800`}>
+          {RERUN_ERR[String(sp.why)] ?? "That report can't be re-run."}
+          {sp.why === "credits" && (
+            <>
+              {" "}
+              <a className="underline" href="#buy">
+                Buy more reports
+              </a>
+              .
+            </>
+          )}
+        </p>
+      )}
+      {sp.rerun && (
+        <p role="status" className={`${NOTICE} bg-emerald-50 text-emerald-900`}>
+          Re-run started: same questions and competitors, asked again on every engine. It&apos;s ready in about 10 minutes; the client&apos;s row then shows the change since the last run.
+        </p>
+      )}
       {sp.started && <p role="status" className={`${NOTICE} bg-emerald-50 text-emerald-900`}>Report started. It&apos;ll be ready in about 10 minutes and appears below.</p>}
       {sp.branded && <p role="status" className={`${NOTICE} bg-emerald-50 text-emerald-900`}>Branding saved. Every report you run now carries it.</p>}
       {checks >= 0 && (
@@ -353,32 +368,31 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
       </section>
 
       <section id="reports" className="card mt-6 scroll-mt-24" aria-labelledby="reports-h">
-        <h2 id="reports-h" className="border-b border-line px-5 py-4 font-medium sm:px-6">
-          Reports
-        </h2>
-        {rows.length ? (
-          <ul>
-            {rows.map(({ r, f, links }) => (
-              <li key={r.id} className="flex flex-col gap-3 border-b border-line/60 px-5 py-4 last:border-0 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-                <div className="min-w-0">
-                  <p className="font-medium break-words">{f?.brand && f.brand.toLowerCase() !== r.domain ? `${f.brand} · ${r.domain}` : r.domain}</p>
-                  <p className="mt-0.5 text-sm text-muted">
-                    {kindLabel(r.kind)} ·{" "}
-                    <span className={r.status === "complete" ? "text-emerald-700" : r.status === "failed" ? "text-red-700" : undefined}>{statusLabel(r.status)}</span>
-                    {r.status === "complete" && r.score != null ? ` · Score ${r.score}` : ""} · {shortDate(r.createdAt)}
-                  </p>
-                  {r.kind === "teaser" && f && (
-                    <p className="mt-0.5 text-xs text-muted">
-                      {f.brand} in {f.mentioned} of {f.answers} answers{f.rival ? `; ${f.rival.name} in ${f.rival.mentioned}` : ""}
-                    </p>
-                  )}
-                </div>
-                <RowActions links={links} />
-              </li>
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4 sm:px-6">
+          <h2 id="reports-h" className="mr-auto font-medium">
+            Clients
+          </h2>
+          {d.clients.length > 1 && <ClientSearch total={d.clients.length} listId="client-list" />}
+          {d.clients.length > 0 && (
+            <a className="inline-flex min-h-9 items-center rounded-lg border border-line bg-white px-3 text-xs font-medium hover:border-foreground" href="/agency/clients.csv" download>
+              Export CSV
+            </a>
+          )}
+        </div>
+        {d.clients.length ? (
+          <ul id="client-list">
+            {d.clients.map((c) => (
+              <ClientRow key={c.domain} c={c} d={d} links={links} left={left} now={now} />
             ))}
           </ul>
         ) : (
           <p className="p-5 text-sm text-muted sm:px-6">No reports yet. {setupDone ? "Run your first one above." : "Set up your brand, then run your first one."}</p>
+        )}
+        {d.clients.length > 0 && (
+          <p className="border-t border-line px-5 py-3 text-xs text-muted sm:px-6">
+            Views count when someone opens a client link (Copy client link, Email to client) in a browser. Link previews and repeat opens within 30 minutes don&apos;t count, and
+            your own clicks while signed in here don&apos;t either.
+          </p>
         )}
       </section>
 
@@ -428,6 +442,94 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
         </details>
       )}
     </div>
+  );
+}
+
+type Data = Awaited<ReturnType<typeof loadDashboard>>;
+const ownerOnly = (r: ReportRow): RowLinks => ({ owner: `/${r.kind === "teaser" ? "t" : "r"}/${r.id}?t=${encodeURIComponent(r.token)}` });
+
+function Status({ r }: { r: ReportRow }) {
+  return <span className={r.status === "complete" ? "text-emerald-700" : r.status === "failed" ? "text-red-700" : undefined}>{statusLabel(r.status)}</span>;
+}
+
+/** "Re-run (1 Pro credit)" for the newest finished run of a chain, from day 7; the date it opens before that. */
+function Rerun({ r, el, left }: { r: ReportRow; el?: Eligibility; left: { snapshot: number; pro: number } }) {
+  if (!el) return null;
+  if (el.ok) return <RerunButton id={r.id} credit={el.credit} left={left[el.credit]} action={rerunReport} />;
+  if (el.reason === "too_early" && el.availableFrom) return <span className="inline-flex min-h-9 items-center text-xs text-muted">Re-run from {shortDate(el.availableFrom)}</span>;
+  return null;
+}
+
+function TrendLine({ c }: { c: Client }) {
+  if (!c.trend && !c.history.length) return null;
+  const tone = c.trend?.clear ? (c.trend.points > 0 ? "text-emerald-700" : "text-red-700") : "text-muted";
+  return (
+    <p className="mt-0.5 text-sm">
+      {c.trend && <span className={tone}>{c.trend.line}</span>}
+      {c.trend && c.history.length > 1 && <span className="text-muted"> · </span>}
+      {c.history.length > 1 && <span className="text-muted tabular-nums">Score {c.history.join(" → ")}</span>}
+    </p>
+  );
+}
+
+/** One client: the latest report with its delivery actions, the trend within its re-run chain, views, then older reports. */
+function ClientRow({ c, d, links, left, now }: { c: Client; d: Data; links: Map<string, RowLinks>; left: { snapshot: number; pro: number }; now: Date }) {
+  const head = c.latest;
+  // Deliver the newest finished report (a re-run that's still building keeps the previous one sendable).
+  const deliver = c.latestDone ?? head;
+  const f = d.facts.get(deliver.id) ?? null;
+  const older = c.reports.slice(1);
+  return (
+    <li data-client={searchText(c)} className="border-b border-line/60 px-5 py-4 last:border-0 sm:px-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+        <div className="min-w-0">
+          <p className="font-medium break-words">{c.brand.toLowerCase() !== c.domain ? `${c.brand} · ${c.domain}` : c.domain}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            {kindLabel(head.kind)}
+            {head.source === "rerun" ? " re-run" : ""} · <Status r={head} />
+            {head.status === "complete" && head.score != null ? ` · Score ${head.score}` : ""} · {shortDate(head.createdAt, now)}
+            {c.reports.length > 1 ? ` · ${c.reports.length} reports` : ""}
+          </p>
+          <TrendLine c={c} />
+          {deliver.kind === "teaser" && f && (
+            <p className="mt-0.5 text-xs text-muted">
+              {f.brand} in {f.mentioned} of {f.answers} answers{f.rival ? `; ${f.rival.name} in ${f.rival.mentioned}` : ""}
+            </p>
+          )}
+          {c.latestDone && (
+            <p className={`mt-0.5 text-xs ${c.views.n ? "text-foreground" : "text-muted"}`}>
+              {viewLabel(c.views as ViewStats, now)}
+            </p>
+          )}
+        </div>
+        <RowActions className="lg:max-w-[460px] lg:justify-end" links={links.get(deliver.id) ?? ownerOnly(deliver)}>
+          <Rerun r={deliver} el={d.rerun.get(deliver.id)} left={left} />
+        </RowActions>
+      </div>
+      {older.length > 0 && (
+        <details className="mt-3 rounded-lg border border-line/70 bg-stone-50/60">
+          <summary className="flex min-h-10 cursor-pointer items-center px-3 text-sm font-medium">
+            {older.length === 1 ? "1 earlier report" : `${older.length} earlier reports`}
+          </summary>
+          <ul className="border-t border-line/70">
+            {older.map((r) => (
+              <li key={r.id} className="flex flex-col gap-2 border-b border-line/50 px-3 py-3 last:border-0 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0 text-sm">
+                  <p>
+                    {kindLabel(r.kind)}
+                    {r.source === "rerun" ? " re-run" : ""} · <Status r={r} />
+                    {r.status === "complete" && r.score != null ? ` · Score ${r.score}` : ""} · {shortDate(r.createdAt, now)}
+                  </p>
+                  {d.trends.get(r.id) && <p className="text-xs text-muted">{d.trends.get(r.id)!.line}</p>}
+                  {r.status === "complete" && <p className="text-xs text-muted">{viewLabel(d.views.get(r.id), now)}</p>}
+                </div>
+                <RowActions links={links.get(r.id) ?? ownerOnly(r)}>{r.id !== deliver.id && <Rerun r={r} el={d.rerun.get(r.id)} left={left} />}</RowActions>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </li>
   );
 }
 
