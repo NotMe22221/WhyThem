@@ -58,6 +58,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
           kind="paid"
           domain={r.domain}
           supportEmail={r.whiteLabel ? null : SUPPORT_EMAIL}
+          whiteLabel={!!r.whiteLabel}
           title={r.source === "rerun" ? `Re-running your AI visibility report for ${r.domain}` : `Building the AI visibility report for ${r.domain}`}
         />
       </div>

@@ -10,6 +10,7 @@ import { START_SLOTS, dollars, slotLine, type LadderTier, type Slots } from "@/l
 import { getSlots } from "@/lib/slots";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { upgradeCreditCents } from "@/lib/upgrade";
+import { quotedProductCents } from "@/lib/money";
 import { GUARANTEE } from "@/lib/guarantee";
 import { TIERS } from "@/lib/pipeline/presets";
 import { RERUN_FROM_DAYS, RERUN_UNTIL_DAYS, rerunEntitled, rerunWindow } from "@/lib/rerun";
@@ -712,7 +713,8 @@ async function runRecovery(now: number, budget: { left: number }, slots: Slots) 
     if (await hasPaid(meta.email)) continue;
     let rec = meta.recovery ?? {};
     const what = o.tier.startsWith("agency") ? "agency pack" : o.tier === "dfy" ? "done-for-you order" : `report for ${meta.domain ?? "your site"}`;
-    const order = { what, tier: o.tier, amountCents: o.amountCents, addons: o.addons as string[] | null };
+    // What the buyer was quoted before any friend discount or upgrade credit, so the "prices went up" check compares like with like.
+    const order = { what, tier: o.tier, amountCents: quotedProductCents(o as { amountCents: number; addons?: string[] | null; metadata?: unknown }, TIERS.rerun.priceCents), addons: [] as string[] };
     if (!rec.firstAt) {
       const session = await s.checkout.sessions.retrieve(o.stripeCheckoutSessionId!).catch(() => null);
       if (!session || session.status !== "expired") continue;

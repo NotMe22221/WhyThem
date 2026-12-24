@@ -60,8 +60,7 @@ describe("one honest offer description", () => {
     expect([snap.chatgpt_app, snap.gemini_app, snap.perplexity_api, snap.claude_api, snap.google_aio]).toEqual([2, 2, 1, 1, 1]);
     expect(OFFER.snapshot).toContain("(ChatGPT and Gemini asked 2×)");
     expect(OFFER.free).toContain(`${PRESETS.teaser.promptCount} buyer questions`);
-    // Not true until every number in the report links to its answers.
-    expect(Object.values(OFFER).join(" ")).not.toMatch(/every number links/i);
+    // "Every number links" is now true; tests/first-answers.test.ts guards that it stays true.
   });
   it("no page this stream owns still claims a 6th engine", async () => {
     const { readFileSync } = await import("node:fs");
