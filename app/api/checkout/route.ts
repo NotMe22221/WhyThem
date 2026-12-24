@@ -10,6 +10,7 @@ import { normalizeDomain } from "@/lib/domains";
 import { slugKey } from "@/lib/analysis/matcher";
 import { liveSlots, recentSlots } from "@/lib/slots";
 import { honouredPriceCents } from "@/lib/money";
+import { shownPriceCents } from "@/lib/price-token";
 import { dollars } from "@/lib/ladder";
 import { startAgencyCheckout } from "@/lib/agency-checkout";
 import { REF_COOKIE, REF_RE, recordReferral } from "@/lib/referrals";
@@ -27,8 +28,8 @@ const ReportBody = z.object({
   rerun: z.boolean().optional(),
   upgradeFrom: z.string().optional(),
   upgradeToken: z.string().optional(),
-  /** The product price the checkout page showed, in cents (honoured for a short while if the slot price moved up). */
-  shownCents: z.number().int().positive().max(1_000_000).optional(),
+  /** Server-signed proof of the price the checkout page showed (honoured for a short while if the slot price moved up). */
+  priceToken: z.string().max(300).optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
@@ -85,11 +86,12 @@ export async function POST(req: NextRequest) {
       : null;
   // Slot pricing: the server reads the live price from real sales at this moment (never the browser's number). The
   // price is then fixed in the Stripe session, so nobody pays more than Stripe shows them. If the price moved up while
-  // the buyer had our checkout page open, the price that page showed is honoured (bounded: see honouredPriceCents).
+  // the buyer had our checkout page open, the price that page showed is honoured, but only as vouched for by the
+  // page's signed price token (lib/price-token), never as a number the request sends.
   const [slots, recent] = await Promise.all([liveSlots(), recentSlots()]);
   const dfy = !!p.data.dfy && p.data.tier === "pro" && !up;
   const product = dfy ? "dfy" : p.data.tier;
-  const baseCents = honouredPriceCents(p.data.shownCents, recent[product].priceCents, slots[product].priceCents);
+  const baseCents = honouredPriceCents(shownPriceCents(p.data.priceToken, product), recent[product].priceCents, slots[product].priceCents);
   const credit = up ? await upgradeCreditCents(up, baseCents) : 0;
   const amount = baseCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
 

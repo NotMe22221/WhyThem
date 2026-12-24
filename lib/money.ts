@@ -114,11 +114,15 @@ export function commissionTargetCents(amountCents: number, refundedCents: number
   return Math.round(Math.max(0, amountCents - refundedCents) * rate);
 }
 
+/** How long a checkout page's price is honoured after the price moves up (lib/price-token signs it into the page). */
+export const PRICE_GRACE_MS = 30 * 60 * 1000;
+
 /**
  * Slot prices are fixed when the Stripe session is created, so a buyer never pays more than Stripe shows. On top of
- * that, if the price moved up while the buyer had our checkout page open, honour the price the page showed, but never
- * below what the product cost a short while ago (so a tampered request can't invent a discount) and never above the
- * live price.
+ * that, if the price moved up while the buyer had our checkout page open, honour the price the page showed.
+ * `shownCents` must come from a verified price token (lib/price-token: signed by the server when it rendered the page,
+ * under PRICE_GRACE_MS old), never from the request body as such. As a second guard it's still kept between what the
+ * product cost PRICE_GRACE_MS ago and the live price.
  */
 export function honouredPriceCents(shownCents: number | undefined, recentCents: number, liveCents: number) {
   if (shownCents == null || !Number.isFinite(shownCents)) return liveCents;

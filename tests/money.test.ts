@@ -145,6 +145,7 @@ describe("profit with disputes and missing fees", () => {
   });
 });
 
+// shownCents here is already verified (lib/price-token); tests/price-token.test.ts covers unsigned and forged prices.
 describe("slot price shown at checkout", () => {
   it("charges the live price when nothing was shown or nothing moved", () => {
     expect(honouredPriceCents(undefined, 4900, 7900)).toBe(7900);
