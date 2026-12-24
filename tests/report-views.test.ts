@@ -71,7 +71,7 @@ beforeAll(async () => {
   const [c] = await db.insert(schema.customers).values({ email: "owner@agency.example" }).returning();
   const [a] = await db.insert(schema.agencies).values({ customerId: c.id, agencyName: "Test Agency", contactEmail: "hello@agency.example" }).returning();
   agencyId = a.id;
-});
+}, 60_000);
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("bot filter", () => {

@@ -7,6 +7,7 @@ import { ScorecardPreview } from "@/components/marketing/ReportPreview";
 import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
 import { PRESETS } from "@/lib/pipeline/presets";
 import { packCredits } from "@/lib/money";
+import { WhiteLabelSample } from "./WhiteLabelSample";
 
 export const metadata = pageMeta({
   title: "White-label AI visibility (GEO) audits for agencies",
@@ -152,6 +153,8 @@ export default function AgenciesPage() {
         </div>
         <p className="mt-3 text-sm text-muted">Every pack includes Snapshots; the 25-pack also includes {packCredits("agency25").pro} Pro reports.</p>
       </section>
+
+      <WhiteLabelSample />
 
       <section id="packs" className="mt-24 scroll-mt-24" aria-labelledby="packs-h">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

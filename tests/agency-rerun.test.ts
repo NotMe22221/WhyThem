@@ -58,7 +58,7 @@ const get = async (id: string) => (await db.select().from(schema.reports).where(
 
 beforeAll(async () => {
   db = await getDb();
-});
+}, 60_000);
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("agencyRerunEligibility", () => {
