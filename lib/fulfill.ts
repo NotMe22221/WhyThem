@@ -49,6 +49,8 @@ type Meta = OrderMoneyMeta & {
   dfyFor?: string;
   proOrderId?: string;
   creditCents?: number;
+  /** On a Pro order: the Done-for-you upgrade order that holds it (claimDfyUpgrade). */
+  dfyOrderId?: string;
 };
 type EarlyDispute = { id: string; status: string; amount: number; pi: string; fees: number[] };
 const metaOf = (o: { metadata: unknown }) => (o.metadata ?? {}) as Meta;
@@ -313,9 +315,54 @@ async function queuePaidReport(order: Order, email: string) {
   ).catch((e) => console.error("[dup report alert]", e));
 }
 
+/** Done-for-you orders in these states hold the work for their report (a full refund or a failed payment frees it). */
+const DFY_HOLDS = ["paid", "partially_refunded", "disputed", "dev_unpaid"] as const;
+
+/**
+ * A Pro -> Done-for-you upgrade claims its Pro order, so one Pro payment is only ever upgraded once, even when two
+ * upgrade checkouts for the same report were both paid (Back + Pay again, a second tab, a recovery link): checkout
+ * only checks before payment. The claim is ONE conditional UPDATE of the Pro order's row, so two concurrent webhooks
+ * serialise on that row and only one wins. Returns the order holding the upgrade (this one, or the one already paid).
+ */
+async function claimDfyUpgrade(order: Order): Promise<string | null> {
+  const proOrderId = metaOf(order).proOrderId;
+  if (!proOrderId) return order.id;
+  const db = await getDb();
+  const O = schema.orders;
+  const holder = sql`${O.metadata}->>'dfyOrderId'`;
+  const won = await db
+    .update(O)
+    .set({ metadata: mergeMeta({ dfyOrderId: order.id }) })
+    .where(
+      and(
+        eq(O.id, proOrderId),
+        sql`(${holder} is null or ${holder} = ${order.id} or not exists (select 1 from orders h where h.id::text = ${holder} and h.status in (${sql.join(
+          DFY_HOLDS.map((x) => sql`${x}`),
+          sql`, `,
+        )})))`,
+      ),
+    )
+    .returning({ id: O.id });
+  if (won.length) return order.id;
+  const [pro] = await db.select({ metadata: O.metadata }).from(O).where(eq(O.id, proOrderId));
+  if (!pro) return order.id; // the Pro order is gone: nothing to claim against
+  return metaOf(pro).dfyOrderId ?? null;
+}
+
 async function startDfy(order: Order, email: string) {
   const db = await getDb();
   const O = schema.orders;
+  const meta = metaOf(order);
+  if (meta.dfyFor) {
+    const holder = await claimDfyUpgrade(order);
+    if (holder !== order.id) {
+      await sendAdminAlert(
+        `Second payment for one report: ${meta.domain ?? meta.dfyFor}`,
+        `Order ${order.id} (Done-for-you upgrade, $${(order.amountCents / 100).toFixed(2)}, ${order.stripePaymentIntentId ?? "no payment intent"}) was paid for report ${meta.dfyFor}, but that report's Pro payment was already upgraded to Done-for-you by order ${holder ?? "unknown"}.\n\nThe buyer paid twice. Refund this order in Stripe (no work was started for it).\n\nAdmin: ${appUrl}/admin`,
+      ).catch((e) => console.error("[dup dfy alert]", e));
+      return;
+    }
+  }
   const due = new Date(Date.now() + 7 * 86400e3).toISOString();
   const set = await db
     .update(O)
@@ -323,7 +370,6 @@ async function startDfy(order: Order, email: string) {
     .where(and(eq(O.id, order.id), sql`${O.metadata}->'dfy' is null`))
     .returning({ id: O.id });
   if (!set.length) return;
-  const meta = metaOf(order);
   const upgrade = meta.dfyFor
     ? `\nUpgrade from an existing Pro Report (report ${meta.dfyFor}, Pro payment of $${((meta.creditCents ?? 0) / 100).toFixed(2)} counted). No new run: work from that report (open it from /admin).`
     : "";

@@ -134,6 +134,8 @@ export function CheckoutFlow(props: {
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
       focusHeading.current = true;
       setDraft(data);
+      // The one-step path is done: if the buyer goes back to step 1 ("Change website"), show the form, not the drafting card.
+      setAuto(false);
       setPrompts(withKeys(data.prompts));
       setCompetitors(data.competitors);
       setShowAll(false);
@@ -263,7 +265,7 @@ export function CheckoutFlow(props: {
               </p>
             ) : props.upgrade ? (
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
-                <span className="font-medium text-foreground">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro.</span> Same competitors, 50 questions, 6 engines.
+                <span className="font-medium text-foreground">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro.</span> Same competitors, {OFFER.proShort}.
               </p>
             ) : (
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">Pick a report, tell us your site, then check the questions we&apos;ll ask AI before you pay.</p>
@@ -433,6 +435,7 @@ export function CheckoutFlow(props: {
               onClick={() => {
                 focusHeading.current = true;
                 setError(null);
+                setAuto(false);
                 setDraft(null);
               }}
             >

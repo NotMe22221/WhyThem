@@ -168,6 +168,41 @@ describe("Pro -> Done-for-you upgrade against the database", () => {
     expect(await dfyUpgradeFor(r.id, token)).toEqual({ blocked: "already_dfy" });
   });
 
+  it("two upgrade checkouts for one report that were both paid start the work once and flag the second for a refund", async () => {
+    const { r, proOrder } = await proReport();
+    // Both created while the other was still pending (Back + Pay again, a second tab): checkout let both through.
+    const a = await upgradeOrder(r.id, proOrder.id, 15000);
+    const b = await upgradeOrder(r.id, proOrder.id, 15000);
+    await Promise.all([onCheckoutCompleted(fakeStripe, session(a.id, 15000)), onCheckoutCompleted(fakeStripe, session(b.id, 15000))]);
+    const rows = await db.select().from(schema.orders).where(eq(schema.orders.reportId, r.id));
+    const started = rows.filter((o) => o.tier === "dfy" && (o.metadata as { dfy?: unknown }).dfy);
+    expect(started).toHaveLength(1);
+    expect(mocks.alerts.filter((x) => x.startsWith("New done-for-you order"))).toHaveLength(1);
+    expect(mocks.alerts.filter((x) => x.startsWith("Second payment for one report"))).toHaveLength(1);
+    const [pro] = await db.select().from(schema.orders).where(eq(schema.orders.id, proOrder.id));
+    expect((pro.metadata as { dfyOrderId?: string }).dfyOrderId).toBe(started[0].id);
+    expect(mocks.kickoffs).toEqual([]);
+
+    // Stripe redelivers the losing payment: still no work started, no second alert.
+    const loser = started[0].id === a.id ? b : a;
+    await onCheckoutCompleted(fakeStripe, session(loser.id, 15000));
+    expect(mocks.alerts.filter((x) => x.startsWith("Second payment for one report"))).toHaveLength(1);
+    expect(mocks.alerts.filter((x) => x.startsWith("New done-for-you order"))).toHaveLength(1);
+  });
+
+  it("an upgrade whose holder was fully refunded can be bought again", async () => {
+    const { r, proOrder } = await proReport();
+    const a = await upgradeOrder(r.id, proOrder.id, 15000);
+    await onCheckoutCompleted(fakeStripe, session(a.id, 15000));
+    await db.update(schema.orders).set({ status: "refunded", refundedCents: 15000 }).where(eq(schema.orders.id, a.id));
+    const b = await upgradeOrder(r.id, proOrder.id, 15000);
+    await onCheckoutCompleted(fakeStripe, session(b.id, 15000));
+    const [paidB] = await db.select().from(schema.orders).where(eq(schema.orders.id, b.id));
+    expect((paidB.metadata as { dfy?: unknown }).dfy).toBeTruthy();
+    expect(mocks.alerts.filter((x) => x.startsWith("New done-for-you order"))).toHaveLength(2);
+    expect(mocks.alerts.some((x) => x.startsWith("Second payment"))).toBe(false);
+  });
+
   it("a re-run of the same Pro payment can't buy Done-for-you a second time", async () => {
     const { r, proOrder } = await proReport();
     const o = await upgradeOrder(r.id, proOrder.id, 15000);

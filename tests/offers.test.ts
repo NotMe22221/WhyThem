@@ -63,4 +63,13 @@ describe("one honest offer description", () => {
     // Not true until every number in the report links to its answers.
     expect(Object.values(OFFER).join(" ")).not.toMatch(/every number links/i);
   });
+  it("no page this stream owns still claims a 6th engine", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const files = ["components/CheckoutFlow.tsx", "components/PricingCards.tsx", "app/pricing/page.tsx", "app/t/[id]/page.tsx", "app/page.tsx", "app/about/page.tsx", "lib/offer-copy.ts"];
+    for (const f of files) {
+      const src = readFileSync(join(process.cwd(), f), "utf8");
+      expect(src, f).not.toMatch(/\b(6|six)(th)? (AI )?engines?\b/i);
+    }
+  });
 });
