@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { structured } from "@/lib/llm";
 import type { BrandProfile, Competitor } from "./site";
-import { isPlural, withArticle } from "@/lib/analysis/grammar";
+import { isMass, isPlural, withArticle } from "@/lib/analysis/grammar";
 
 export type Intent = "recommendation" | "comparison" | "pricing" | "problem" | "branded";
 export type GeneratedPrompt = { text: string; intent: Intent };
@@ -93,7 +93,7 @@ export function templatePrompts(profile: BrandProfile, competitors: Competitor[]
         : [(i: number) => `How do the leading ${options} compare for ${icps[i % icps.length]}?`];
   const price = [(i: number) => `Most affordable ${cat} for ${icps[i % icps.length]}${area}`, (i: number) => `Cheapest ${cat} that ${plural ? "are" : "is"} still good for ${uses[i % uses.length]}`];
   const prob = [(i: number) => `How can ${icps[i % icps.length]} get better at ${uses[i % uses.length]}? Which tools help?`];
-  const brand = [() => (plural ? `Is ${profile.brandName} a good choice for ${cat}?` : `Is ${profile.brandName} a good ${cat}?`), () => `${profile.brandName} reviews and alternatives`];
+  const brand = [() => (plural || isMass(cat) ? `Is ${profile.brandName} a good choice for ${cat}?` : `Is ${profile.brandName} a good ${cat}?`), () => `${profile.brandName} reviews and alternatives`];
   const mix = intentMix(n, neutral);
   const out: GeneratedPrompt[] = [];
   const push = (fns: ((i: number) => string)[], k: number, intent: Intent) => {

@@ -14,6 +14,11 @@ export function isPlural(noun: string) {
   return /[a-z]s$/i.test(last);
 }
 
+/** Uncountable category names take no article: "CRM software", "marketing analytics". */
+export function isMass(noun: string) {
+  return /(software|ware|analytics|data|equipment|insurance|furniture|hosting)$/i.test(noun.trim());
+}
+
 /** "a" or "an" for a word, by sound for the common cases (an SEO tool, a UX agency, an hour, a unique…). */
 export function article(noun: string) {
   const w = noun.trim().split(/\s+/)[0] ?? "";
@@ -25,9 +30,9 @@ export function article(noun: string) {
   return /^[aeiou]/i.test(w) ? "an" : "a";
 }
 
-/** "a CRM software" → "a CRM software"; plural nouns get no article ("products and services"). */
+/** "an email tool"; plural and uncountable nouns get no article ("products and services", "CRM software"). */
 export function withArticle(noun: string) {
-  return isPlural(noun) ? noun : `${article(noun)} ${noun}`;
+  return isPlural(noun) || isMass(noun) ? noun : `${article(noun)} ${noun}`;
 }
 
 /** Removes repeated items (case-insensitive), keeping the first spelling and order. */

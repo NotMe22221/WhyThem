@@ -21,7 +21,8 @@ describe("grammar helpers", () => {
     expect(article("unified inbox")).toBe("a");
     expect(article("invoicing app")).toBe("an");
     expect(withArticle("products and services")).toBe("products and services");
-    expect(withArticle("accounting software")).toBe("an accounting software");
+    expect(withArticle("accounting software")).toBe("accounting software");
+    expect(withArticle("invoicing app")).toBe("an invoicing app");
   });
   it("de-duplicates domains", () => {
     expect(uniq(["g2.com", "G2.com", "capterra.com", "g2.com"])).toEqual(["g2.com", "capterra.com"]);
