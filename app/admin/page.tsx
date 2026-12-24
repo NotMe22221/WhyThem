@@ -10,8 +10,9 @@ import { io } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { adminPasswordOk, isAdmin, setAdminSession, signingReady } from "@/lib/session";
-import { createReport, kickoff, rateLimit } from "@/lib/reports";
+import { createReport, kickoff } from "@/lib/reports";
 import { clientKey } from "@/lib/guards";
+import { adminLoginAttempt } from "@/lib/admin-login";
 import { referralTotals } from "@/lib/referrals";
 import { normalizeDomain } from "@/lib/domains";
 
@@ -45,11 +46,10 @@ async function setDfyStatus(fd: FormData) {
 async function login(fd: FormData) {
   "use server";
   if (!env.ADMIN_PASSWORD || !signingReady()) redirect("/admin?e=config");
-  // Brute-force brake: 10 tries an hour per IP (or IPv6 /64), 50 an hour overall.
+  // Brute-force brake that only counts wrong passwords, so nobody can lock the owner out (see lib/admin-login.ts).
   const ip = clientKey({ headers: await headers() } as unknown as NextRequest);
-  const [okIp, okAll] = await Promise.all([rateLimit(`admin-login:ip:${ip}`, 10, 36e5), rateLimit("admin-login:all", 50, 36e5)]);
-  if (!okIp || !okAll) redirect("/admin?e=limit");
-  if (!adminPasswordOk(fd.get("password"))) redirect("/admin?e=wrong");
+  const result = await adminLoginAttempt(ip, adminPasswordOk(fd.get("password")));
+  if (result !== "ok") redirect(`/admin?e=${result}`);
   await setAdminSession();
   redirect("/admin");
 }
