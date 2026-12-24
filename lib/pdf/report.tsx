@@ -9,6 +9,8 @@ import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
 import { safeFetch } from "@/lib/http";
+import { fullReportLabel } from "@/lib/plan-free";
+import { brandedSentence, engineName, engineShortName, headlineNumbers, headlineSentence, pts, reportExtras, scoreParts, sortEngines, type AnswerStats } from "@/lib/report-numbers";
 
 /* A real, paper-first PDF of the report, built from the stored report data (no headless browser).
    Fonts are bundled (see next.config outputFileTracingIncludes), so it renders the same everywhere. */
@@ -37,8 +39,8 @@ const clean = (s: unknown) =>
     .replace(/[\u2713\u2714]/g, "yes")
     .replace(/[\u2715\u2716\u2717]/g, "no")
     .replace(/[^\u0009\u000A\u000D\u0020-\u024F\u0370-\u03FF\u0400-\u04FF\u2000-\u206F\u20A0-\u20CF\u2100-\u214F\u2190-\u21FF]/g, "");
-const label = (e: string) => ENGINE_LABELS[e as EngineId]?.label ?? e;
-const short = (e: string) => ENGINE_LABELS[e as EngineId]?.short ?? e;
+const label = engineName;
+const short = engineShortName;
 const fmtDate = (d: Date | string) => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 const scoreColor = (s: number) => (s >= 60 ? "#0F766E" : s >= 35 ? C.amber : C.red);
 
@@ -121,11 +123,22 @@ function StatusDot({ status, hygiene }: { status: string; hygiene?: boolean }) {
 export type PdfLinks = { report?: string; answers?: string; plan?: string };
 export type PdfImage = { data: Buffer; format: "png" | "jpg" };
 
-function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: PdfLinks; previous?: ViewReport; agencyLogo?: PdfImage }) {
+function ReportDoc({ r, links, previous, agencyLogo, stats }: { r: ViewReport; links: PdfLinks; previous?: ViewReport; agencyLogo?: PdfImage; stats?: AnswerStats | null }) {
   const m = r.metrics;
   const brand = clean(m.site.brandName);
-  const engines = m.usableEngines;
-  const allEngines = Object.keys(m.engines);
+  const engines = sortEngines(m.usableEngines);
+  const allEngines = sortEngines(Object.keys(m.engines));
+  const x = reportExtras(m);
+  const h = headlineNumbers(m, stats);
+  const lead = headlineSentence(h, m.site.brandName);
+  const brandedLine = brandedSentence(h);
+  const score = scoreParts(m);
+  const unbranded = m.prompts.filter((p) => p.intent !== "branded");
+  const branded = m.prompts.filter((p) => p.intent === "branded");
+  // White-label PDFs go to the agency's client: never WhyThem's product names.
+  const full = fullReportLabel(r.whiteLabel);
+  const lockedIn = (what: string, plural = false) =>
+    r.whiteLabel ? `${what}: available in the full audit. Ask ${clean(r.whiteLabel.agencyName || "your agency")}.` : `${what} ${plural ? "are" : "is"} included in the Pro Report.`;
   const rivals = m.brands.filter((b) => !b.isTarget);
   const me = m.brands.find((b) => b.isTarget);
   const maxSov = Math.max(...m.brands.map((b) => b.sov), 0.0001);
@@ -134,7 +147,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
   const accent = wl?.primaryColor ?? m.site.primaryColor ?? "#0F766E";
   const when = r.completedAt ?? r.createdAt;
   const siteRead = m.site.usedContextDev || m.site.pages.length > 0 || Number(m.site.urlInventory.total ?? 0) > 0;
-  const outreach = isPro ? m.outreach : m.outreach.slice(0, 8);
+  const outreach = isPro ? x.outreach : x.outreach.slice(0, 8);
   const by = wl?.agencyName ? clean(wl.agencyName) : "WhyThem";
   const title = `${brand}: AI visibility report`;
 
@@ -161,7 +174,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
           {r.domain} · {clean(m.site.category)} · {fmtDate(when)}
         </Text>
         <Text style={[s.small, { marginTop: 2 }]}>
-          {engines.length} AI engines · {m.overall.promptsTotal} buyer questions · {m.overall.answersTotal} AI answers analysed · {isPro ? "Pro Report" : "Snapshot"}
+          {engines.length} AI engines · {m.overall.promptsTotal} buyer questions · {m.overall.answersTotal} AI answers analysed{wl ? "" : ` · ${isPro ? "Pro Report" : "Snapshot"}`}
         </Text>
         {r.demo ? (
           <Text style={{ marginTop: 8, backgroundColor: "#FEF3C7", color: "#78350F", padding: 6, borderRadius: 4, fontSize: 8 }}>
@@ -188,13 +201,28 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
               <Text style={s.small}>AI Visibility Score</Text>
             </View>
             <View style={[s.card, { flex: 1 }]}>
-              <Text style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.25 }}>{clean(r.summary.headline)}</Text>
-              <Text style={[s.muted, { marginTop: 5 }]}>{clean(r.summary.summary)}</Text>
+              {lead ? (
+                <>
+                  <Text style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.25 }}>{clean(lead)}</Text>
+                  {brandedLine ? <Text style={[s.small, { marginTop: 3 }]}>{brandedLine}</Text> : null}
+                  <Text style={[s.muted, { marginTop: 5 }]}>
+                    {r.summary.headline ? <Text style={{ color: C.ink, fontWeight: 600 }}>{clean(r.summary.headline.replace(/\.?\s*$/, "."))} </Text> : null}
+                    {clean(r.summary.summary)}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.25 }}>{clean(r.summary.headline)}</Text>
+                  <Text style={[s.muted, { marginTop: 5 }]}>{clean(r.summary.summary)}</Text>
+                </>
+              )}
               <View style={[s.row, { gap: 6, marginTop: 9 }]}>
                 {[
-                  ["Mentioned in", pct(m.overall.mentionRate), "of AI answers"],
+                  ["Mentioned in", pct(m.overall.mentionRate), `of AI answers (average of ${h.raw.engines} engine rates). Raw: ${h.raw.mentioned} of ${h.raw.answers}.`],
                   ["Share of voice", pct(m.overall.sov), `vs ${clean(rivals[0]?.name ?? "leader")} ${pct(rivals[0]?.sov)}`],
-                  ["Questions won", `${m.overall.promptsWon}/${m.overall.promptsTotal}`, "most-mentioned brand"],
+                  h.unbranded && h.branded
+                    ? ["Questions won", `${h.unbranded.won}/${h.unbranded.questions}`, `that don't name you. Plus ${h.branded.won} of ${h.branded.questions} that do.`]
+                    : ["Questions won", `${m.overall.promptsWon}/${m.overall.promptsTotal}`, "most-mentioned brand"],
                 ].map(([l, v, sub]) => (
                   <View key={l} style={{ flex: 1, backgroundColor: C.soft, borderRadius: 5, padding: 7 }}>
                     <Text style={s.small}>{l}</Text>
@@ -226,6 +254,22 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
                 </View>
               );
             })}
+          </View>
+
+          <View style={[s.card, { marginTop: 8 }]} wrap={false}>
+            <Text style={s.eyebrow}>How we got {r.score}</Text>
+            <View style={[s.row, { flexWrap: "wrap", marginTop: 3 }]}>
+              {score.parts.map((p) => (
+                <View key={p.key} style={{ width: "20%", paddingRight: 6, marginTop: 3 }}>
+                  <Text style={{ fontSize: 7.5, fontWeight: 600 }}>{p.label}</Text>
+                  <Text style={{ fontSize: 10, fontWeight: 600, marginTop: 1 }}>
+                    {pts(p.points)} <Text style={{ fontSize: 7, color: C.muted, fontWeight: 400 }}>of {p.max}</Text>
+                  </Text>
+                  <Text style={s.small}>{clean(p.detail)}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={[s.small, { marginTop: 4 }]}>Total {score.total} of 100 (rounded). Same formula and weights as in the Methodology section; engines weighted equally.</Text>
           </View>
 
           <View style={[s.row, { gap: 10, marginTop: 8 }]} wrap={false}>
@@ -280,25 +324,46 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
           ))}
           <Text style={s.h3}>Facts AI gets wrong</Text>
           {!isPro ? (
-            <Text style={[s.muted, { marginTop: 3 }]}>The fact-check of what AI says about you is included in the Pro Report.</Text>
-          ) : m.factErrors.length ? (
+            <Text style={[s.muted, { marginTop: 3 }]}>{lockedIn("The fact-check of what AI says about you")}</Text>
+          ) : x.factErrors.length ? (
             <View style={{ marginTop: 4 }}>
               <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
                 <Text style={[s.th, { flex: 1 }]}>What AI said</Text>
                 <Text style={[s.th, { flex: 1 }]}>What your site says</Text>
                 <Text style={[s.th, { width: 60 }]}>Engine</Text>
               </View>
-              {m.factErrors.map((f, i) => (
-                <View key={i} style={s.trow} wrap={false}>
-                  <Text style={[s.td, { flex: 1 }]}>{clean(f.claim)}</Text>
-                  <Text style={[s.td, { flex: 1 }]}>{clean(f.truth)}</Text>
-                  <Text style={[s.td, { width: 60, color: C.muted }]}>{short(f.engine)}</Text>
-                </View>
-              ))}
+              {x.factErrors.map((f, i) => {
+                const src = f.siteUrl ?? f.sourceUrl;
+                return (
+                  <View key={i} style={s.trow} wrap={false}>
+                    <Text style={[s.td, { flex: 1 }]}>{clean(f.claim)}</Text>
+                    <View style={[s.td, { flex: 1 }]}>
+                      <Text>{f.siteQuote ? `“${clean(f.siteQuote)}”` : clean(f.truth)}</Text>
+                      {src ? (
+                        <Link src={src} style={[s.small, { color: C.muted }]}>
+                          {clean(src.replace(/^https?:\/\/(www\.)?/, ""))}
+                        </Link>
+                      ) : null}
+                    </View>
+                    <Text style={[s.td, { width: 60, color: C.muted }]}>{short(f.engine)}</Text>
+                  </View>
+                );
+              })}
             </View>
           ) : (
-            <Text style={[s.muted, { marginTop: 3 }]}>We didn&apos;t find clear factual errors in what AI said about you.</Text>
+            <Text style={[s.muted, { marginTop: 3 }]}>We didn&apos;t find claims that your site contradicts.</Text>
           )}
+          {isPro && x.unconfirmedClaims.length ? (
+            <View style={{ marginTop: 6 }} wrap={false}>
+              <Text style={s.h3}>Claims AI makes that your site doesn&apos;t confirm</Text>
+              <Text style={[s.small, { marginTop: 2 }]}>Not wrong, just not stated on your site. If a claim is true, state it on your site so AI can quote you.</Text>
+              {x.unconfirmedClaims.map((c, i) => (
+                <Text key={i} style={[s.body, { marginTop: 3 }]}>
+                  - {clean(c.claim)} <Text style={{ color: C.muted, fontSize: 7.5 }}>({short(c.engine)})</Text>
+                </Text>
+              ))}
+            </View>
+          ) : null}
         </Section>
 
         {/* glue={false}: a table can span pages, so it can't be glued to the title (which would make it unbreakable). */}
@@ -350,26 +415,46 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
                 </Text>
               ))}
             </View>
-            {m.prompts.map((p) => (
-              <View key={p.id} style={s.trow} wrap={false}>
-                <Text style={[s.td, { flex: 1 }]}>
-                  {clean(p.text)} <Text style={{ fontSize: 6, color: C.faint }}>{p.intent.toUpperCase()}</Text>
-                </Text>
-                <Text style={[s.td, { width: 70, fontWeight: p.winnerIsTarget ? 600 : 400, color: p.winnerIsTarget ? accent : C.ink }]}>{clean(p.winner ?? "-")}</Text>
-                {engines.map((e) => {
-                  const c = p.perEngine[e];
-                  return (
-                    <View key={e} style={{ width: 38, paddingHorizontal: 4 }}>
-                      {c ? c.total === 0 && c.noResult ? <Text style={[s.small, { fontSize: 6, textAlign: "center" }]}>no AIO</Text> : <Cell k={c.mentioned} n={c.total} /> : <Text style={s.small}>-</Text>}
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
+            {[
+              { title: unbranded.length && branded.length ? "Questions that don't name you" : null, rows: unbranded },
+              { title: "Questions that name you (wins here are expected)", rows: branded },
+            ]
+              .filter((g) => g.rows.length)
+              .flatMap((g) => [
+                g.title ? (
+                  <View key={`g-${g.title}`} style={[s.trow, { backgroundColor: C.soft }]} wrap={false} minPresenceAhead={30}>
+                    <Text style={[s.th, { color: C.ink }]}>
+                      {g.title} · {g.rows.length}
+                    </Text>
+                  </View>
+                ) : null,
+                ...g.rows.map((p) => (
+                  <View key={p.id} style={s.trow} wrap={false}>
+                    <Text style={[s.td, { flex: 1 }]}>
+                      {clean(p.text)} <Text style={{ fontSize: 6, color: C.faint }}>{p.intent === "branded" ? "ABOUT YOU" : p.intent.toUpperCase()}</Text>
+                    </Text>
+                    <Text style={[s.td, { width: 70, fontWeight: p.winnerIsTarget ? 600 : 400, color: p.winnerIsTarget ? accent : C.ink }]}>
+                      {clean(p.winner ?? "-")}
+                      {p.winnerIsTarget && p.intent === "branded" ? <Text style={{ fontSize: 6, color: C.faint, fontWeight: 400 }}> (expected)</Text> : null}
+                    </Text>
+                    {engines.map((e) => {
+                      const c = p.perEngine[e];
+                      return (
+                        <View key={e} style={{ width: 38, paddingHorizontal: 4 }}>
+                          {c ? c.total === 0 && c.noResult ? <Text style={[s.small, { fontSize: 6, textAlign: "center" }]}>no AIO</Text> : <Cell k={c.mentioned} n={c.total} /> : <Text style={[s.small, { textAlign: "center" }]}>-</Text>}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )),
+              ])}
           </View>
+          <Text style={[s.small, { marginTop: 5 }]}>
+            &quot;-&quot; not answered: the engine was unavailable or gave no answer for this question. &quot;no AIO&quot;: Google showed no AI Overview. Neither is counted in any rate.
+          </Text>
           {links.answers ? (
-            <Text style={[s.small, { marginTop: 6 }]}>
-              Every raw AI answer and its sources: <Link src={links.answers} style={s.link}>open online</Link>
+            <Text style={[s.small, { marginTop: 4 }]}>
+              Every raw AI answer and its sources, filterable by question, engine and brand: <Link src={links.answers} style={s.link}>open online</Link>
             </Text>
           ) : null}
         </Section>
@@ -408,6 +493,7 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
                   <Text style={s.small}>
                     {o.domain} · {SOURCE_LABELS[o.type as SourceType] ?? o.type}
                   </Text>
+                  {o.note ? <Text style={[s.small, { color: C.amber }]}>{clean(o.note)}</Text> : null}
                 </View>
                 <Text style={[s.td, { width: 92 }]}>
                   {o.competitorsMentioned
@@ -415,15 +501,44 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
                     .map((k) => clean(m.brands.find((b) => b.key === k)?.name ?? k))
                     .join(", ") || "-"}
                 </Text>
-                <Text style={[s.td, { width: 100, color: C.muted }]}>
-                  {o.engines.map(short).join(", ")} ({o.citations}x)
-                </Text>
+                <View style={[s.td, { width: 100 }]}>
+                  <Text style={{ color: C.ink }}>{o.citations}×</Text>
+                  <Text style={{ color: C.muted }}>{sortEngines(o.engines).map(short).join(", ")}</Text>
+                </View>
                 <Text style={[s.td, { width: 92, fontWeight: 600 }]}>{clean(o.action)}</Text>
               </View>
             ))}
           </View>
-          {m.outreach.length === 0 ? <Text style={[s.muted, { marginTop: 4 }]}>No frequently cited third-party pages left you out.</Text> : null}
-          {!isPro && m.outreach.length > 8 ? <Text style={[s.small, { marginTop: 5 }]}>{m.outreach.length - 8} more pages are listed in the Pro Report.</Text> : null}
+          {x.outreach.length === 0 ? <Text style={[s.muted, { marginTop: 4 }]}>No frequently cited third-party pages left you out.</Text> : null}
+          {!isPro && x.outreach.length > 8 ? <Text style={[s.small, { marginTop: 5 }]}>{x.outreach.length - 8} more pages are listed in {full}.</Text> : null}
+          {x.competitorPages.length ? (
+            <View style={{ marginTop: 10 }}>
+              <View wrap={false} minPresenceAhead={60}>
+                <Text style={s.h3}>Competitor pages AI trusts: study these, don&apos;t pitch them</Text>
+                <Text style={[s.small, { marginTop: 2, marginBottom: 4 }]}>Your competitors&apos; own pages that AI keeps citing. See what they say that you don&apos;t.</Text>
+              </View>
+              <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
+                <Text style={[s.th, { flex: 1 }]}>Competitor page</Text>
+                <Text style={[s.th, { width: 92 }]}>Brand</Text>
+                <Text style={[s.th, { width: 100 }]}>Cited by</Text>
+              </View>
+              {x.competitorPages.map((c) => (
+                <View key={c.url} style={[s.trow, { alignItems: "flex-start" }]} wrap={false}>
+                  <View style={[s.td, { flex: 1 }]}>
+                    <Link src={c.url} style={{ color: C.ink, fontWeight: 600, fontSize: 7.8, textDecoration: "none" }}>
+                      {clean(c.title || c.domain)}
+                    </Link>
+                    <Text style={s.small}>{c.domain}</Text>
+                  </View>
+                  <Text style={[s.td, { width: 92 }]}>{clean(c.brand)}</Text>
+                  <View style={[s.td, { width: 100 }]}>
+                    <Text style={{ color: C.ink }}>{c.citations}×</Text>
+                    <Text style={{ color: C.muted }}>{sortEngines(c.engines).map(short).join(", ")}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </Section>
 
         <Section n={6} title="Technical checks" intro="Pass/fail gates that can stop AI engines from reading or quoting your site. Optional items have no proven effect on AI citations.">
@@ -481,7 +596,17 @@ function ReportDoc({ r, links, previous, agencyLogo }: { r: ViewReport; links: P
         </Section>
 
         <Section n={8} glue={false} title="Fix kit" intro="Ready-to-paste assets drafted from your own site's facts. Review before publishing.">
-          {isPro && r.fixkit ? <FixKit kit={r.fixkit} /> : <Text style={s.muted}>{isPro ? "The fix kit couldn't be generated for this run. It will be included in your free re-run." : "The drafted FAQ, comparison page, facts page and pitch emails are included in the Pro Report."}</Text>}
+          {isPro && r.fixkit ? (
+            <FixKit kit={r.fixkit} />
+          ) : (
+            <Text style={s.muted}>
+              {!isPro
+                ? lockedIn("The drafted FAQ, comparison page, facts page and pitch emails", true)
+                : x.fixkitPending
+                  ? "The fix kit is still being drafted. It will appear in the online report automatically (usually within a few hours)."
+                  : "The fix kit couldn't be drafted for this report."}
+            </Text>
+          )}
         </Section>
 
         <Section n={9} title="Your 30/60/90-day plan" intro="Quick wins first, then the higher-impact off-site work that takes longer. Within each phase, fixes are ranked by strength of evidence.">
@@ -621,7 +746,7 @@ function ChangesBlock({ now, before }: { now: ViewReport; before: ViewReport }) 
     const v = points ? Math.round(x) - Math.round(y) : Math.round(x * 100) - Math.round(y * 100);
     return { v, txt: `${v > 0 ? "+" : ""}${v}${points ? "" : " pts"}`, color: v > 0 ? C.green : v < 0 ? C.red : C.muted };
   };
-  const engines = Object.keys(m.engines).filter((e) => m.engines[e]?.answers && b.engines[e]?.answers);
+  const engines = sortEngines(Object.keys(m.engines)).filter((e) => m.engines[e]?.answers && b.engines[e]?.answers);
   const rows: [string, string, string, ReturnType<typeof d>][] = [
     ["AI Visibility Score", String(before.score), String(now.score), d(now.score, before.score, true)],
     ["Mentioned in", pct(b.overall.mentionRate), pct(m.overall.mentionRate), d(m.overall.mentionRate, b.overall.mentionRate)],
@@ -662,7 +787,7 @@ export async function fetchPdfImage(url?: string | null): Promise<PdfImage | und
   return { data, format: isPng ? "png" : "jpg" };
 }
 
-export async function renderReportPdf(r: ViewReport, opts: { links: PdfLinks; previous?: ViewReport; agencyLogo?: PdfImage }) {
+export async function renderReportPdf(r: ViewReport, opts: { links: PdfLinks; previous?: ViewReport; agencyLogo?: PdfImage; stats?: AnswerStats | null }) {
   registerFonts();
-  return renderToBuffer(<ReportDoc r={r} links={opts.links} previous={opts.previous} agencyLogo={opts.agencyLogo} />);
+  return renderToBuffer(<ReportDoc r={r} links={opts.links} previous={opts.previous} agencyLogo={opts.agencyLogo} stats={opts.stats} />);
 }

@@ -19,6 +19,7 @@ import {
   sortEngines,
   type AnswerStats,
   type AnswersFilter,
+  type OutreachRow,
 } from "@/lib/report-numbers";
 import { Bar, Cell, Light, ScoreDial, Section, TableRegion, cellColor, engineLabel, engineShort } from "./parts";
 import { ReportNav } from "@/components/app/ReportNav";
@@ -120,7 +121,7 @@ export function FullReport({
   const brandName = (k: string) => (k === "target" ? brand : (m.brands.find((b) => b.key === k)?.name ?? k));
   const dfy =
     dfyHref && isPro && !wl ? (
-      <DfyCard href={dfyHref} brand={brand} rival={rivals[0]?.name} pages={[...new Set(outreach.filter((o) => !o.note).map((o) => o.domain.replace(/^www\./, "")))].slice(0, 5)} />
+      <DfyCard href={dfyHref} brand={brand} rival={rivals[0]?.name} pages={dfyTargets(outreach)} />
     ) : null;
 
   return (
@@ -1095,6 +1096,13 @@ export function FullReport({
   );
 }
 
+/** The pages a Done-for-you order would pitch: list, review and editorial pages (no vendor's own list), up to 5, by title. */
+function dfyTargets(outreach: OutreachRow[]): string[] {
+  const pitchable = new Set(["listicle", "review", "news", "social", "qa"]);
+  const short = (t: string) => (t.length > 48 ? `${t.slice(0, 46).trimEnd()}…` : t);
+  return [...new Set(outreach.filter((o) => !o.note && pitchable.has(o.type)).map((o) => short(o.title || o.domain)))].slice(0, 5);
+}
+
 function Winner({ p, brand }: { p: ViewReport["metrics"]["prompts"][number]; brand: string }) {
   if (!p.winner) return <span className="text-muted">—</span>;
   if (!p.winnerIsTarget) return <span>{p.winner}</span>;
@@ -1139,14 +1147,15 @@ function Locked({ text, cta }: { text: string; cta?: { href: string; label: stri
 
 /** Pro to Done-for-you: shown to the owner of a (non-white-label) Pro report, under the outreach list and the fix kit. */
 function DfyCard({ href, brand, rival, pages }: { href: string; brand: string; rival?: string; pages: string[] }) {
-  const what = [rival ? `your ${brand} vs ${rival} page and FAQ` : `your comparison page and FAQ`];
-  const pitch = pages.length ? `, and pitch ${pages.length === 1 ? pages[0] : `${pages.slice(0, -1).join(", ")} and ${pages[pages.length - 1]}`}` : "";
+  const what = rival ? `your ${brand} vs ${rival} page and FAQ` : "your comparison page and FAQ";
+  const quoted = pages.map((p) => `\u201c${p}\u201d`);
+  const pitch = quoted.length ? `, and pitch ${quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`}` : "";
   return (
     <div className="no-print card flex flex-col gap-4 border-foreground/15 bg-stone-50 p-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 text-sm">
         <p className="font-semibold">Rather we do it?</p>
         <p className="mt-1 text-muted">
-          We&apos;ll write {what[0]}
+          We&apos;ll write {what}
           {pitch} within 7 days. Your Pro payment counts toward the price.
         </p>
         <p className="mt-1 text-xs text-muted">{GUARANTEE.dfy}</p>

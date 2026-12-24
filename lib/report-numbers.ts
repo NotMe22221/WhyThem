@@ -334,7 +334,7 @@ export function scoreParts(m: StoredMetrics): {
           ? "not mentioned, so no points"
           : o.sentiment == null
             ? "no tone measured: counted as neutral"
-            : `${o.sentiment >= 0.35 ? "positive" : o.sentiment < -0.15 ? "negative" : "neutral"} (${o.sentiment.toFixed(2)} on −1 to 1)`,
+            : `${o.sentiment >= 0.35 ? "positive" : o.sentiment < -0.15 ? "negative" : "neutral"} (${o.sentiment.toFixed(2)} on a -1 to 1 scale)`,
       points: SCORE_WEIGHTS.sentiment * (o.mentionRate > 0 ? sentNorm : 0) * 100,
       max: SCORE_WEIGHTS.sentiment * 100,
     },

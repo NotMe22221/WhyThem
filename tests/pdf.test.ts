@@ -44,4 +44,26 @@ describe("PDF report", () => {
     const pdf = await renderReportPdf(view({ kind: "snapshot", whiteLabel: { agencyName: "Acme Agency", bookingUrl: "https://acme.example/book", showPoweredBy: false } }), { links: {} });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   }, 30_000);
+
+  it("renders the new evidence fields, branded questions and answer stats", async () => {
+    const v = view();
+    const m = v.metrics as never as Record<string, unknown>;
+    const withNew = view({
+      metrics: {
+        ...v.metrics,
+        prompts: [
+          ...v.metrics.prompts,
+          { id: "p2", text: "Is Us any good?", intent: "branded", winner: "Us", winnerIsTarget: true, perEngine: { chatgpt_app: { mentioned: 1, total: 1, noResult: 0 } } },
+        ],
+        outreach: [{ ...(m.outreach as object[])[0], note: "Vendor's own list: low odds" }],
+        factErrors: [{ claim: "Us costs $99/month.", truth: "Pricing starts at $29/month.", engine: "chatgpt_app", sourceUrl: null, siteQuote: "Plans start at $29 per month.", siteUrl: "https://us.com/pricing" }],
+        unconfirmedClaims: [{ claim: "Us has a mobile app.", engine: "claude_api" }],
+        competitorPages: [{ url: "https://rival.com", title: "Visit Rival", domain: "rival.com", brand: "Rival", citations: 171, engines: ["claude_api", "chatgpt_app"] }],
+        fixkitPending: true,
+      } as never,
+    });
+    const stats = { branded: { chatgpt_app: { answers: 1, mentions: { target: 1 }, recs: {} } }, unbranded: { chatgpt_app: { answers: 1, mentions: { rival: 1 }, recs: { rival: 1 } } } };
+    const pdf = await renderReportPdf(withNew, { links: { report: "https://www.whythem.dev/r/r1?s=x", answers: "https://www.whythem.dev/r/r1/answers?s=x" }, stats });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  }, 30_000);
 });
