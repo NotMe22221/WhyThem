@@ -57,3 +57,32 @@ describe("agenciesForEmail", () => {
     expect(await m.agenciesForEmail("colleague@team.com")).toEqual([own, older]);
   });
 });
+
+describe("agencyNameFromDomain", () => {
+  it("turns a domain slug into a readable name", async () => {
+    const { agencyNameFromDomain } = await import("@/lib/agency-auth");
+    expect(agencyNameFromDomain("brightpixelseo.com")).toBe("Brightpixel SEO");
+    expect(agencyNameFromDomain("north-star-digital.co.uk")).toBe("North Star Digital");
+    expect(agencyNameFromDomain("www.acmemarketing.io")).toBe("Acme Marketing");
+    expect(agencyNameFromDomain("bluefoxdigitalmedia.com")).toBe("Bluefox Digital Media");
+    expect(agencyNameFromDomain("seo.com")).toBe("SEO");
+    expect(agencyNameFromDomain("ogilvy.com")).toBe("Ogilvy");
+    expect(agencyNameFromDomain("web.dev")).toBe("Web");
+  });
+});
+
+describe("brand setup gate", () => {
+  it("is open once the agency confirmed its branding, or already ran a report", async () => {
+    const { brandSetupDone, markBrandConfirmed } = await import("@/lib/agency-auth");
+    const fresh = await agency({ domain: "fresh-gate.com" });
+    const other = await agency({ domain: "other-gate.com" });
+    expect(await brandSetupDone(fresh)).toBe(false);
+    await markBrandConfirmed(other); // another agency's confirmation doesn't count
+    expect(await brandSetupDone(fresh)).toBe(false);
+    await markBrandConfirmed(fresh);
+    expect(await brandSetupDone(fresh)).toBe(true);
+    const veteran = await agency({ domain: "veteran-gate.com" });
+    await m.db.insert(m.schema.reports).values({ kind: "snapshot", domain: "client.com", accessToken: "tok-veteran", agencyId: veteran });
+    expect(await brandSetupDone(veteran)).toBe(true);
+  });
+});

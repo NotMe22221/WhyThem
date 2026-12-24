@@ -33,6 +33,34 @@ export async function trialsToday() {
   return n;
 }
 
+const ACRONYMS = new Set(["seo", "sem", "ppc", "pr", "ai", "ux", "ui", "hq", "b2b", "cro", "smm", "gtm", "geo", "aeo"]);
+// Words agency names often end with ("brightpixelseo" -> "Brightpixel SEO"). Longest first so "marketing" beats "ing".
+const SUFFIXES = ["marketing", "consulting", "solutions", "creative", "partners", "digital", "studios", "agency", "studio", "design", "growth", "media", "group", "labs", "lab", "web", "seo", "sem", "ppc", "hq", "pr", "co"];
+
+/**
+ * A readable fallback agency name from its domain, used when the brand lookup has no name:
+ * "brightpixelseo.com" -> "Brightpixel SEO", "north-star-digital.co.uk" -> "North Star Digital". The agency confirms or
+ * edits it in the dashboard's setup card before its first report.
+ */
+export function agencyNameFromDomain(domain: string): string {
+  const label = domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[./]/)[0] ?? "";
+  const words: string[] = [];
+  for (const part of label.split(/[-_]+/).filter(Boolean)) {
+    const tail: string[] = [];
+    let rest = part;
+    // Peel at most two known endings, keeping at least 3 letters in front ("seo" alone stays "SEO").
+    for (let i = 0; i < 2; i++) {
+      const suf = SUFFIXES.find((x) => rest.length - x.length >= 3 && rest.endsWith(x));
+      if (!suf) break;
+      tail.unshift(suf);
+      rest = rest.slice(0, -suf.length);
+    }
+    words.push(rest, ...tail);
+  }
+  const name = words.map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+  return name || domain;
+}
+
 export type LinkPayload = { kind: "trial"; domain: string };
 
 export async function createAgencyLink(args: { email: string; agencyId?: string | null; payload?: LinkPayload; ttlMs: number }) {
@@ -99,7 +127,7 @@ async function createTrialAgencyFor(email: string, domain: string): Promise<stri
     .insert(schema.agencies)
     .values({
       customerId: customer?.id ?? null,
-      agencyName: brand?.name ?? domain.split(".")[0],
+      agencyName: brand?.name?.trim() || agencyNameFromDomain(domain),
       domain,
       logoUrl: brandLogo(brand) ?? null,
       primaryColor: brandPrimaryColor(brand) ?? "#111827",
@@ -138,4 +166,26 @@ export async function agenciesForEmail(email: string): Promise<string[]> {
     .orderBy(desc(owner), asc(A.createdAt))
     .limit(5);
   return rows.map((r) => r.id);
+}
+
+/**
+ * First-run branding: an agency confirms its name, logo/booking link and colour once, before its first report
+ * (whiteLabel is copied onto each report when it's created, so a report run on the default branding keeps it).
+ * Stored as an event (no schema change). Agencies that already ran a report count as set up.
+ */
+export async function brandSetupDone(agencyId: string): Promise<boolean> {
+  const db = await getDb();
+  const [confirmed] = await db
+    .select({ id: schema.events.id })
+    .from(schema.events)
+    .where(and(eq(schema.events.name, "agency_brand_confirmed"), sql`${schema.events.props}->>'agencyId' = ${agencyId}`))
+    .limit(1);
+  if (confirmed) return true;
+  const [report] = await db.select({ id: schema.reports.id }).from(schema.reports).where(eq(schema.reports.agencyId, agencyId)).limit(1);
+  return !!report;
+}
+
+export async function markBrandConfirmed(agencyId: string) {
+  const db = await getDb();
+  await db.insert(schema.events).values({ name: "agency_brand_confirmed", props: { agencyId } });
 }

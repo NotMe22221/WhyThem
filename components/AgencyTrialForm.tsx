@@ -1,7 +1,7 @@
 "use client";
 import { useId, useRef, useState } from "react";
 
-/** Free trial: one white-label report on a prospect, no card. */
+/** Free trial: 1 white-label Snapshot plus 5 quick checks for prospects, no card. */
 export function AgencyTrialForm() {
   const id = useId();
   const emailRef = useRef<HTMLInputElement>(null);
@@ -16,8 +16,9 @@ export function AgencyTrialForm() {
       <div className="card p-6" role="status">
         <p className="font-semibold">Check your inbox</p>
         <p className="mt-1 text-[15px] text-muted">
-          We sent a link to confirm your email (it works for 24 hours). Your free white-label report will be ready in your agency dashboard as soon as you
-          confirm: run it on a prospect you&apos;re pitching. If your agency already has an account, the email tells you how to sign in instead.
+          We sent a link to confirm your email (it works for 24 hours). Confirm it to open your agency dashboard, add your logo and booking link, then run
+          your free white-label Snapshot and 5 quick checks on prospects you&apos;re pitching. If your agency already has an account, the email tells you how to
+          sign in instead.
         </p>
       </div>
     );
@@ -77,7 +78,7 @@ export function AgencyTrialForm() {
         </div>
         <input className="hidden" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} aria-hidden />
         <button className="btn-accent w-full sm:col-span-2 lg:col-span-1 lg:w-auto" disabled={state === "busy"}>
-          {state === "busy" ? "Sending…" : "Get my free report"}
+          {state === "busy" ? "Sending…" : "Start free trial"}
         </button>
       </div>
       <p className="field-help mt-3">No card. Use your agency email; we&apos;ll email you a confirm link.</p>

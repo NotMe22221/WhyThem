@@ -4,7 +4,9 @@ import { AgencyBuyForm } from "@/components/AgencyBuyForm";
 import { AgencyTrialForm } from "@/components/AgencyTrialForm";
 import { GUARANTEE } from "@/lib/guarantee";
 import { ScorecardPreview } from "@/components/marketing/ReportPreview";
-import { ChevronDownIcon } from "@/components/ui/icons";
+import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
+import { PRESETS } from "@/lib/pipeline/presets";
+import { packCredits } from "@/lib/money";
 
 export const metadata = pageMeta({
   title: "White-label AI visibility (GEO) audits for agencies",
@@ -14,12 +16,51 @@ export const metadata = pageMeta({
 });
 
 const AGENCY_FAQ: [string, string][] = [
-  ["Do my clients see WhyThem?", "No. Reports carry your logo, colours and booking link. A small 'Powered by WhyThem' line appears only if you switch it on in your settings."],
+  [
+    "Do my clients see WhyThem?",
+    "Your logo, colours and booking link are on every page and PDF, and the page title and link preview show your client's name and your agency. The links are hosted on whythem.dev, so the address bar shows our domain. A 'Powered by WhyThem' line appears only if you switch it on.",
+  ],
   ["What does a report cost me?", "$43 a report in the 3-pack ($129), $39.90 in the 10-pack ($399) and under $40 in the 25-pack ($999), which also includes 5 Pro reports. Credits never expire, and you can try one report free."],
   ["Is there a subscription?", "No. You buy a pack once and use the credits whenever a client or prospect needs a report."],
   ["Which countries and languages do reports cover?", "Every question is asked in English from a US location, and Google AI Overviews are US results. For clients whose buyers search mainly in another country or language, results there may differ: email us first and we'll tell you honestly whether a report fits."],
   ["Can I use the free quick checks for outreach?", "Yes. Every pack includes free quick checks you can run on prospects and send as a hook: who AI recommends instead of them, from 10 live answers."],
 ];
+
+const engines = (k: "snapshot" | "pro") => Object.keys(PRESETS[k].runs).filter((e) => e !== "web_answer").length;
+
+/** Snapshot vs Pro, from the same presets the pipeline runs (lib/pipeline/presets.ts). */
+const CLIENT_GETS: [string, string | boolean, string | boolean][] = [
+  ["Buyer questions asked", `${PRESETS.snapshot.promptCount}`, `${PRESETS.pro.promptCount}`],
+  ["AI engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews)", `${engines("snapshot")}`, `${engines("pro")}, plus live web answers on the top 10 questions`],
+  ["Competitor share of voice", true, true],
+  ["Map of the pages AI cites", true, true],
+  ["Outreach list: the pages to get onto", "Top 8 pages", "Full list"],
+  ["Technical checks", true, true],
+  ["30/60/90-day action plan", true, true],
+  ["Fact-check of what AI says about the client", false, true],
+  ["Fix kit: FAQ, comparison page and pitch emails, drafted", false, true],
+  ["Your logo, colours and booking link", true, true],
+];
+
+function Cell({ v }: { v: string | boolean }) {
+  return (
+    <td className="p-3 align-top sm:p-4">
+      {typeof v === "string" ? (
+        v
+      ) : v ? (
+        <>
+          <CheckIcon size={18} className="text-accent" aria-hidden />
+          <span className="sr-only">Included</span>
+        </>
+      ) : (
+        <span className="text-muted">
+          <span aria-hidden>–</span>
+          <span className="sr-only">Not included</span>
+        </span>
+      )}
+    </td>
+  );
+}
 
 export default function AgenciesPage() {
   return (
@@ -34,7 +75,7 @@ export default function AgenciesPage() {
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <a href="#trial" className="btn-accent">
-              Try one report free
+              Try it free
             </a>
             <a href="#packs" className="btn-ghost">
               See agency packs
@@ -42,7 +83,7 @@ export default function AgenciesPage() {
           </div>
           <dl className="mt-10 grid gap-6 border-t border-line pt-8 sm:grid-cols-3">
             {[
-              ["Your brand", "Your logo, colours and booking link on every report. No mention of us unless you want it."],
+              ["Your brand", "Your logo, colours and booking link on every page and PDF. Links are hosted on whythem.dev."],
               ["Credits never expire", "Pay once. Run a report whenever a prospect or client needs one."],
               ["Lead magnets included", "Every pack includes free quick checks to use as cold-outreach hooks."],
             ].map(([t, d]) => (
@@ -63,14 +104,53 @@ export default function AgenciesPage() {
         <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-4">
             <h2 id="trial-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Try one report free
+              Try it free
             </h2>
-            <p className="mt-3 leading-relaxed text-muted">One white-label report on a prospect you&apos;re pitching. No card.</p>
+            <p className="mt-3 leading-relaxed text-muted">1 white-label Snapshot plus 5 quick checks for prospects. No card.</p>
           </div>
           <div className="lg:col-span-8">
             <AgencyTrialForm />
           </div>
         </div>
+      </section>
+
+      <section className="mt-24" aria-labelledby="gets-h">
+        <h2 id="gets-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          What your client gets
+        </h2>
+        <p className="mt-3 max-w-[65ch] leading-relaxed text-muted">
+          Both are white-label: a web report your client can open on any device, a PDF, and an action plan. Every pack also includes quick checks ({PRESETS.teaser.promptCount}{" "}
+          questions on ChatGPT and Perplexity) to send to prospects.
+        </p>
+        <div className="mt-8 overflow-hidden rounded-2xl border border-line">
+          <table className="w-full text-left text-sm sm:text-[15px]">
+            <thead className="border-b border-line bg-surface-muted text-sm">
+              <tr>
+                <th scope="col" className="p-3 font-medium text-muted sm:p-4">
+                  <span className="sr-only">Feature</span>
+                </th>
+                <th scope="col" className="w-[26%] p-3 font-semibold sm:w-[24%] sm:p-4">
+                  Snapshot
+                </th>
+                <th scope="col" className="w-[26%] p-3 font-semibold sm:w-[24%] sm:p-4">
+                  Pro
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {CLIENT_GETS.map(([what, snap, pro]) => (
+                <tr key={what} className="border-b border-line/70 last:border-0">
+                  <th scope="row" className="p-3 font-normal sm:p-4">
+                    {what}
+                  </th>
+                  <Cell v={snap} />
+                  <Cell v={pro} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-muted">Every pack includes Snapshots; the 25-pack also includes {packCredits("agency25").pro} Pro reports.</p>
       </section>
 
       <section id="packs" className="mt-24 scroll-mt-24" aria-labelledby="packs-h">

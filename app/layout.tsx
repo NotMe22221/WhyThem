@@ -19,6 +19,9 @@ export const metadata: Metadata = {
   description:
     "WhyThem asks ChatGPT, Perplexity, Gemini, Claude and Google's AI Overviews the questions your buyers ask, and shows who they recommend, which pages they read, and what to fix. One-time report.",
   metadataBase: new URL(appUrl),
+  // Declared here (the files live in public/, not app/) so a page can replace it: white-label report pages use the
+  // agency's logo or a neutral icon instead (components/report/meta.ts). File-based app/ icons would be injected on every page.
+  icons: { icon: [{ url: "/favicon.ico", sizes: "64x64", type: "image/x-icon" }], apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }] },
   openGraph: {
     type: "website",
     siteName: "WhyThem",
@@ -28,9 +31,25 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+/**
+ * White-label first paint. The header and footer are in the static shell of every page, and a white-label report hides
+ * them with a <style> that only arrives with the streamed report. So on report links (/r, /t, /p: private, possibly an
+ * agency's) the chrome is kept invisible while the page's content is still streaming (a pending Suspense boundary in
+ * <main>). A white-label report's style has arrived by the time that boundary resolves; any other report shows the
+ * chrome again then. Runs before the body paints; without JavaScript or :has() support nothing is hidden.
+ * Tested in tests/meta-whitelabel.test.ts.
+ */
+const PRIVATE_SHELL_SCRIPT = `if(/^\\/(r|t|p)\\//.test(location.pathname))document.documentElement.setAttribute("data-priv","")`;
+const PRIVATE_SHELL_CSS = `html[data-priv] body:has(main template[id^="B:"]) .site-chrome{visibility:hidden}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    // suppressHydrationWarning: the head script may add data-priv to <html> before React hydrates.
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_SCRIPT }} />
+        <style dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_CSS }} />
+      </head>
       <body className="flex min-h-full flex-col font-sans">
         <a href="#main" className="skip-link no-print">
           Skip to content
