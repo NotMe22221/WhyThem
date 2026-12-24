@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { structured } from "@/lib/llm";
 import type { BrandProfile, Competitor } from "./site";
+import { isPlural, withArticle } from "@/lib/analysis/grammar";
 
 export type Intent = "recommendation" | "comparison" | "pricing" | "problem" | "branded";
 export type GeneratedPrompt = { text: string; intent: Intent };
@@ -71,19 +72,28 @@ export function templatePrompts(profile: BrandProfile, competitors: Competitor[]
   const cat = profile.category.toLowerCase();
   const icps = profile.icps.length ? profile.icps : ["small businesses", "startups", "growing teams", "agencies", "enterprise teams"];
   const uses = profile.useCases.length ? profile.useCases : ["getting started quickly", "saving time", "scaling up", "working with a remote team", "keeping costs low"];
-  const comps = competitors.length ? competitors : [{ name: "the market leader" } as Competitor];
+  const comps = competitors;
   const area = profile.isLocalBusiness && profile.serviceArea ? ` in ${profile.serviceArea}` : "";
+  // ICPs are plural groups ("small businesses", "growing teams") and the category may be plural too
+  // ("products and services"), so every template reads correctly either way.
+  const plural = isPlural(cat);
+  const options = plural ? cat : `${cat} options`;
   const rec = [
-    (i: number) => `What is the best ${cat} for ${icps[i % icps.length]}${area}?`,
-    (i: number) => `Recommend a ${cat} that is good for ${uses[i % uses.length]}`,
-    (i: number) => `Top ${cat} options in 2026 for ${icps[(i + 1) % icps.length]}`,
-    (i: number) => `Which ${cat} should a ${icps[(i + 2) % icps.length]} use?`,
-    (i: number) => `I run ${icps[(i + 3) % icps.length]} — what ${cat} do you recommend for ${uses[(i + 1) % uses.length]}?`,
+    (i: number) => `What ${plural ? "are" : "is"} the best ${cat} for ${icps[i % icps.length]}${area}?`,
+    (i: number) => `Recommend ${withArticle(cat)} that ${plural ? "are" : "is"} good for ${uses[i % uses.length]}`,
+    (i: number) => `Top ${options} in 2026 for ${icps[(i + 1) % icps.length]}`,
+    (i: number) => `Which ${cat} should ${icps[(i + 2) % icps.length]} use?`,
+    (i: number) => `For ${icps[(i + 3) % icps.length]}, what ${cat} do you recommend for ${uses[(i + 1) % uses.length]}?`,
   ];
-  const comp = [(i: number) => `Best alternatives to ${comps[i % comps.length].name}`, (i: number) => `${comps[i % comps.length].name} vs ${comps[(i + 1) % comps.length].name} for ${icps[i % icps.length]}`];
-  const price = [(i: number) => `Most affordable ${cat} for ${icps[i % icps.length]}${area}`, (i: number) => `Cheapest ${cat} that's still good for ${uses[i % uses.length]}`];
+  const comp =
+    comps.length >= 2
+      ? [(i: number) => `Best alternatives to ${comps[i % comps.length].name}`, (i: number) => `${comps[i % comps.length].name} vs ${comps[(i + 1) % comps.length].name} for ${icps[i % icps.length]}`]
+      : comps.length === 1
+        ? [() => `Best alternatives to ${comps[0].name}`, (i: number) => `${comps[0].name} vs other ${options} for ${icps[i % icps.length]}`]
+        : [(i: number) => `How do the leading ${options} compare for ${icps[i % icps.length]}?`];
+  const price = [(i: number) => `Most affordable ${cat} for ${icps[i % icps.length]}${area}`, (i: number) => `Cheapest ${cat} that ${plural ? "are" : "is"} still good for ${uses[i % uses.length]}`];
   const prob = [(i: number) => `How can ${icps[i % icps.length]} get better at ${uses[i % uses.length]}? Which tools help?`];
-  const brand = [() => `Is ${profile.brandName} a good ${cat}?`, () => `${profile.brandName} reviews and alternatives`];
+  const brand = [() => (plural ? `Is ${profile.brandName} a good choice for ${cat}?` : `Is ${profile.brandName} a good ${cat}?`), () => `${profile.brandName} reviews and alternatives`];
   const mix = intentMix(n, neutral);
   const out: GeneratedPrompt[] = [];
   const push = (fns: ((i: number) => string)[], k: number, intent: Intent) => {
