@@ -148,7 +148,7 @@ export function rerunReadyEmail(x: { name: string; url: string; before: RunLike[
 }
 
 /** One line per report for the "email me my links" email. Pure. */
-export type ReportLinkItem = { kind: string; domain: string; brand: string; date: Date; url: string; planUrl?: string | null; rerun?: string | null; building?: boolean };
+export type ReportLinkItem = { kind: string; domain: string; brand: string; date: Date; url: string; planUrl?: string | null; rerun?: string | null; building?: boolean; isRerun?: boolean };
 
 export function reportLinksEmail(items: ReportLinkItem[]) {
   const paid = items.filter((i) => i.kind !== "teaser");
@@ -156,7 +156,7 @@ export function reportLinksEmail(items: ReportLinkItem[]) {
   const kindName = (k: string) => (k === "pro" ? "Pro Report" : k === "snapshot" ? "Snapshot" : "Free check");
   const block = (i: ReportLinkItem) =>
     [
-      `${i.brand} (${i.domain}) · ${kindName(i.kind)} · ${longDay(i.date)}${i.building ? " · still building" : ""}`,
+      `${i.brand} (${i.domain}) · ${kindName(i.kind)}${i.isRerun ? " re-run" : ""} · ${longDay(i.date)}${i.building ? " · still building" : ""}`,
       `  Report: ${i.url}`,
       i.planUrl ? `  Action plan: ${i.planUrl}` : "",
       i.rerun ? `  Re-run: ${i.rerun}` : "",

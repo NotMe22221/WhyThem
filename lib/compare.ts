@@ -37,7 +37,7 @@ export type Comparison = {
   /** Your mentions across the matched questions and engines. */
   overall: Change;
   perEngine: Record<string, Change>;
-  /** Questions where you're now mentioned in more / fewer answers, biggest moves first. */
+  /** Questions where you're now mentioned in more / fewer answers: clear changes first, then the biggest moves. */
   more: QuestionChange[];
   less: QuestionChange[];
   /** Answers that cite your own site, on the shared engines. Null when neither run has that data. */
@@ -139,7 +139,7 @@ export function compareRuns(before: RunLike, now: RunLike, label: (engine: strin
 
   const perEngine = Object.fromEntries(engines.map((e) => [e, change(perEngineCounts[e].before, perEngineCounts[e].now)]));
   const overall = change(totBefore, totNow);
-  const byMove = (a: QuestionChange, b: QuestionChange) => Math.abs(b.points) - Math.abs(a.points) || Number(b.clear) - Number(a.clear);
+  const byMove = (a: QuestionChange, b: QuestionChange) => Number(b.clear) - Number(a.clear) || Math.abs(b.points) - Math.abs(a.points);
   const more = questionRows.filter((q) => q.points > 0).sort(byMove);
   const less = questionRows.filter((q) => q.points < 0).sort(byMove);
 

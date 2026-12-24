@@ -6,12 +6,12 @@ import { engineLabel } from "./parts";
 
 const pctOf = (c: { k: number; n: number }) => `${c.n ? Math.round((c.k / c.n) * 100) : 0}%`;
 
-/** A clear change is coloured with an arrow; anything within run-to-run noise is grey with "±". */
+/** A clear change is coloured with an arrow; anything within run-to-run noise is grey, with no arrow. */
 function Delta({ c }: { c: Change }) {
   if (!c.clear)
     return (
       <span className="text-sm text-muted">
-        ± {Math.abs(c.points)} pts <span className="text-xs">(normal variation)</span>
+        {c.points > 0 ? `+${c.points}` : c.points < 0 ? `−${-c.points}` : "±0"} pts <span className="text-xs">(normal variation)</span>
       </span>
     );
   const up = c.points > 0;
@@ -64,7 +64,28 @@ export function Changes({ now, before }: { now: ViewReport; before: ViewReport }
       </div>
 
       {c.engines.length > 0 && (
-        <div role="region" aria-label="Mentions by engine" tabIndex={0} className="card mt-6 overflow-x-auto">
+        <ul aria-label="Answers that mention you, by engine" className="card mt-6 divide-y divide-line/60 sm:hidden">
+          {c.engines.map((e) => {
+            const d = c.perEngine[e];
+            return (
+              <li key={e} className="p-4 text-sm">
+                <p className="font-medium">{engineLabel(e)}</p>
+                <p className="mt-1 tabular-nums">
+                  {pctOf(d.before)} → {pctOf(d.now)}{" "}
+                  <span className="text-xs text-muted">
+                    ({d.before.k}/{d.before.n} → {d.now.k}/{d.now.n})
+                  </span>
+                </p>
+                <p className="mt-0.5">
+                  <Delta c={d} />
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {c.engines.length > 0 && (
+        <div role="region" aria-label="Mentions by engine" tabIndex={0} className="card mt-6 hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[30rem] text-left text-sm">
             <caption className="border-b border-line p-3 text-left text-sm font-medium">Answers that mention you, by engine</caption>
             <thead className="text-xs text-muted">

@@ -213,6 +213,7 @@ export async function emailReportLinks(email: string) {
       planUrl: done ? `${base}/p/${r.id}?t=${r.accessToken}` : null,
       rerun: done && !teaser ? await rerunLine(r) : null,
       building: !done,
+      isRerun: r.source === "rerun",
     });
   }
   await track("report_links_requested", { reports: items.length });
