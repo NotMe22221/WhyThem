@@ -154,7 +154,7 @@ export function viewNoticeEmail(o: { domain: string; brand?: string | null; kind
       "",
       `Your dashboard: ${o.dashboardUrl}`,
       "",
-      "We count a view when someone opens the client link in a browser. Link previews (Slack, LinkedIn, email scanners) and repeat opens within 30 minutes don't count.",
+      "We count a view when someone opens the client link in a browser. Link previews from Slack, LinkedIn, WhatsApp and similar apps, and repeat opens within 30 minutes, don't count. Some email security scanners open links like a browser, so a view right after you send can occasionally be one.",
     ].join("\n"),
   };
 }
