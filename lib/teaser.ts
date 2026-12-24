@@ -22,17 +22,19 @@ export const TeaserBody = z.object({
 export type TeaserInput = z.infer<typeof TeaserBody>;
 
 /** Machine-readable reasons, so the form can offer the right next step. */
-export type TeaserErrorCode = "invalid" | "email" | "domain" | "rejected" | "rate_limited" | "capacity";
+export type TeaserErrorCode = "invalid" | "email" | "domain" | "rejected" | "rate_limited" | "rate_limited_email" | "capacity";
 
 export const TEASER_ERRORS: Record<TeaserErrorCode, string> = {
   invalid: "Please enter a valid website (and a valid email, if you add one).",
   email: "Please use your work email.",
   domain: "That doesn't look like a valid website.",
   rejected: "Rejected",
-  rate_limited: "You've used today's 3 free checks from this network.",
+  // The limits are rolling 24-hour windows from the first check, not calendar days.
+  rate_limited: "You've used the 3 free checks this network gets in 24 hours.",
+  rate_limited_email: "You've used the free checks for this email address in the last 24 hours.",
   capacity: AT_CAPACITY,
 };
-const STATUS: Record<TeaserErrorCode, number> = { invalid: 400, email: 400, domain: 400, rejected: 400, rate_limited: 429, capacity: 503 };
+const STATUS: Record<TeaserErrorCode, number> = { invalid: 400, email: 400, domain: 400, rejected: 400, rate_limited: 429, rate_limited_email: 429, capacity: 503 };
 
 export type TeaserResult = { ok: true; id: string; token: string; reused?: boolean } | { ok: false; code: TeaserErrorCode; error: string; status: number };
 
@@ -47,6 +49,11 @@ export function teaserInputFromForm(fd: FormData) {
     return typeof v === "string" ? v : undefined;
   };
   return { domain: str("domain") ?? "", email: str("email") ?? "", company: str("company") ?? "", source: str("source"), consent: str("consent") === "on" };
+}
+
+/** Which limit stopped a free check, so the message names the right one (per network or per email address). */
+export function rateLimitCode(okIp: boolean, okEmail: boolean): "rate_limited" | "rate_limited_email" | null {
+  return !okIp ? "rate_limited" : !okEmail ? "rate_limited_email" : null;
 }
 
 export async function startTeaser(raw: unknown, ip: string): Promise<TeaserResult> {
@@ -64,7 +71,8 @@ export async function startTeaser(raw: unknown, ip: string): Promise<TeaserResul
     rateLimit(`teaser:ip:${ip}`, 3, 864e5),
     email ? rateLimit(`teaser:email:${email.toLowerCase()}`, 5, 864e5) : Promise.resolve(true),
   ]);
-  if (!okIp || !okEmail) return fail("rate_limited");
+  const limited = rateLimitCode(okIp, okEmail);
+  if (limited) return fail(limited);
 
   const cached = await recentTeaser(domain);
   if (cached) {

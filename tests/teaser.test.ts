@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backUrl, teaserInputFromForm, TeaserBody, TEASER_ERRORS } from "@/lib/teaser";
+import { backUrl, rateLimitCode, teaserInputFromForm, TeaserBody, TEASER_ERRORS } from "@/lib/teaser";
 
 describe("free-check native form post", () => {
   it("reads a no-JS form post into the same shape as the JSON body", () => {
@@ -28,5 +28,15 @@ describe("free-check native form post", () => {
 
   it("gives the rate-limit error a clear reason (the form adds the next step)", () => {
     expect(TEASER_ERRORS.rate_limited).toMatch(/3 free checks/);
+  });
+
+  it("names the limit that was actually hit, and never says 'tomorrow' for a rolling 24-hour window", () => {
+    expect(rateLimitCode(true, true)).toBeNull();
+    expect(rateLimitCode(false, true)).toBe("rate_limited");
+    expect(rateLimitCode(false, false)).toBe("rate_limited");
+    expect(rateLimitCode(true, false)).toBe("rate_limited_email");
+    expect(TEASER_ERRORS.rate_limited_email).toMatch(/email address/);
+    expect(TEASER_ERRORS.rate_limited_email).not.toMatch(/network/);
+    for (const m of [TEASER_ERRORS.rate_limited, TEASER_ERRORS.rate_limited_email]) expect(m).not.toMatch(/today's|tomorrow/i);
   });
 });

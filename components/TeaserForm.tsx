@@ -77,7 +77,8 @@ export function TeaserForm({ source = "organic", compact = false }: { source?: s
 
   const errId = `${id}-error`;
   const helpId = `${id}-help`;
-  const capped = error?.code === "rate_limited" || error?.code === "capacity";
+  const limited = error?.code === "rate_limited" || error?.code === "rate_limited_email";
+  const capped = limited || error?.code === "capacity";
   const proHref = `/checkout?${new URLSearchParams({ tier: "pro", ...(domain.trim() ? { domain: domain.trim() } : {}) })}`;
   return (
     <form method="post" action="/api/teaser" onSubmit={submit} className="@container space-y-3">
@@ -134,7 +135,7 @@ export function TeaserForm({ source = "organic", compact = false }: { source?: s
               <a href="/sample" className="btn-link">
                 see a sample report first
               </a>
-              {error.code === "rate_limited" ? <span className="text-muted">. Free checks reset tomorrow.</span> : null}
+              {limited ? <span className="text-muted">. More free checks open up within 24 hours.</span> : null}
             </p>
           )}
         </div>
@@ -152,6 +153,7 @@ const MESSAGES: Record<string, string> = {
   email: "Please use your work email.",
   domain: "That doesn't look like a valid website.",
   rejected: "Something went wrong. Please try again.",
-  rate_limited: "You've used today's 3 free checks from this network.",
+  rate_limited: "You've used the 3 free checks this network gets in 24 hours.",
+  rate_limited_email: "You've used the free checks for this email address in the last 24 hours.",
   capacity: "We're at capacity for free checks today. Please try again tomorrow, or get the full report now.",
 };
