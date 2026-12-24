@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, friendReferralsOn, isProd } from "@/lib/env";
 import { isFreeMailDomain } from "@/lib/freemail";
@@ -41,7 +41,36 @@ export type FriendBlock =
   | "referrer_domain"
   | "referrer_unpaid";
 
-const emailDomain = (email: string) => email.trim().toLowerCase().split("@")[1] ?? "";
+const emailDomain = (email: string) => canonicalEmail(email).split("@")[1] ?? "";
+
+/** Gmail ignores dots in the local part, and googlemail.com is the same mailbox. */
+const GMAIL = ["gmail.com", "googlemail.com"];
+
+/**
+ * One mailbox, however it's written: lowercased, without a "+tag" (any provider), and for Gmail without dots in the
+ * local part and on gmail.com. So ann+1@gmail.com and a.nn@googlemail.com are ann@gmail.com. Pure; mirrored in SQL
+ * by canonicalEmailSql, so stored emails compare the same way.
+ */
+export function canonicalEmail(email: string): string {
+  const e = email.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at < 0) return e;
+  let local = e.slice(0, at).split("+")[0];
+  let domain = e.slice(at + 1);
+  if (GMAIL.includes(domain)) {
+    local = local.replaceAll(".", "");
+    domain = "gmail.com";
+  }
+  return `${local}@${domain}`;
+}
+
+/** canonicalEmail in SQL, for an email stored in a column or in order metadata. */
+function canonicalEmailSql(expr: SQL) {
+  const e = sql`lower(trim(${expr}))`;
+  const local = sql`split_part(split_part(${e}, '@', 1), '+', 1)`;
+  const domain = sql`split_part(${e}, '@', 2)`;
+  return sql`(case when ${domain} in ('gmail.com', 'googlemail.com') then replace(${local}, '.', '') || '@gmail.com' else ${local} || '@' || ${domain} end)`;
+}
 const bareDomain = (d: string) => d.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
 const sameOrSub = (a: string, b: string) => !!a && !!b && (a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`));
 
@@ -66,8 +95,8 @@ export function friendDiscountBlock(x: {
   if (x.referrer === undefined) return "no_code";
   if (x.referrer === null) return "unknown_code";
   if ((x.tier !== "snapshot" && x.tier !== "pro") || x.dfy || x.upgrade) return "tier";
-  const buyer = x.buyerEmail.trim().toLowerCase();
-  const ref = x.referrer.email.trim().toLowerCase();
+  const buyer = canonicalEmail(x.buyerEmail);
+  const ref = canonicalEmail(x.referrer.email);
   if (buyer && buyer === ref) return "self_email";
   const bd = emailDomain(buyer);
   const rd = emailDomain(ref);
@@ -80,15 +109,28 @@ export function friendDiscountBlock(x: {
   return null;
 }
 
+/**
+ * What a browser may learn about a friend quote. Deliberately coarse: anyone can get a wt_friend cookie from a public
+ * invite link, so the precise reason (has this email bought before? did the referrer check this site?) stays on the
+ * server, or the quote would answer those questions about other people.
+ */
+export type PublicFriendReason = "ok" | "off" | "no_code" | "tier" | "not_eligible";
+export function publicFriendReason(b: FriendBlock | null): PublicFriendReason {
+  if (!b) return "ok";
+  if (b === "off" || b === "no_code" || b === "tier") return b;
+  if (b === "unknown_code") return "no_code";
+  return "not_eligible";
+}
+
+/** The one note for every eligibility rule, so it can't be used to tell them apart. */
+export const FRIEND_NOT_ELIGIBLE_NOTE =
+  "The friend discount doesn't apply to this order. It's for a first purchase, by someone other than the person who invited you, for a site they haven't already checked.";
+
 /** What the checkout tells a buyer whose invite didn't give a discount (null: say nothing). */
 export function friendBlockNote(b: FriendBlock | null): string | null {
-  switch (b) {
-    case "existing_customer":
-      return "The friend discount is for a first purchase only.";
-    case "self_email":
-    case "self_domain":
-    case "referrer_domain":
-      return "The friend discount can't be used for your own company or a site the person who invited you already checked.";
+  switch (publicFriendReason(b)) {
+    case "not_eligible":
+      return FRIEND_NOT_ELIGIBLE_NOTE;
     case "tier":
       return "The friend discount applies to a Snapshot or Pro Report only.";
     default:
@@ -102,7 +144,10 @@ async function referrerFor(code: string) {
   const [c] = await db.select().from(schema.customers).where(eq(schema.customers.refCode, code)).limit(1);
   if (!c) return null;
   const O = schema.orders;
-  const mine = or(eq(O.customerId, c.id), sql`lower(${O.metadata}->>'email') = ${c.email.toLowerCase()}`);
+  // Every customer row for the same mailbox (ann@ and ann+x@gmail.com are one person).
+  const canon = canonicalEmail(c.email);
+  const ids = await customerIdsFor(canon);
+  const mine = or(inArray(O.customerId, ids.length ? ids : [c.id]), sql`${canonicalEmailSql(sql`${O.metadata}->>'email'`)} = ${canon}`);
   const orders = await db
     .select({ status: O.status, amount: O.amountCents, domain: sql<string | null>`${O.metadata}->>'domain'` })
     .from(O)
@@ -115,22 +160,32 @@ async function referrerFor(code: string) {
   };
 }
 
-/** Has this email ever bought anything (any order that took money, refunded ones included)? */
+/** Customer ids whose email is this mailbox (`canon` from canonicalEmail). */
+async function customerIdsFor(canon: string) {
+  const db = await getDb();
+  const C = schema.customers;
+  const rows = await db.select({ id: C.id }).from(C).where(sql`${canonicalEmailSql(sql`${C.email}`)} = ${canon}`);
+  return rows.map((r) => r.id);
+}
+
+/** Has this mailbox ever bought anything (any order that took money, refunded ones included)? ann+2@gmail.com is ann@gmail.com. */
 export async function hasBought(email: string) {
-  const e = email.trim().toLowerCase();
-  if (!e) return false;
+  if (!email.trim()) return false;
+  const canon = canonicalEmail(email);
   const db = await getDb();
   const O = schema.orders;
-  const [c] = await db.select({ id: schema.customers.id }).from(schema.customers).where(eq(schema.customers.email, e)).limit(1);
+  const ids = await customerIdsFor(canon);
+  const byEmail = sql`${canonicalEmailSql(sql`${O.metadata}->>'email'`)} = ${canon}`;
   const [o] = await db
     .select({ id: O.id })
     .from(O)
-    .where(and(inArray(O.status, BOUGHT), c ? or(eq(O.customerId, c.id), sql`lower(${O.metadata}->>'email') = ${e}`) : sql`lower(${O.metadata}->>'email') = ${e}`))
+    .where(and(inArray(O.status, BOUGHT), ids.length ? or(inArray(O.customerId, ids), byEmail) : byEmail))
     .limit(1);
   return !!o;
 }
 
-export type FriendQuote = { discountCents: number | null; reason: FriendBlock | "ok"; note: string | null; code?: string };
+/** `reason` is precise and stays on the server; send browsers `publicReason` (and `note`) only. */
+export type FriendQuote = { discountCents: number | null; reason: FriendBlock | "ok"; publicReason: PublicFriendReason; note: string | null; code?: string };
 
 /** The friend discount for a checkout (the same call prices the quote and the Stripe session, so they always match). */
 export async function friendQuote(x: { code: string | undefined; email: string; domain: string; tier: string; dfy?: boolean; upgrade?: boolean; baseCents: number }): Promise<FriendQuote> {
@@ -146,8 +201,8 @@ export async function friendQuote(x: { code: string | undefined; email: string; 
     buyerHasBought: referrer ? await hasBought(x.email) : false,
     referrer,
   });
-  if (block) return { discountCents: null, reason: block, note: friendBlockNote(block) };
-  return { discountCents: friendDiscountCents(x.baseCents), reason: "ok", note: null, code };
+  if (block) return { discountCents: null, reason: block, publicReason: publicFriendReason(block), note: friendBlockNote(block) };
+  return { discountCents: friendDiscountCents(x.baseCents), reason: "ok", publicReason: "ok", note: null, code };
 }
 
 /** The customer row for an email (created if missing, e.g. for a report bought locally without Stripe). */
@@ -234,27 +289,35 @@ export async function readyRewards(customerId: string, now = new Date()) {
 
 /**
  * Use a reward for a re-run, in ONE conditional UPDATE: only a reward that is still pending, past grant_after and
- * whose order is still paid is marked redeemed, so parallel clicks (or two tabs) redeem it once.
+ * whose order is still paid is marked redeemed, so parallel clicks (or two tabs) redeem it once. And only one reward
+ * per re-run: the UPDATE skips a child another reward already paid for, and the unique index on redeemed_report_id
+ * settles a tie between two rewards claimed at the same instant (the loser gets false, its reward stays pending).
  */
 export async function claimReward(rewardId: string, childReportId: string): Promise<boolean> {
   const db = await getDb();
   const W = schema.referralRewards;
-  const won = await db
-    .update(W)
-    .set({ status: "redeemed", redeemedReportId: childReportId })
-    .where(
-      and(
-        eq(W.id, rewardId),
-        eq(W.status, "pending"),
-        lte(W.grantAfter, sql`now()`),
-        sql`exists (select 1 from orders o where o.id = ${W.orderId} and o.status in (${sql.join(
-          REWARD_ORDER_OK.map((s) => sql`${s}`),
-          sql`, `,
-        )}))`,
-      ),
-    )
-    .returning({ id: W.id });
-  return won.length > 0;
+  try {
+    const won = await db
+      .update(W)
+      .set({ status: "redeemed", redeemedReportId: childReportId })
+      .where(
+        and(
+          eq(W.id, rewardId),
+          eq(W.status, "pending"),
+          lte(W.grantAfter, sql`now()`),
+          sql`exists (select 1 from orders o where o.id = ${W.orderId} and o.status in (${sql.join(
+            REWARD_ORDER_OK.map((s) => sql`${s}`),
+            sql`, `,
+          )}))`,
+          sql`not exists (select 1 from referral_rewards w2 where w2.redeemed_report_id = ${childReportId})`,
+        ),
+      )
+      .returning({ id: W.id });
+    return won.length > 0;
+  } catch (e) {
+    if (isUniqueViolation(e)) return false; // another reward won this re-run
+    throw e;
+  }
 }
 
 /** Has a reward already paid for this re-run child (the winner of a parallel redemption)? */
@@ -276,10 +339,10 @@ export async function recordFriendReward(order: { id: string; customerId: string
   const db = await getDb();
   const [ref] = await db.select().from(schema.customers).where(eq(schema.customers.refCode, code)).limit(1);
   if (!ref) return null;
-  const buyer = buyerEmail.trim().toLowerCase();
+  const buyer = canonicalEmail(buyerEmail);
   const self =
     order.customerId === ref.id ||
-    buyer === ref.email.toLowerCase() ||
+    buyer === canonicalEmail(ref.email) ||
     (emailDomain(buyer) === emailDomain(ref.email) && !isFreeMailDomain(emailDomain(buyer)));
   if (self) return null;
   const W = schema.referralRewards;

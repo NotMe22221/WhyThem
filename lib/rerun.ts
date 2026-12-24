@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 
 type Report = typeof schema.reports.$inferSelect;
@@ -78,13 +78,16 @@ export type ExtraRerunReason =
   | "running"
   | "child_failed"
   | "too_early"
-  | "included_available";
-export type ExtraRerunEligibility = { ok: true } | { ok: false; reason: ExtraRerunReason; newest?: ChainNode; availableFrom?: Date };
+  | "included_available"
+  | "upgraded";
+export type ExtraRerunEligibility = { ok: true } | { ok: false; reason: ExtraRerunReason; newest?: ChainNode; availableFrom?: Date; upgradedTo?: ChainNode };
 
 /** Order states that count as paid for a re-run (dev_unpaid only exists locally, without Stripe). */
 const PAID_FOR_RERUN = ["paid", "partially_refunded", "dev_unpaid"];
 /** A child in one of these states is being built right now. */
 export const RUNNING_STATUSES = ["queued", "site_analysis", "prompting", "running_engines", "extracting", "scoring", "recommending"];
+/** A Snapshot -> Pro upgrade in one of these states has replaced the Snapshot (an unpaid draft hasn't). */
+const UPGRADE_LIVE = [...RUNNING_STATUSES, "complete"];
 const time = (d: Date | string | number | null | undefined) => (d == null ? 0 : new Date(d).getTime());
 
 /** Chain order: each node's depth (0 = the original). Pure. */
@@ -114,13 +117,23 @@ export function newestComplete<T extends ChainNode>(chain: readonly T[]): T | un
  * Can this report be re-run for $39? Pure: `chain` is every report in its re-run chain (itself included), `now` the
  * current time. Eligible when it is paid, complete, not an agency report, a Snapshot or Pro, the newest complete run of
  * its chain, with no re-run being built, at least RERUN_FROM_DAYS after it completed; and either its included re-run
- * is used or expired, or it's a Snapshot without the add-on, or it's itself a re-run.
+ * is used or expired, or it's a Snapshot without the add-on, or it's itself a re-run. Never for a Snapshot chain that
+ * was upgraded to a Pro Report (`upgradedTo`, the source 'upgrade' child of the chain's original): the Pro Report
+ * asks more questions and includes its own re-run, so that's where the next run belongs.
  */
-export function extraRerunEligibility(report: ExtraRerunSubject, chain: readonly ChainNode[], now: Date | number = Date.now()): ExtraRerunEligibility {
+export function extraRerunEligibility(
+  report: ExtraRerunSubject,
+  chain: readonly ChainNode[],
+  now: Date | number = Date.now(),
+  upgradedTo?: ChainNode | null,
+): ExtraRerunEligibility {
   if (report.agencyId) return { ok: false, reason: "agency" };
   if (report.kind !== "snapshot" && report.kind !== "pro") return { ok: false, reason: "kind" };
   if (!report.orderStatus || !PAID_FOR_RERUN.includes(report.orderStatus)) return { ok: false, reason: "not_paid" };
   if (report.status !== "complete") return { ok: false, reason: "not_complete" };
+  if (report.kind === "snapshot" && upgradedTo && upgradedTo.source === "upgrade" && UPGRADE_LIVE.includes(upgradedTo.status)) {
+    return { ok: false, reason: "upgraded", upgradedTo };
+  }
   const all = chain.some((c) => c.id === report.id) ? chain : [...chain, report];
   const newest = newestComplete(all);
   if (newest && newest.id !== report.id) return { ok: false, reason: "not_newest", newest };
@@ -150,6 +163,8 @@ export function extraRerunMessage(e: Exclude<ExtraRerunEligibility, { ok: true }
       return "The last re-run of this report didn't finish. Reply to your order email and we'll run it again for you, free.";
     case "too_early":
       return `Re-runs open 7 days after a report, so your fixes have time to show. This one opens on ${day(e.availableFrom)}.`;
+    case "upgraded":
+      return "You upgraded this Snapshot to a Pro Report, which includes a free re-run of all its questions. Start your next run from the Pro Report.";
     case "included_available":
       return "Your included re-run is still available, so this one is free. Start it from your report.";
     case "not_complete":
@@ -196,11 +211,25 @@ export async function orderState(orderId: string | null) {
   return { orderStatus: o?.status ?? null, addons: o?.addons ?? [] };
 }
 
+/** The Pro Report a Snapshot chain was upgraded to (paid: being built or complete), if any. */
+export async function upgradeOf(chain: readonly Report[]): Promise<Report | null> {
+  const root = chain[0];
+  if (!root || root.kind !== "snapshot") return null;
+  const db = await getDb();
+  const R = schema.reports;
+  const [u] = await db
+    .select()
+    .from(R)
+    .where(and(eq(R.parentReportId, root.id), eq(R.source, "upgrade"), inArray(R.status, UPGRADE_LIVE)))
+    .limit(1);
+  return u ?? null;
+}
+
 /** Eligibility for a $39 re-run, with the chain loaded from the database. */
 export async function checkExtraRerun(r: Report, now = Date.now()) {
   const chain = await loadRerunChain(r);
-  const state = await orderState(r.orderId);
-  return { chain, eligibility: extraRerunEligibility({ ...r, ...state }, chain, now) };
+  const [state, upgradedTo] = await Promise.all([orderState(r.orderId), r.kind === "snapshot" ? upgradeOf(chain) : null]);
+  return { chain, eligibility: extraRerunEligibility({ ...r, ...state }, chain, now, upgradedTo) };
 }
 
 export const rerunCheckoutHref = (r: { id: string; accessToken: string }, credit = false) =>
@@ -209,6 +238,7 @@ export const rerunCheckoutHref = (r: { id: string; accessToken: string }, credit
 /** What the report page offers next for re-runs (owner only). */
 export type RerunOffer =
   | { state: "newer"; href: string; date: string }
+  | { state: "upgraded"; href: string; date: string }
   | { state: "offer"; variant: "another" | "addon" | "again"; href: string; date: string };
 
 export async function extraRerunOffer(r: Report, now = Date.now()): Promise<RerunOffer | null> {
@@ -217,6 +247,10 @@ export async function extraRerunOffer(r: Report, now = Date.now()): Promise<Reru
   if (!e.ok) {
     if (e.reason === "not_newest" && e.newest) {
       return { state: "newer", href: `/r/${e.newest.id}?t=${encodeURIComponent(e.newest.accessToken)}#changes`, date: new Date(e.newest.completedAt ?? e.newest.createdAt).toISOString() };
+    }
+    if (e.reason === "upgraded" && e.upgradedTo) {
+      const u = e.upgradedTo;
+      return { state: "upgraded", href: `/r/${u.id}?t=${encodeURIComponent(u.accessToken)}#rerun`, date: new Date(u.completedAt ?? u.createdAt).toISOString() };
     }
     return null;
   }

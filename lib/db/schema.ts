@@ -270,5 +270,9 @@ export const referralRewards = pgTable(
     redeemedReportId: uuid("redeemed_report_id"),
     createdAt: createdAt(),
   },
-  (t) => [index("referral_rewards_referrer_idx").on(t.referrerCustomerId, t.createdAt)],
+  (t) => [
+    index("referral_rewards_referrer_idx").on(t.referrerCustomerId, t.createdAt),
+    // One reward pays for one re-run: parallel "Use it" clicks can't spend two rewards on the same child.
+    uniqueIndex("referral_rewards_redeemed_report_uq").on(t.redeemedReportId).where(sql`${t.redeemedReportId} is not null`),
+  ],
 );

@@ -17,7 +17,7 @@ describe("migrationPending", () => {
 });
 
 describe("0006_friend_referrals on PGlite", () => {
-  it("applies on a fresh embedded database: customers.ref_code (unique) and referral_rewards (order_id unique)", async () => {
+  it("applies on a fresh embedded database: customers.ref_code (unique) and referral_rewards (order_id unique, one reward per redeemed report)", async () => {
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle } = await import("drizzle-orm/pglite");
     const { migrate } = await import("drizzle-orm/pglite/migrator");
@@ -37,6 +37,13 @@ describe("0006_friend_referrals on PGlite", () => {
     await expect(client.query(`insert into referral_rewards (referrer_customer_id, order_id, grant_after) values ($1, $2, now())`, [ref.rows[0].id, oid])).rejects.toThrow();
     const st = await client.query<{ status: string }>(`select status from referral_rewards`);
     expect(st.rows[0].status).toBe("pending");
+    // One reward per re-run child: a second reward can't be redeemed for the same report (unredeemed ones stay NULL).
+    const child = "00000000-0000-4000-8000-0000000000c1";
+    await client.query(`insert into referral_rewards (referrer_customer_id, order_id, grant_after) values ($1, $2, now())`, [ref.rows[0].id, "00000000-0000-4000-8000-000000000002"]);
+    await client.query(`update referral_rewards set status = 'redeemed', redeemed_report_id = $1 where order_id = $2`, [child, oid]);
+    await expect(
+      client.query(`update referral_rewards set status = 'redeemed', redeemed_report_id = $1 where order_id = $2`, [child, "00000000-0000-4000-8000-000000000002"]),
+    ).rejects.toThrow();
     await client.close();
   }, 60_000);
 });

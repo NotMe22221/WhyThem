@@ -111,7 +111,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
         offer={
           !next
             ? null
-            : next.state === "newer"
+            : next.state !== "offer"
               ? next
               : {
                   ...next,

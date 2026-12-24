@@ -11,6 +11,8 @@ type S =
 /** What comes after the included re-run (lib/rerun extraRerunOffer), serialised for the client. */
 export type RerunOfferProp =
   | { state: "newer"; href: string; date: string }
+  /** This Snapshot was upgraded to a Pro Report: its next run belongs there (the Pro includes a re-run). */
+  | { state: "upgraded"; href: string; date: string }
   | { state: "offer"; variant: "another" | "addon" | "again"; href: string; date: string; price: string; upgrade?: { href: string; label: string } };
 
 const fmt = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric" });
@@ -33,11 +35,16 @@ export function RerunPanel({
   const [error, setError] = useState<string | null>(null);
   const newer = offer?.state === "newer" ? offer : null;
   const paid = offer?.state === "offer" ? offer : null;
-  // A newer run replaces "you've used your re-run": it's where the comparison (and the next re-run) lives.
-  const st = newer ? null : status?.state === "expired" && paid ? null : (status ?? null);
+  const upgraded = offer?.state === "upgraded" ? offer : null;
+  // A newer run replaces "you've used your re-run": it's where the comparison (and the next re-run) lives. After an
+  // upgrade, a still-open Snapshot re-run (bought as an add-on) stays usable; otherwise the Pro Report takes over.
+  const st = newer ? null : status?.state === "expired" && (paid || upgraded) ? null : (status ?? null);
+  const upgradedMain = upgraded && !st ? upgraded : null;
 
   const title = newer
     ? `There's a newer run: see your ${fmt(newer.date)} re-run`
+    : upgradedMain
+      ? "You upgraded to a Pro Report"
     : paid && !st
       ? paid.variant === "another"
         ? `Run another re-run · ${paid.price}: compared with your ${fmt(paid.date)} report`
@@ -47,6 +54,8 @@ export function RerunPanel({
       : "Your included re-run";
   const body = newer
     ? "Each re-run is compared with the run before it. The newest one has the latest answers and what changed."
+    : upgradedMain
+      ? "Your Pro Report asks more questions and includes a free re-run, compared with it. Start your next run from there."
     : paid && !st
       ? paid.variant === "addon"
         ? `The same questions and competitors, asked again on every engine, then compared with your ${fmt(paid.date)} report: clear changes vs normal variation.`
@@ -75,6 +84,14 @@ export function RerunPanel({
             </a>
           </p>
         )}
+        {upgraded && st && (
+          <p className="mt-2 text-muted">
+            You also upgraded to a Pro Report, which includes its own re-run.{" "}
+            <a href={upgraded.href} className="font-medium text-foreground underline underline-offset-2">
+              Open your Pro Report
+            </a>
+          </p>
+        )}
         {error && (
           <p role="alert" className="mt-2 text-red-700">
             {error}
@@ -84,6 +101,11 @@ export function RerunPanel({
       {newer && (
         <a href={newer.href} className="btn-primary shrink-0">
           See the newest run
+        </a>
+      )}
+      {upgradedMain && (
+        <a href={upgradedMain.href} className="btn-primary shrink-0">
+          Open your Pro Report
         </a>
       )}
       {paid && !st && (

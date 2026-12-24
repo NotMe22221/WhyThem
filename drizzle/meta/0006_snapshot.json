@@ -1190,6 +1190,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "referral_rewards_redeemed_report_uq": {
+          "name": "referral_rewards_redeemed_report_uq",
+          "columns": [
+            {
+              "expression": "redeemed_report_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"referral_rewards\".\"redeemed_report_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},

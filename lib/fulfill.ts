@@ -135,7 +135,7 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
 
   const meta = metaOf(order);
   const email = session.customer_details?.email ?? meta.email ?? "";
-  const money = chargedFromSession(session, meta.listCents ?? order.amountCents);
+  const money = chargedFromSession(session, meta.listCents ?? order.amountCents, order.amountCents);
   const claimable = CLAIMABLE_STATUSES as readonly string[];
   if (claimable.includes(order.status) || order.status === "payment_failed") {
     const customer = email ? await upsertCustomer(email, typeof session.customer === "string" ? session.customer : null) : null;

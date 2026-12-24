@@ -81,9 +81,15 @@ async function supersedeOlder(childId: string) {
 async function redeemReward(parent: Report, child: Report): Promise<Response | null> {
   if (!parent.email) return null;
   const db = await getDb();
+  // A parallel click already used a reward for this very re-run: that one is starting it. Never spend a second.
+  if (await rewardFor(child.id)) return Response.json({ url: childUrl(child, false) });
   const customer = await customerFor(parent.email);
   for (const w of (await readyRewards(customer.id)).slice(0, 3)) {
-    if (!(await claimReward(w.id, child.id))) continue;
+    // false: this reward was used meanwhile, or another reward just won this re-run (checked below).
+    if (!(await claimReward(w.id, child.id))) {
+      if (await rewardFor(child.id)) return Response.json({ url: childUrl(child, false) });
+      continue;
+    }
     const [order] = await db
       .insert(schema.orders)
       .values({

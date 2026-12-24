@@ -142,6 +142,8 @@ export function CheckoutFlow(props: {
         body: JSON.stringify({ email: email.trim(), domain, tier: quoteTier, dfy: quoteDfy, upgrade: false, priceToken: props.priceTokens[quoteTier] }),
       }).catch(() => null);
       const data = res?.ok ? await res.json().catch(() => null) : null;
+      // A failed quote (network, rate limit) shows no discount; Pay re-checks on the server, and if the discount does
+      // apply the server answers "price changed" with it, so the page shows the real total before Stripe opens.
       if (!ctrl.signal.aborted) setFriend({ key, discountCents: typeof data?.discountCents === "number" ? data.discountCents : null, note: data?.note ?? null });
     }, 350);
     return () => {
@@ -217,6 +219,8 @@ export function CheckoutFlow(props: {
           upgradeToken: props.upgrade?.token,
           // Proof of the price this page showed: if the slot price moved up meanwhile, the server honours it for a short while.
           priceToken: withDfy ? props.priceTokens.dfy : props.priceTokens[tier],
+          // The friend discount this page showed: the server refuses (409) if its own differs, so totals always match.
+          friendCents,
           prompts: prompts
             .filter((p) => p.text.trim().length >= 5)
             .slice(0, props.maxPrompts[tier])
@@ -225,8 +229,12 @@ export function CheckoutFlow(props: {
         }),
       });
       const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
+      if (res.status === 409 && data?.code === "price_changed" && data.friend) {
+        // Show the total the server will charge (with or without the friend discount); the buyer presses Pay again.
+        setFriend({ key: quoteKey, discountCents: typeof data.friend.discountCents === "number" ? data.friend.discountCents : null, note: data.friend.note ?? null });
+      }
       if (!res.ok || !data.url) throw new Error(`${data.error ?? "Couldn't start checkout."}${data.detail ? ` (Stripe says: ${data.detail})` : ""}`);
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch (err) {
       setError((err as Error).message);
       setBusy(null);

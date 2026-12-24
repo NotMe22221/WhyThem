@@ -33,7 +33,7 @@ vi.mock("next/server", () => ({ after: (fn: () => unknown) => void fn() }));
 
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { extraRerunEligibility, newestComplete, type ChainNode, type ExtraRerunSubject } from "@/lib/rerun";
+import { extraRerunEligibility, extraRerunOffer, newestComplete, type ChainNode, type ExtraRerunSubject } from "@/lib/rerun";
 import { onCheckoutCompleted } from "@/lib/fulfill";
 import { liveSlots } from "@/lib/slots";
 import { START_SLOTS } from "@/lib/ladder";
@@ -84,6 +84,20 @@ describe("extraRerunEligibility (pure)", () => {
     // An abandoned $39 checkout (unpaid child) neither blocks nor uses up anything.
     const p = subj({ id: "p", kind: "snapshot", completedAt: ago(9) });
     expect(extraRerunEligibility(p, [p, node({ id: "c", source: "rerun", parentReportId: "p", status: "awaiting_payment", completedAt: null })], NOW).ok).toBe(true);
+  });
+  it("refuses a Snapshot chain that was upgraded to Pro (being built or complete), and points to the Pro Report", () => {
+    const snap = subj({ id: "s", kind: "snapshot", addons: [], completedAt: ago(20) });
+    const pro = node({ id: "u", kind: "pro", source: "upgrade", parentReportId: "s", completedAt: ago(5) });
+    const r = extraRerunEligibility(snap, [snap], NOW, pro);
+    expect(reason(r)).toBe("upgraded");
+    expect(!r.ok && r.upgradedTo?.id).toBe("u");
+    expect(reason(extraRerunEligibility(snap, [snap], NOW, { ...pro, status: "queued", completedAt: null }))).toBe("upgraded");
+    // A $39 re-run of that Snapshot is refused too: its chain was upgraded.
+    const child = subj({ id: "c", kind: "snapshot", source: "rerun", parentReportId: "s", completedAt: ago(9) });
+    expect(reason(extraRerunEligibility(child, [snap, child], NOW, pro))).toBe("upgraded");
+    // An unpaid upgrade draft (checkout abandoned) changes nothing.
+    expect(extraRerunEligibility(snap, [snap], NOW, { ...pro, status: "awaiting_payment", completedAt: null }).ok).toBe(true);
+    expect(extraRerunEligibility(snap, [snap], NOW, null).ok).toBe(true);
   });
   it("newestComplete follows the chain, not the clock", () => {
     const a = node({ id: "a", completedAt: ago(40) });
@@ -193,6 +207,25 @@ describe("paid re-run checkout (no Stripe: the dev path)", () => {
     const res = await rerunCheckout({ rerunOf: r.id, token: r.accessToken });
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("included_available");
+  });
+
+  it("an upgraded Snapshot offers its Pro Report instead of a $39 re-run, and its re-run link is refused", async () => {
+    const snap = await paidReport({ kind: "snapshot", daysAgo: 20 });
+    expect(await extraRerunOffer(snap)).toMatchObject({ state: "offer", variant: "addon" });
+    const [pro] = await db
+      .insert(schema.reports)
+      .values({ kind: "pro", domain: snap.domain, email: snap.email, status: "awaiting_payment", source: "upgrade", parentReportId: snap.id, accessToken: `tok-${uid()}-long` })
+      .returning();
+    // Unpaid upgrade draft: nothing changes yet.
+    expect(await extraRerunOffer(snap)).toMatchObject({ state: "offer", variant: "addon" });
+    await db.update(schema.reports).set({ status: "complete", completedAt: new Date() }).where(eq(schema.reports.id, pro.id));
+    const offer = await extraRerunOffer(snap);
+    expect(offer).toMatchObject({ state: "upgraded" });
+    expect(offer?.href).toBe(`/r/${pro.id}?t=${encodeURIComponent(pro.accessToken)}#rerun`);
+    const res = await rerunCheckout({ rerunOf: snap.id, token: snap.accessToken });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("upgraded");
+    expect(await childOf(snap.id)).toMatchObject({ id: pro.id }); // no re-run child was created
   });
 });
 

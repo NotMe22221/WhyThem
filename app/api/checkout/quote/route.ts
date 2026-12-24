@@ -18,8 +18,8 @@ const Body = z.object({
 });
 
 /**
- * POST /api/checkout/quote { email, domain, tier }: the friend discount this checkout would get, or null with the
- * reason. Priced exactly as POST /api/checkout prices the Stripe session (same honoured base price, same rules), so
+ * POST /api/checkout/quote { email, domain, tier }: the friend discount this checkout would get, or null with a
+ * coarse reason ("ok" | "off" | "no_code" | "tier" | "not_eligible"). Priced exactly as POST /api/checkout prices the Stripe session (same honoured base price, same rules), so
  * the total on the page always equals what Stripe charges.
  */
 export async function POST(req: NextRequest) {
@@ -34,5 +34,7 @@ export async function POST(req: NextRequest) {
   const [slots, recent] = await Promise.all([liveSlots(), recentSlots()]);
   const baseCents = honouredPriceCents(shownPriceCents(p.data.priceToken, product), recent[product].priceCents, slots[product].priceCents);
   const q = await friendQuote({ code, email: p.data.email, domain: normalizeDomain(p.data.domain) ?? p.data.domain, tier, dfy: !!p.data.dfy, upgrade: !!p.data.upgrade, baseCents });
-  return Response.json({ discountCents: q.discountCents, reason: q.reason, note: q.note });
+  // Only the coarse reason leaves the server (see publicFriendReason): the precise one would tell anyone holding an
+  // invite cookie whether an email has bought from us, or which sites the referrer checked.
+  return Response.json({ discountCents: q.discountCents, reason: q.publicReason, note: q.note });
 }

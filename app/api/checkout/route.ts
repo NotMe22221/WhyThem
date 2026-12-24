@@ -34,6 +34,8 @@ const ReportBody = z.object({
   upgradeToken: z.string().optional(),
   /** Server-signed proof of the price the checkout page showed (honoured for a short while if the slot price moved up). */
   priceToken: z.string().max(300).optional(),
+  /** The friend discount the page showed (0 for none). Must equal the server's, or the buyer is asked to review the total. */
+  friendCents: z.number().int().min(0).max(1_000_000).optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
@@ -128,6 +130,14 @@ export async function POST(req: NextRequest) {
   // upgrades or the re-run add-on. The same function priced the quote the page showed, so the totals match.
   const friend = await friendQuote({ code: req.cookies.get(FRIEND_COOKIE)?.value, email: p.data.email, domain: r.domain, tier: p.data.tier, dfy, upgrade: !!up, baseCents });
   const friendCents = friend.discountCents ?? 0;
+  // The page must have shown this exact discount, so the total on the page is the total Stripe charges. It differs when
+  // the quote call failed (network, rate limit) or the invite cookie changed meanwhile: show the right total first.
+  if (p.data.friendCents !== undefined && p.data.friendCents !== friendCents) {
+    return Response.json(
+      { error: "Your price changed. Please check the total and press Pay again.", code: "price_changed", friend: { discountCents: friend.discountCents, reason: friend.publicReason, note: friend.note } },
+      { status: 409 },
+    );
+  }
   const amount = baseCents - friendCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
   // An agency's commission (wt_ref) isn't paid on top of a friend discount.
   const agencyRef = friendCents ? undefined : ref;
@@ -156,7 +166,9 @@ export async function POST(req: NextRequest) {
         email: p.data.email,
         domain: r.domain,
         consent: !!p.data.consent,
-        listCents: amount,
+        // Before the friend discount (kept apart in friendDiscountCents), so reports and recovery emails never mistake
+        // the discounted total for a list price. Upgrades: after the Snapshot credit (creditCents), as before.
+        listCents: amount + friendCents,
         // What this order pays for (CODE-2): the webhook restores it onto the report if this is the order that's paid.
         kind: p.data.tier,
         prompts: prompts.map((x) => ({ text: x.text.trim(), intent: x.intent })),
