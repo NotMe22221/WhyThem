@@ -1,56 +1,27 @@
-import { sendReportReady } from "@/lib/email";
 import { NextRequest } from "next/server";
-import { z } from "zod";
-import { normalizeDomain } from "@/lib/domains";
-import { AT_CAPACITY, clientKey, freeSpendCapReached } from "@/lib/guards";
-import { cloneTeaser, createReport, kickoff, rateLimit, recentTeaser, teaserCapReached, teasersToday, track } from "@/lib/reports";
+import { clientKey } from "@/lib/guards";
+import { backUrl, startTeaser, teaserInputFromForm } from "@/lib/teaser";
 
 export const maxDuration = 300;
 
-const Body = z.object({
-  domain: z.string().min(3).max(200),
-  // Optional: the check works without it (Show HN etc.); with it, we email a copy.
-  email: z.union([z.string().email().max(200), z.literal("")]).optional(),
-  company: z.string().optional(), // honeypot — must be empty
-  source: z.string().max(40).optional(),
-  /** Opt-in to follow-up emails. Only meaningful with an email; unticked by default. */
-  consent: z.boolean().optional(),
-});
-
-const DISPOSABLE = /@(mailinator|guerrillamail|10minutemail|tempmail|yopmail|trashmail|sharklasers|getnada|dispostable)\./i;
-
 export async function POST(req: NextRequest) {
-  const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Please enter a valid website (and a valid email, if you add one)." }, { status: 400 });
-  const { company, source } = parsed.data;
-  const email = parsed.data.email?.trim() || null;
-  const consent = !!email && !!parsed.data.consent;
-  if (company) return Response.json({ error: "Rejected" }, { status: 400 });
-  if (email && DISPOSABLE.test(email)) return Response.json({ error: "Please use your work email." }, { status: 400 });
-  const domain = normalizeDomain(parsed.data.domain);
-  if (!domain) return Response.json({ error: "That doesn't look like a valid website." }, { status: 400 });
+  const type = req.headers.get("content-type") ?? "";
+  const isForm = type.startsWith("application/x-www-form-urlencoded") || type.startsWith("multipart/form-data");
 
-  const ip = clientKey(req);
-  const [okIp, okEmail] = await Promise.all([
-    rateLimit(`teaser:ip:${ip}`, 3, 864e5),
-    email ? rateLimit(`teaser:email:${email.toLowerCase()}`, 5, 864e5) : Promise.resolve(true),
-  ]);
-  if (!okIp || !okEmail) return Response.json({ error: "You've hit today's free check limit. Try again tomorrow, or get the full report." }, { status: 429 });
+  if (!isForm) {
+    const r = await startTeaser(await req.json().catch(() => null), clientKey(req));
+    if (!r.ok) return Response.json({ error: r.error, code: r.code }, { status: r.status });
+    return Response.json({ id: r.id, token: r.token, ...(r.reused ? { reused: true } : {}) });
+  }
 
-  const cached = await recentTeaser(domain);
-  if (cached) {
-    const copy = await cloneTeaser(cached, email, source ?? "organic", consent);
-    await track("teaser_reused", { domain, source, from: cached.id }, copy.id);
-    if (email) await sendReportReady(copy.id).catch((e) => console.error("[email]", e));
-    return Response.json({ id: copy.id, token: copy.accessToken, reused: true });
-  }
-  // Hard caps: the result page polls and would start a queued check anyway, so refuse instead of queueing.
-  if (teaserCapReached(await teasersToday()) || (await freeSpendCapReached())) {
-    await track("teaser_capacity", { domain, source });
-    return Response.json({ error: AT_CAPACITY }, { status: 503 });
-  }
-  const r = await createReport({ kind: "teaser", domain, email, source: source ?? "organic", marketingConsent: consent });
-  await track("teaser_started", { domain, source }, r.id);
-  await kickoff(r.id);
-  return Response.json({ id: r.id, token: r.accessToken });
+  // Native form post: the visitor submitted before React loaded (slow phone, blocked script). Same rules, then a
+  // 303 to the result, or back to the form with the error and their input.
+  const origin = req.nextUrl.origin;
+  const from = req.headers.get("origin");
+  // Browsers send Origin on POST: refuse cross-site form posts (the JSON path is protected by CORS preflight).
+  if (from && from !== origin) return new Response("Forbidden", { status: 403 });
+  const input = teaserInputFromForm(await req.formData().catch(() => new FormData()));
+  const r = await startTeaser(input, clientKey(req));
+  const to = r.ok ? `/t/${r.id}?t=${encodeURIComponent(r.token)}` : backUrl(req.headers.get("referer"), origin, r.code, input.domain, input.source);
+  return new Response(null, { status: 303, headers: { location: to } });
 }

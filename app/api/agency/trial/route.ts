@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: `Please use your email at ${domain} (we check it's your agency).` }, { status: 400 });
   }
   const ip = clientKey(req);
-  if (!(await rateLimit(`trial:ip:${ip}`, 2, 864e5))) return Response.json({ error: "Too many requests today." }, { status: 429 });
+  if (!(await rateLimit(`trial:ip:${ip}`, 2, 864e5))) return Response.json({ error: "Too many trials from this network today. Try again tomorrow, or start with the $129 starter pack (unused credits are refundable within 14 days)." }, { status: 429 });
 
   const db = await getDb();
   const [existing] = await db.select({ id: schema.agencies.id }).from(schema.agencies).where(eq(schema.agencies.domain, domain)).limit(1);
