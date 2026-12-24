@@ -88,9 +88,9 @@ you.style.cssText += 'margin-top:34px;padding:20px 24px;border:3px dashed var(--
 
 // Scene 3 — stat
 const stat = el('', 'abs'); stat.style.cssText += `text-align:center;width:${VERT ? 940 : 1500}px`;
-stat.innerHTML = `<div style="font:700 ${fs(VERT ? 220 : 200)} var(--font);letter-spacing:-.06em;line-height:1;color:var(--accent)">50%</div>
-<div style="font:600 ${fs(VERT ? 58 : 56)} var(--font);letter-spacing:-.03em;line-height:1.12;margin-top:18px">of B2B software buyers now start<br>their search in an AI chatbot.</div>
-<div style="font:500 ${fs(24)} var(--mono);color:var(--muted);margin-top:30px;letter-spacing:.08em">SOURCE: G2 BUYER SURVEY, 2025</div>`;
+stat.innerHTML = `<div style="font:700 ${fs(VERT ? 220 : 200)} var(--font);letter-spacing:-.06em;line-height:1;color:var(--accent)">51%</div>
+<div style="font:600 ${fs(VERT ? 58 : 56)} var(--font);letter-spacing:-.03em;line-height:1.12;margin-top:18px">${VERT ? 'of B2B software buyers start<br>their research in an AI chatbot<br>more often than in Google.' : 'of B2B software buyers start their research<br>in an AI chatbot more often than in Google.'}</div>
+<div style="font:500 ${fs(24)} var(--mono);color:var(--muted);margin-top:30px;letter-spacing:.08em">SOURCE: G2 AI SEARCH INSIGHT REPORT, 2026</div>`;
 
 // Scene 4 — product: brand line + score + bars
 const brand = el(`<div class="row" style="gap:18px"><div style="width:72px;height:72px;border-radius:18px;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 32px var(--font)">W?</div><div style="font:700 ${fs(64)} var(--font);letter-spacing:-.03em">WhyThem</div></div>`);
