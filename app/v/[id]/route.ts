@@ -30,7 +30,8 @@ async function handle(req: NextRequest, ctx: RouteContext<"/v/[id]">) {
       if (person && !own && (await rateLimit(`view:${r.id}`, VIEWS_PER_HOUR, 3600e3))) {
         const res = await recordView(r, { method: req.method, ua, ip: clientIp(req.headers) });
         if (res.recorded) {
-          // The email goes out after the redirect, so the client never waits for it.
+          // The email goes out after the redirect, so the client never waits for it. Every recorded view asks: the
+          // notice's own claim sends it once per report, and a view whose email couldn't go out leaves it for the next.
           after(() => notifyAgencyOfView(r));
         }
       }

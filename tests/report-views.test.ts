@@ -12,14 +12,27 @@ const dir = vi.hoisted(() => {
   delete process.env.DATABASE_URL;
   return d;
 });
-const mocks = vi.hoisted(() => ({ mails: [] as { to: string; subject: string; text: string }[], afters: [] as (() => unknown)[], session: { id: null as string | null } }));
+const mocks = vi.hoisted(() => ({
+  mails: [] as { to: string; subject: string; text: string }[],
+  afters: [] as (() => unknown)[],
+  session: { id: null as string | null },
+  /** What sendMarketing returns (false: Resend error); `optedOut`, `postal` and `signing` mirror its preconditions. */
+  mail: { ok: true, optedOut: false, postal: "1 Test St" as string | null, signing: true },
+}));
 vi.mock("@/lib/email", () => ({
+  isOptedOut: vi.fn(async () => mocks.mail.optedOut),
   sendMarketing: vi.fn(async (to: string, subject: string, text: string) => {
+    if (!mocks.mail.ok) return false;
     mocks.mails.push({ to, subject, text });
     return true;
   }),
 }));
-vi.mock("@/lib/session", () => ({ getAgencySession: vi.fn(async () => mocks.session.id) }));
+vi.mock("@/lib/session", () => ({ getAgencySession: vi.fn(async () => mocks.session.id), signingReady: () => mocks.mail.signing }));
+vi.mock("@/lib/site", () => ({
+  get POSTAL_ADDRESS() {
+    return mocks.mail.postal;
+  },
+}));
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => void mocks.afters.push(fn) }));
 vi.mock("@/lib/reports", async () => {
   const { getDb, schema } = await import("@/lib/db");
@@ -38,7 +51,20 @@ vi.mock("@/lib/reports", async () => {
 
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { BOT_UA, VIEW_EVENT, clientIp, isBotRequest, recordView, viewLabel, viewStats, viewerHash, viewNoticeEmail } from "@/lib/report-views";
+import {
+  BOT_UA,
+  VIEW_EVENT,
+  VIEW_NOTICE_EVENT,
+  claimViewNotice,
+  clientIp,
+  isBotRequest,
+  notifyAgencyOfView,
+  recordView,
+  viewLabel,
+  viewStats,
+  viewerHash,
+  viewNoticeEmail,
+} from "@/lib/report-views";
 import { GET, HEAD } from "@/app/v/[id]/route";
 
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -87,10 +113,28 @@ describe("bot filter", () => {
     "Mozilla/5.0 HeadlessChrome/120.0",
     "Googlebot/2.1",
     "Microsoft Office/16.0 (Skype for Business)",
+    "Microsoft Office Existence Discovery",
+    "Mozilla/4.0 (compatible; ms-office; MSOffice 16)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BingPreview/1.0b",
+    "Wget/1.21.4",
+    "node-fetch/1.0 (+https://github.com/bitinn/node-fetch)",
+    "axios/1.6.8",
+    "Go-http-client/2.0",
+    "Java/17.0.2",
+    "okhttp/4.12.0",
+    "Apache-HttpClient/4.5.14 (Java/17)",
+    "Mozilla/5.0 (compatible; SecurityScanner/1.0)",
   ])("%s is a bot", (ua) => {
     expect(isBotRequest("GET", ua)).toBe(true);
     expect(BOT_UA.test(ua)).toBe(true);
   });
+  it.each([
+    BROWSER,
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  ])("%s is a person", (ua) => expect(isBotRequest("GET", ua)).toBe(false));
   it("counts real browsers, never HEAD or an empty user agent", () => {
     expect(isBotRequest("GET", BROWSER)).toBe(false);
     expect(isBotRequest("HEAD", BROWSER)).toBe(true);
@@ -118,6 +162,13 @@ describe("recordView", () => {
     expect(st?.n).toBe(3);
     expect(viewLabel(st, new Date("2026-12-28T00:00:00Z"))).toBe("Viewed 3× · last Dec 27");
     expect(viewLabel(undefined)).toBe("Not opened yet");
+  });
+  it("parallel requests from one visitor count once", async () => {
+    const r = await report();
+    const now = new Date("2026-12-28T10:00:00Z");
+    const rs = await Promise.all(Array.from({ length: 5 }, () => recordView(r, { method: "GET", ua: BROWSER, ip: "4.4.4.4", now })));
+    expect(rs.filter((x) => x.recorded)).toHaveLength(1);
+    expect(await views(r.id)).toBe(1);
   });
   it("never counts non-agency reports or bots", async () => {
     const r = await report({ agencyId: null });
@@ -177,5 +228,59 @@ describe("notice copy: brand that is just the domain's name", () => {
   it("doesn't repeat it", () => {
     const m = viewNoticeEmail({ domain: "acme-demo.io", brand: "Acme-demo", kind: "snapshot", at: new Date("2026-12-27T09:00:00Z"), dashboardUrl: "x" });
     expect(m.text.split("\n")[0]).toBe("acme-demo.io opened your report (Snapshot) at Dec 27, 09:00 UTC.");
+  });
+});
+
+describe("first-view notice", () => {
+  const notices = async (id: string) =>
+    (await db.select().from(schema.events).where(and(eq(schema.events.name, VIEW_NOTICE_EVENT), eq(schema.events.reportId, id)))).length;
+  const reset = () => {
+    mocks.mails.length = 0;
+    Object.assign(mocks.mail, { ok: true, optedOut: false, postal: "1 Test St", signing: true });
+  };
+
+  it("parallel claims: exactly one wins", async () => {
+    const r = await report();
+    const rs = await Promise.all(Array.from({ length: 5 }, () => claimViewNotice(r.id)));
+    expect(rs.filter(Boolean)).toHaveLength(1);
+    expect(await notices(r.id)).toBe(1);
+  });
+
+  it("parallel first views send one email", async () => {
+    reset();
+    const r = await report();
+    const sent = await Promise.all(Array.from({ length: 4 }, () => notifyAgencyOfView(r)));
+    expect(sent.filter(Boolean)).toHaveLength(1);
+    expect(mocks.mails).toHaveLength(1);
+  });
+
+  it("doesn't use up the notice when the email can't go out; the next view sends it", async () => {
+    reset();
+    const r = await report();
+    for (const blocked of [{ optedOut: true }, { postal: null }, { signing: false }, { ok: false }]) {
+      Object.assign(mocks.mail, { ok: true, optedOut: false, postal: "1 Test St", signing: true }, blocked);
+      expect(await notifyAgencyOfView(r)).toBe(false);
+      expect(await notices(r.id)).toBe(0); // claim released (or never taken)
+    }
+    expect(mocks.mails).toHaveLength(0);
+    reset();
+    expect(await notifyAgencyOfView(r)).toBe(true);
+    expect(await notifyAgencyOfView(r)).toBe(false);
+    expect(mocks.mails).toHaveLength(1);
+    expect(await notices(r.id)).toBe(1);
+  });
+
+  it("via the route: a failed send on the first view is retried on a later view", async () => {
+    reset();
+    const r = await report();
+    mocks.mail.ok = false;
+    await GET(req(r.id, r.shareToken!, { ip: "192.0.2.10" }), ctx(r.id));
+    await runAfters();
+    expect(mocks.mails).toHaveLength(0);
+    mocks.mail.ok = true;
+    await GET(req(r.id, r.shareToken!, { ip: "192.0.2.11" }), ctx(r.id));
+    await runAfters();
+    expect(await views(r.id)).toBe(2);
+    expect(mocks.mails).toHaveLength(1);
   });
 });

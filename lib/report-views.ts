@@ -16,8 +16,12 @@ export const VIEW_NOTICE_EVENT = "report_view_notified";
 /** The same visitor (network) re-opening the link within this window is one view. */
 export const VIEW_DEDUPE_MS = 30 * 60e3;
 
-/** Link unfurlers, crawlers, scripts and headless browsers: never count as a client opening the report. */
-export const BOT_UA = /bot|crawl|spider|preview|slack|facebookexternalhit|whatsapp|linkedin|telegram|discord|skype|curl|python|headless/i;
+/**
+ * Link unfurlers, crawlers, scripts, HTTP libraries, Office link checks and headless browsers: never count as a client
+ * opening the report. A superset of the plan's list.
+ */
+export const BOT_UA =
+  /bot|crawl|spider|preview|slack|facebookexternalhit|whatsapp|linkedin|telegram|discord|skype|curl|python|headless|ms-office|microsoft office|existence discovery|bingpreview|wget|node-fetch|axios|go-http-client|java\/|okhttp|httpclient|scanner/i;
 
 /** True when this request must not count as a view: a HEAD probe, no user agent, or a known bot/unfurler. Pure. */
 export function isBotRequest(method: string, ua: string | null | undefined) {
@@ -48,9 +52,16 @@ export type RecordResult = { recorded: boolean; first: boolean; reason?: "bot" |
 
 const rowsOf = <T>(r: unknown) => (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as T[];
 
+/** rate_limits keys (its primary key is what makes the claims below safe under concurrency, with no migration). */
+export const seenKey = (reportId: string, ipHash: string) => `view-seen:${reportId}:${ipHash}`;
+export const noticeKey = (reportId: string) => `view-notice:${reportId}`;
+
 /**
- * Record one client view, unless it's a bot or the same visitor within 30 minutes. One statement, so two parallel
- * requests from one visitor can't both count. `first` is true when this is the report's first recorded view.
+ * Record one client view, unless it's a bot or the same visitor within 30 minutes. The dedupe is a claim on a
+ * rate_limits row keyed by (report, visitor): the insert, or the update once 30 minutes have passed, returns a row for
+ * exactly one of any number of parallel requests (the primary key serialises them; a NOT EXISTS check alone would let
+ * two READ COMMITTED transactions both pass). The events check stays as a backstop in case rate_limits is pruned.
+ * `first` is true when this is the report's first recorded view (informational: the notice has its own claim).
  */
 export async function recordView(r: ViewedReport, req: { method: string; ua: string | null; ip: string; now?: Date }): Promise<RecordResult> {
   if (!r.agencyId) return { recorded: false, first: false, reason: "not_agency" };
@@ -60,6 +71,13 @@ export async function recordView(r: ViewedReport, req: { method: string; ua: str
   const since = new Date(now.getTime() - VIEW_DEDUPE_MS);
   const props = JSON.stringify({ agencyId: r.agencyId, kind: r.kind, ipHash });
   const db = await getDb();
+  const claim = await db.execute(sql`
+    insert into rate_limits (key, count, window_start) values (${seenKey(r.id, ipHash)}, 1, ${now})
+    on conflict (key) do update set count = rate_limits.count + 1, window_start = excluded.window_start
+      where rate_limits.window_start <= ${since}
+    returning key
+  `);
+  if (!rowsOf(claim).length) return { recorded: false, first: false, reason: "repeat" };
   const res = await db.execute(sql`
     insert into events (name, report_id, props, created_at)
     select ${VIEW_EVENT}, ${r.id}, ${props}::jsonb, ${now}
@@ -78,12 +96,19 @@ export async function recordView(r: ViewedReport, req: { method: string; ua: str
 }
 
 /**
- * Claim the right to send the "opened your report" email. The agency hears about the first view only: true once per
- * report (so never more than one a day), even with parallel first views. The claim is an
- * event row, so it also records that we told the agency.
+ * Claim the right to send the "opened your report" email: true for exactly one caller per report (so never more than
+ * one a day), even with parallel first views. The claim is a rate_limits row (primary key: one insert wins); a
+ * report_view_notified event records that we told the agency and is checked too, as a backstop in case rate_limits is
+ * pruned. releaseViewNotice undoes both when the email couldn't go out, so a later view can try again.
  */
 export async function claimViewNotice(reportId: string, now = new Date()): Promise<boolean> {
   const db = await getDb();
+  const claim = await db.execute(sql`
+    insert into rate_limits (key, count, window_start) values (${noticeKey(reportId)}, 1, ${now})
+    on conflict (key) do nothing
+    returning key
+  `);
+  if (!rowsOf(claim).length) return false;
   const res = await db.execute(sql`
     insert into events (name, report_id, props, created_at)
     select ${VIEW_NOTICE_EVENT}, ${reportId}, '{}'::jsonb, ${now}
@@ -91,6 +116,24 @@ export async function claimViewNotice(reportId: string, now = new Date()): Promi
     returning id
   `);
   return rowsOf(res).length > 0;
+}
+
+/** Give the notice claim back (the email wasn't sent), so the next view of the report can try again. */
+export async function releaseViewNotice(reportId: string) {
+  const db = await getDb();
+  await db.execute(sql`delete from events where name = ${VIEW_NOTICE_EVENT} and report_id = ${reportId}`);
+  await db.execute(sql`delete from rate_limits where key = ${noticeKey(reportId)}`);
+}
+
+/**
+ * Can a marketing email reach this address right now? The same conditions sendMarketing checks before sending, so we
+ * don't use up the once-per-report notice on an email that would be skipped.
+ */
+async function canEmail(to: string) {
+  const { isOptedOut } = await import("@/lib/email");
+  const { POSTAL_ADDRESS } = await import("@/lib/site");
+  const { signingReady } = await import("@/lib/session");
+  return !!POSTAL_ADDRESS && signingReady() && !(await isOptedOut(to));
 }
 
 export type ViewStats = { n: number; last: Date | null };
@@ -166,7 +209,9 @@ export function clientViewUrl(base: string, id: string, shareToken: string) {
 
 /**
  * Email the agency that its client opened the report: once per report (claimViewNotice), to the agency's contact
- * address, through sendMarketing (so unsubscribes and the postal footer apply). Never throws.
+ * address, through sendMarketing (so unsubscribes and the postal footer apply). Called for every recorded view: until
+ * one email has actually gone out (not opted out, footer and signing configured, send succeeded), the next view tries
+ * again. Never throws.
  */
 export async function notifyAgencyOfView(r: ViewedReport & { domain: string; metrics?: unknown }, at = new Date()): Promise<boolean> {
   if (!r.agencyId) return false;
@@ -179,12 +224,19 @@ export async function notifyAgencyOfView(r: ViewedReport & { domain: string; met
       .where(eq(schema.agencies.id, r.agencyId));
     const to = a?.contactEmail || a?.customerEmail;
     if (!to) return false;
+    if (!(await canEmail(to))) return false;
     if (!(await claimViewNotice(r.id, at))) return false;
-    const { sendMarketing } = await import("@/lib/email");
-    const { appUrl } = await import("@/lib/env");
-    const brand = (r.metrics as { site?: { brandName?: string } } | null | undefined)?.site?.brandName ?? null;
-    const mail = viewNoticeEmail({ domain: r.domain, brand, kind: r.kind, at, dashboardUrl: `${appUrl}/agency#reports` });
-    return await sendMarketing(to, mail.subject, mail.text);
+    let sent = false;
+    try {
+      const { sendMarketing } = await import("@/lib/email");
+      const { appUrl } = await import("@/lib/env");
+      const brand = (r.metrics as { site?: { brandName?: string } } | null | undefined)?.site?.brandName ?? null;
+      const mail = viewNoticeEmail({ domain: r.domain, brand, kind: r.kind, at, dashboardUrl: `${appUrl}/agency#reports` });
+      sent = await sendMarketing(to, mail.subject, mail.text);
+    } finally {
+      if (!sent) await releaseViewNotice(r.id).catch((e) => console.error("[views] could not release notice", e));
+    }
+    return sent;
   } catch (e) {
     console.error("[views] notice failed", e);
     return false;

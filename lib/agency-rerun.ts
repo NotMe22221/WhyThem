@@ -53,20 +53,40 @@ async function childOf(reportId: string) {
   return c ?? null;
 }
 
+/** A draft child older than this stopped between its INSERT and being queued: nothing will pick it up again. */
+export const STUCK_DRAFT_MINUTES = 15;
+/** The runner gives up after this many attempts (lib/pipeline/runner.ts resumeStalled only retries attempts < 4). */
+export const MAX_ATTEMPTS = 4;
+
 /**
  * Give back the credit of every failed agency re-run of this agency, exactly once each. One statement per agency: the
  * child is marked (config.agencyRerun.returned) and moved out of the chain (source "rerun_failed", which frees the
  * parent for another re-run) in the same statement that adds the credit back. Returns how many credits came back.
+ *
+ * "Failed" includes children that will never finish on their own, which the same statement marks failed:
+ * - a draft older than STUCK_DRAFT_MINUTES (the setup stopped before queuing it; the dashboard can't resume it because
+ *   the parent no longer counts as the newest run), and
+ * - a run that used all its attempts (the last one killed by the function timeout, so it never threw and was never
+ *   marked failed) and holds no live lock.
  */
-export async function returnFailedRerunCredits(agencyId: string): Promise<number> {
+export async function returnFailedRerunCredits(agencyId: string, now = new Date()): Promise<number> {
   const db = await getDb();
+  const draftBefore = new Date(now.getTime() - STUCK_DRAFT_MINUTES * 60e3);
   const res = await db.execute(sql`
     with failed as (
       update reports
       set source = 'rerun_failed',
+          error = case when status = 'failed' then error else 'This re-run stopped before it finished. The credit was returned.' end,
+          status = 'failed',
+          locked_until = null,
           config = jsonb_set(coalesce(config, '{}'::jsonb), '{agencyRerun,returned}', 'true'::jsonb, true)
-      where agency_id = ${agencyId} and source = 'rerun' and status = 'failed'
+      where agency_id = ${agencyId} and source = 'rerun'
         and config ? 'agencyRerun' and coalesce((config->'agencyRerun'->>'returned')::boolean, false) = false
+        and (
+          status = 'failed'
+          or (status = 'draft' and created_at < ${draftBefore})
+          or (status not in ('complete', 'failed', 'draft') and attempts >= ${MAX_ATTEMPTS} and (locked_until is null or locked_until < ${now}))
+        )
       returning config->'agencyRerun'->>'credit' as credit
     ),
     n as (
@@ -92,7 +112,7 @@ export async function startAgencyRerun(agencyId: string, reportId: string, kick:
   const db = await getDb();
   const [r] = await db.select().from(schema.reports).where(eq(schema.reports.id, reportId));
   if (!r || r.agencyId !== agencyId) return { ok: false, reason: "not_found" };
-  await returnFailedRerunCredits(agencyId); // a failed earlier attempt frees the slot and its credit first
+  await returnFailedRerunCredits(agencyId, now); // a failed (or stuck) earlier attempt frees the slot and its credit first
   const existing = await childOf(r.id);
   if (existing?.status === "draft") {
     // An earlier click created the child but stopped before queuing it: finish that one (the credit is already spent).
