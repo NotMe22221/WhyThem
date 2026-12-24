@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { CloseIcon, MenuIcon } from "@/components/ui/icons";
+import { CloseIcon, LockIcon, MenuIcon } from "@/components/ui/icons";
 
 const LINKS = [
   { href: "/pricing", label: "Pricing" },
@@ -12,8 +13,55 @@ const LINKS = [
 
 const isCurrent = (current: string | null, href: string) => current === href || (!!current && current.startsWith(`${href}/`));
 
-/** Header navigation. `current` is the pathname (null while it is unknown, e.g. in the prerendered shell). */
+/**
+ * Header navigation. `current` is the pathname (null while it is unknown, e.g. in the prerendered shell).
+ *
+ * On app pages (report, plan, checkout, referral, report links) phones get compact chrome: the layout's head script
+ * sets html[data-app] before first paint, and globals.css (".app-chrome") then hides the menu and swaps the one action:
+ * "Free check" for visitors, nothing for owners, "Secure checkout by Stripe" on checkout. Without JavaScript the full
+ * header shows.
+ */
 export function NavBar({ current }: { current: string | null }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  // The mobile menu is a native <details>, so it opens before (and without) JavaScript. Once hydrated, it also closes
+  // on Escape, on a tap outside and on a link click, and focus goes back to the toggle.
+  useEffect(() => {
+    // Read the ref on each event: the <details> is re-keyed (a new element) on every navigation.
+    const close = (refocus: boolean) => {
+      const d = menu.current;
+      if (!d?.open) return;
+      d.open = false;
+      if (refocus) d.querySelector("summary")?.focus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && menu.current?.open) {
+        e.preventDefault();
+        close(true);
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      const d = menu.current;
+      if (!d?.open || d.contains(e.target as Node)) return;
+      // Don't steal focus from a field or link the visitor tapped outside the menu.
+      const t = e.target as HTMLElement | null;
+      close(!t?.closest("a,button,input,select,textarea,summary,[tabindex]"));
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, []);
+
+  const closeMenu = () => {
+    const d = menu.current;
+    if (!d?.open) return;
+    d.open = false;
+    d.querySelector("summary")?.focus();
+  };
+
   return (
     <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
       <ul className="hidden items-center gap-1 md:flex">
@@ -32,11 +80,15 @@ export function NavBar({ current }: { current: string | null }) {
           );
         })}
       </ul>
-      <Link href="/#check" className="btn-accent btn-sm ml-1 sm:ml-2">
+      <span className="nav-secure hidden items-center gap-1.5 text-[13px] text-muted">
+        <LockIcon size={13} />
+        Secure checkout by Stripe
+      </span>
+      <Link href="/#check" className="nav-cta btn-accent btn-sm ml-1 sm:ml-2">
         Free check
       </Link>
-      {/* Mobile menu: a native disclosure, so it works before (and without) JavaScript. Re-keyed on navigation so it closes. */}
-      <details key={current ?? "shell"} className="group md:hidden">
+      {/* Re-keyed on navigation so it closes. */}
+      <details key={current ?? "shell"} ref={menu} className="nav-menu group md:hidden">
         <summary
           aria-label="Menu"
           className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-md text-foreground hover:bg-stone-100 [&::-webkit-details-marker]:hidden"
@@ -56,6 +108,7 @@ export function NavBar({ current }: { current: string | null }) {
                 <li key={l.href}>
                   <Link
                     href={l.href}
+                    onClick={closeMenu}
                     aria-current={on ? "page" : undefined}
                     className={`flex min-h-12 items-center rounded-md px-3 text-[15px] hover:bg-stone-100 ${on ? "font-semibold text-foreground" : "text-foreground"}`}
                   >

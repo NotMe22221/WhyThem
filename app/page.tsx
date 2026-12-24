@@ -4,6 +4,7 @@ import { PricingCards } from "@/components/PricingCards";
 import { Price, SlotBanner } from "@/components/SlotPrice";
 import { FOUNDER, whoAnswer } from "@/components/marketing/founder";
 import { JsonLd } from "@/components/JsonLd";
+import { PROOF } from "@/lib/offer-copy";
 import { INDEPENDENCE, ONE_LINER, faqLd, organizationLd, pageMeta, abs, ORG_ID } from "@/lib/seo";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { LandingVideo } from "@/components/LandingVideo";
@@ -136,7 +137,7 @@ export default function Home() {
             {[
               ["What AI says about you", "Verbatim descriptions, plus the facts it gets wrong (pricing, features, location)."],
               ["Technical blockers", "Are AI crawlers blocked? Is your content invisible without JavaScript? Plain-English checks."],
-              ["Every raw AI answer", "Read the exact answers and cited sources behind every number. Nothing is a black box."],
+              ["Every number, traced", `${PROOF.short}: open any rate or question and read the exact answers and cited sources. Nothing is a black box.`],
               ["Ready-to-paste fixes", "Comparison page outline, a facts page, pitch emails to listicle authors and a 4-week content plan.", "Pro"],
               ["Proof it worked", "A free re-run from day 7 to day 60: same questions, same engines, with a before/after comparison.", "Pro"],
             ].map(([t, d, tag]) => (
@@ -205,7 +206,7 @@ export default function Home() {
             </p>
             <p className="text-ink-soft">
               So WhyThem asks the questions your buyers ask, many times, across the AI engines they use, and reports how <em>often</em> you&apos;re mentioned, not a
-              made-up rank. Every raw AI answer behind the numbers is included, so you can check our maths. And the fix plan is ranked by published evidence, not by what&apos;s
+              made-up rank. {PROOF.long} And the fix plan is ranked by published evidence, not by what&apos;s
               easiest to sell you.
             </p>
             <p className="text-ink-soft">It&apos;s a one-time report because most companies first need to know where they stand and what to fix, not another monthly dashboard.</p>

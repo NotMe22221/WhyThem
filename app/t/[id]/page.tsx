@@ -1,5 +1,3 @@
-import { Suspense } from "react";
-import { PageLoading } from "@/components/PageLoading";
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import type { Metadata } from "next";
@@ -382,10 +380,13 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   );
 }
 
-export default function TeaserPage(props: PageProps<"/t/[id]">) {
-  return (
-    <Suspense fallback={<PageLoading />}>
-      <TeaserPageInner {...props} />
-    </Suspense>
-  );
+/**
+ * Rendered in one piece, not streamed: a free-check result must be readable with JavaScript off (streamed Suspense
+ * content needs a script to swap it in). The page only reads one report, so blocking on it costs little; `instant =
+ * false` tells Cache Components this route has no static shell on purpose.
+ */
+export const instant = false;
+
+export default async function TeaserPage(props: PageProps<"/t/[id]">) {
+  return <TeaserPageInner {...props} />;
 }

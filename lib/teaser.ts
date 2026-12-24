@@ -3,6 +3,9 @@ import { z } from "zod";
 import { sendReportReady } from "@/lib/email";
 import { normalizeDomain } from "@/lib/domains";
 import { AT_CAPACITY, freeSpendCapReached } from "@/lib/guards";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
+import { engineName } from "@/lib/report-numbers";
 import { cloneTeaser, createReport, kickoff, rateLimit, recentTeaser, teaserCapReached, teasersToday, track } from "@/lib/reports";
 
 /*
@@ -108,4 +111,107 @@ export function backUrl(referer: string | null, origin: string, code: TeaserErro
   if (domain) qs.set("domain", domain.slice(0, 200));
   if (source) qs.set("form", source.slice(0, 40));
   return `${path}?${qs}#check`;
+}
+
+/*
+ * Live first answers while a report builds (owner polls only, see app/api/report/[id]/route.ts). A quick text match
+ * shows the buyer real answers within the first minute; the final counts come later, from the extraction step.
+ */
+
+export type FirstAnswer = {
+  /** Engine id (e.g. "chatgpt_app") and its plain name. */
+  engine: string;
+  engineName: string;
+  question: string;
+  /** First ~200 characters of the answer, markdown and citation markers stripped. */
+  snippet: string;
+  /** Quick case-insensitive text match on the brand name or domain label; not the final count. */
+  namesYou: boolean;
+};
+
+export const SNIPPET_MAX = 200;
+
+/** Readable plain text from an engine answer: no markdown, links (text kept), URLs, citation markers or tables. */
+export function answerSnippet(text: string, max = SNIPPET_MAX): string {
+  const plain = text
+    .replace(/```[\s\S]*?```/g, " ") // code blocks
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
+    .replace(/\[([^\]]+)\]\((?:[^()]|\([^)]*\))*\)/g, "$1") // links → text
+    .replace(/\[\^?\d+(?:\s*[,–-]\s*\d+)*\]|【[^】]*】|\[(?:source|cite)[^\]]*\]/gi, "") // citation markers [1], [^2], [1, 3], 【…】
+    .replace(/https?:\/\/[^\s)\]]+/g, "")
+    .replace(/^\s*\|?\s*:?-{3,}.*$/gm, "") // table separator rows
+    .replace(/\|/g, " ")
+    .replace(/^\s{0,3}(?:#{1,6}\s*|>\s?|[-*+•]\s+|\d+[.)]\s+)/gm, "") // headings, quotes, list markers
+    .replace(/(\*\*|__|\*|_|~~|`)(?=\S)([^*_~`\n]*?\S)\1/g, "$2") // bold, italic, strike, code
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s+([.,;:!?])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max - 1);
+  const word = cut.replace(/\s+\S*$/, "");
+  return `${(word.length > max * 0.6 ? word : cut).replace(/[\s.,;:–—-]+$/, "")}…`;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The parts of a domain a buyer would write: "acme.com" → ["acme.com", "acme"]; "app.get-acme.co.uk" → [..., "get-acme"]. */
+export function domainNames(domain: string): string[] {
+  const host = domain.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+  const parts = host.split(".").filter(Boolean);
+  if (!parts.length) return [];
+  // Second-level suffixes like co.uk, com.au: the label is the one before them.
+  const sld = parts.length >= 3 && /^(co|com|org|net|ac|gov)$/.test(parts[parts.length - 2]) ? 3 : 2;
+  const label = parts.length >= sld ? parts[parts.length - sld] : parts[0];
+  return [host, label].filter((x, i, a) => x && a.indexOf(x) === i);
+}
+
+/**
+ * Does this answer name the brand? Case-insensitive, whole-word match on the brand name and the domain label
+ * (a label shorter than 3 letters is skipped: too many false hits). Quick check only.
+ */
+export function namesBrand(text: string, brand: string | null | undefined, domain: string): boolean {
+  const names = [brand?.trim() ?? "", ...domainNames(domain)].filter((n, i) => n.length >= (i === 0 ? 2 : 3));
+  if (!names.length) return false;
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map(escapeRe).join("|")})(?![\\p{L}\\p{N}])`, "iu");
+  return re.test(text);
+}
+
+/** Up to `n` answers for the cards: newest first, one per question and engine. Rows must already be newest first. */
+export function pickFirstAnswers(
+  rows: { engine: string; question: string; answerText: string | null }[],
+  opts: { brand?: string | null; domain: string; engineName: (e: string) => string; n?: number },
+): FirstAnswer[] {
+  const out: FirstAnswer[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (out.length >= (opts.n ?? 3)) break;
+    const snippet = r.answerText ? answerSnippet(r.answerText) : "";
+    const key = `${r.engine}\u0000${r.question}`;
+    if (!snippet || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ engine: r.engine, engineName: opts.engineName(r.engine), question: r.question, snippet, namesYou: namesBrand(answerSnippet(r.answerText!, Infinity), opts.brand, opts.domain) });
+  }
+  return out;
+}
+
+/** Statuses during which the build page shows live answers (engines are being asked, or answers are being read). */
+const LIVE = new Set(["running_engines", "extracting", "scoring", "recommending"]);
+
+/** The first answers for a report that is still building. Owner polls only: the caller checks the token. */
+export async function firstAnswers(r: { id: string; status: string; domain: string; brandId: string | null }): Promise<FirstAnswer[]> {
+  if (!LIVE.has(r.status)) return [];
+  const db = await getDb();
+  const [rows, brand] = await Promise.all([
+    db
+      .select({ engine: schema.engineRuns.engine, question: schema.prompts.text, answerText: schema.engineRuns.answerText })
+      .from(schema.engineRuns)
+      .innerJoin(schema.prompts, eq(schema.prompts.id, schema.engineRuns.promptId))
+      .where(and(eq(schema.engineRuns.reportId, r.id), eq(schema.engineRuns.ok, true), isNotNull(schema.engineRuns.answerText)))
+      .orderBy(desc(schema.engineRuns.createdAt))
+      .limit(12),
+    r.brandId ? db.select({ name: schema.brands.name }).from(schema.brands).where(eq(schema.brands.id, r.brandId)) : Promise.resolve([]),
+  ]);
+  return pickFirstAnswers(rows, { brand: brand[0]?.name, domain: r.domain, engineName });
 }

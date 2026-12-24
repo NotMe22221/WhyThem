@@ -302,6 +302,26 @@
   @apply border-b-0;
 }
 
+/* App chrome (see APP_CHROME_SCRIPT in app/layout.tsx). Phones on report, plan, checkout, referral and report-link
+   pages: a 48px header with the logo and one action, not sticky below sm, and a footer of legal links only. */
+@media (max-width: 767.98px) {
+  html[data-app] .site-header-bar { height: 48px; }
+  html[data-app] .nav-menu,
+  html[data-app="owner"] .nav-cta,
+  html[data-app="checkout"] .nav-cta { display: none; }
+  html[data-app="checkout"] .nav-secure { display: inline-flex; }
+}
+@media (max-width: 639.98px) {
+  html[data-app] .site-header { position: relative; }
+  html[data-app] .footer-full { display: none; }
+  html[data-app] .footer-compact { display: block; }
+}
+
+/* Product Hunt launch bar: present in the HTML only when PRODUCT_HUNT_URL is set, shown only when the head script set
+   html[data-ph] (inside the launch window and not dismissed). */
+.ph-bar { display: none; }
+html[data-ph] .ph-bar { display: block; }
+
 @media (forced-colors: active) {
   .input:focus-visible {
     outline: 2px solid CanvasText;

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Price, SlotNote } from "@/components/SlotPrice";
 import { GUARANTEE } from "@/lib/guarantee";
-import { OFFER } from "@/lib/offer-copy";
+import { OFFER, PROOF } from "@/lib/offer-copy";
 import { ArrowRightIcon, CheckIcon, LockIcon } from "@/components/ui/icons";
 
 export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { id: string; token: string } }) {
@@ -65,7 +65,7 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
           <a href="https://peec.ai/pricing" target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-foreground">
             December 2026
           </a>
-          ). This is a one-time report: pay once, keep it. {OFFER.proof}{" "}
+          ). This is a one-time report: pay once, keep it. {PROOF.long}{" "}
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
             <LockIcon size={13} />
             Secure payment by Stripe.

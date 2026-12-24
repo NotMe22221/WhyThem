@@ -19,7 +19,18 @@ function Column({ title, children }: { title: string; children: React.ReactNode 
 export function SiteFooter() {
   return (
     <footer className="site-chrome no-print border-t border-line bg-white">
-      <div className="mx-auto max-w-6xl px-5 pt-14 pb-10">
+      {/* Phones on app pages (html[data-app], see app/layout.tsx): just the legal links and the independence line. */}
+      <div className="footer-compact hidden px-5 py-5 text-xs leading-relaxed text-muted">
+        <nav aria-label="Legal">
+          <ul className="flex flex-wrap gap-x-5">
+            <li><Link href="/legal/terms" className={link}>Terms</Link></li>
+            <li><Link href="/legal/privacy" className={link}>Privacy</Link></li>
+            <li><Link href="/legal/refunds" className={link}>Refunds</Link></li>
+          </ul>
+        </nav>
+        <p className="mt-2">© 2026 WhyThem. {INDEPENDENCE}</p>
+      </div>
+      <div className="footer-full mx-auto max-w-6xl px-5 pt-14 pb-10">
         <div className="grid gap-10 md:grid-cols-12">
           <div className="md:col-span-4">
             <Link href="/" aria-label="WhyThem home" className="inline-flex items-center gap-2 font-semibold tracking-tight">

@@ -6,3 +6,41 @@ const from = env.EMAIL_FROM.match(/<([^>]+)>/)?.[1] ?? env.EMAIL_FROM;
 export const SUPPORT_EMAIL: string | null = env.SUPPORT_EMAIL ?? (from.includes("example.com") ? null : from);
 /** Required in commercial emails (CAN-SPAM). Follow-up emails are not sent until it is set. */
 export const POSTAL_ADDRESS: string | null = env.POSTAL_ADDRESS?.trim() || null;
+
+/**
+ * Product Hunt launch day. Set PRODUCT_HUNT_URL (the launch page, https://www.producthunt.com/…) on Dec 29 and redeploy:
+ * the layout then shows a dismissible bar while now is inside PH_WINDOW. Empty by default, so nothing shows. The bar
+ * never shows vote counts or asks for upvotes, and white-label pages hide it with the rest of the site chrome.
+ */
+export const PRODUCT_HUNT_URL: string | null = phUrl(process.env.PRODUCT_HUNT_URL);
+export const PH_WINDOW = { start: "2026-12-29T08:00:00Z", end: "2027-01-02T08:00:00Z" } as const;
+
+/** Only a Product Hunt address over https, so a typo can't send launch-day visitors somewhere else. */
+export function phUrl(raw: string | undefined | null): string | null {
+  const v = raw?.trim();
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" && /^(www\.)?producthunt\.com$/i.test(u.hostname) ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True while `now` is inside the launch window (start inclusive, end exclusive). */
+export function phLive(now: number, w: { start: string; end: string } = PH_WINDOW): boolean {
+  return now >= Date.parse(w.start) && now < Date.parse(w.end);
+}
+
+/** localStorage key that remembers a dismissed launch bar. */
+export const PH_DISMISS_KEY = "wt_ph_dismissed";
+
+/**
+ * Head script: marks <html data-ph> before first paint when the bar should show (inside the window, not dismissed), so
+ * the bar takes its space from the start instead of pushing the page down after hydration. Mirrors phLive().
+ */
+export function phHeadScript(w: { start: string; end: string } = PH_WINDOW): string {
+  const a = Date.parse(w.start);
+  const b = Date.parse(w.end);
+  return `try{var n=Date.now();if(n>=${a}&&n<${b}&&!localStorage.getItem(${JSON.stringify(PH_DISMISS_KEY)}))document.documentElement.setAttribute("data-ph","")}catch(e){}`;
+}
