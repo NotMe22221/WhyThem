@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { LEGACY_UNSUB_UNTIL, makeSigner, SessionSecretMissing } from "@/lib/signing";
+import { LEGACY_UNSUB_UNTIL, legacyUnsubKey, makeSigner, SessionSecretMissing } from "@/lib/signing";
 
 const ROOT = "x".repeat(40);
 
@@ -78,5 +78,25 @@ describe("unsubscribe links", () => {
   it("does not accept agency or admin tokens as unsubscribe tokens", () => {
     const s = makeSigner({ root: ROOT, prod: true });
     expect(s.verifyUnsubscribe(s.sign("agency", "unsub:a@b.com"))).toBeNull();
+  });
+});
+
+describe("legacy unsubscribe key", () => {
+  const legacyTok = (key: string, v: string) => `${v}.${crypto.createHmac("sha256", key).update(v).digest("base64url")}`;
+  it("comes only from LEGACY_UNSUB_SECRET, never from the live admin password", () => {
+    // Before the deploy, links were signed with ADMIN_PASSWORD='old'. The owner pins it and then rotates the password.
+    const before = { ADMIN_PASSWORD: "old", LEGACY_UNSUB_SECRET: "old" };
+    const after = { ADMIN_PASSWORD: "new", LEGACY_UNSUB_SECRET: "old" };
+    expect(legacyUnsubKey(before, true)).toBe("old");
+    expect(legacyUnsubKey(after, true)).toBe("old");
+    const s = makeSigner({ root: ROOT, prod: true, legacy: legacyUnsubKey(after, true), now: () => LEGACY_UNSUB_UNTIL - 1 });
+    expect(s.verifyUnsubscribe(legacyTok("old", "unsub:a@b.com"))).toBe("unsub:a@b.com");
+    // A token made with the new password is not accepted (and old tokens say nothing about the new password).
+    expect(s.verifyUnsubscribe(legacyTok("new", "unsub:a@b.com"))).toBeNull();
+  });
+  it("is off in production when not pinned (the admin password is ignored)", () => {
+    expect(legacyUnsubKey({ ADMIN_PASSWORD: "pw" } as { LEGACY_UNSUB_SECRET?: string }, true)).toBeNull();
+    expect(legacyUnsubKey({ LEGACY_UNSUB_SECRET: "  " }, true)).toBeNull();
+    expect(legacyUnsubKey({}, false)).toBe("dev-secret-change-me");
   });
 });

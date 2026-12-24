@@ -2,7 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { env, isProd } from "@/lib/env";
-import { makeSigner, SessionSecretMissing, type Purpose } from "@/lib/signing";
+import { legacyUnsubKey, makeSigner, SessionSecretMissing, type Purpose } from "@/lib/signing";
 
 export { SessionSecretMissing };
 
@@ -10,7 +10,8 @@ const signer = makeSigner({
   root: env.SESSION_SECRET,
   prod: isProd,
   // Only for unsubscribe links sent before SESSION_SECRET existed (see lib/signing.ts). Never signs anything new.
-  legacy: env.ADMIN_PASSWORD ?? env.STRIPE_WEBHOOK_SECRET ?? (isProd ? null : "dev-secret-change-me"),
+  // Pinned in LEGACY_UNSUB_SECRET, independent of the live ADMIN_PASSWORD, so the password can be rotated.
+  legacy: legacyUnsubKey(env, isProd),
 });
 
 /** Can cookies/links be signed? False in production until SESSION_SECRET is set (everything fails closed). */

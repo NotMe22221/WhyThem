@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 export type Purpose = "admin" | "agency" | "unsub";
 
 export const MIN_SECRET_LENGTH = 32;
-/** Old unsubscribe links (signed with ADMIN_PASSWORD / STRIPE_WEBHOOK_SECRET) are honoured until this date. */
+/** Old unsubscribe links (signed with the pre-rotation ADMIN_PASSWORD / STRIPE_WEBHOOK_SECRET) are honoured until this date. */
 export const LEGACY_UNSUB_UNTIL = Date.parse("2027-04-01T00:00:00Z");
 
 export class SessionSecretMissing extends Error {
@@ -28,10 +28,21 @@ export type SignerConfig = {
   /** SESSION_SECRET */
   root?: string | null;
   prod: boolean;
-  /** Old shared key (ADMIN_PASSWORD ?? STRIPE_WEBHOOK_SECRET), accepted only for old unsubscribe links. */
+  /** Old shared key (LEGACY_UNSUB_SECRET, see legacyUnsubKey), accepted only for old unsubscribe links. */
   legacy?: string | null;
   now?: () => number;
 };
+
+/**
+ * The key for unsubscribe links sent before SESSION_SECRET existed. It comes ONLY from LEGACY_UNSUB_SECRET (set to the
+ * pre-rotation ADMIN_PASSWORD, or STRIPE_WEBHOOK_SECRET if no password was set), never from the live ADMIN_PASSWORD:
+ * rotating the password must neither break those links nor keep the new password guessable from them.
+ */
+export function legacyUnsubKey(e: { LEGACY_UNSUB_SECRET?: string | null }, prod: boolean): string | null {
+  const k = e.LEGACY_UNSUB_SECRET?.trim();
+  if (k) return k;
+  return prod ? null : "dev-secret-change-me"; // the old local default
+}
 
 const DEV_ROOT = "dev-only-session-secret-never-used-in-production";
 
