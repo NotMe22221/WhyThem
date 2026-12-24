@@ -85,6 +85,13 @@ export async function sendReportReady(reportId: string) {
   const summary = (r.summary as { headline?: string; summary?: string } | null) ?? {};
   const name = (r.metrics as { site?: { brandName?: string } } | null)?.site?.brandName ?? r.domain;
   const url = r.kind === "teaser" ? `${appUrl}/t/${r.id}?t=${r.accessToken}` : reportUrl(r);
+  const wl = r.whiteLabel as { agencyName?: string; showPoweredBy?: boolean } | null;
+  if (r.agencyId || wl) {
+    // White-label (agency) reports: neutral, agency-signed, no WhyThem pricing or checkout links.
+    const mail = whiteLabelReadyEmail({ kind: r.kind, domain: r.domain, name, url, planUrl: `${appUrl}/p/${r.id}?t=${r.accessToken}`, headline: summary.headline, agencyName: wl?.agencyName, poweredBy: !!wl?.showPoweredBy });
+    await send(r.email, mail.subject, mail.text);
+    return;
+  }
   if (r.kind === "teaser") {
     const m = r.metrics as {
       overall?: { mentionRate?: number; answersTotal?: number; promptsTotal?: number };
@@ -121,6 +128,25 @@ export async function sendReportReady(reportId: string) {
       `Hi,\n\nYour report is ready: ${url}\n\nHeadline: ${summary.headline ?? ""}\n\n${summary.summary ?? ""}\n\nYour action plan (tick tasks off, share with your team, add to your calendar or Notion/Trello/Asana):\n${appUrl}/p/${r.id}?t=${r.accessToken}\n\nQuestions? Just reply to this email.\n\n— ${env.FOUNDER_NAME}`,
     );
   }
+}
+
+/** The "report ready" email for agency (white-label) reports. Pure, so it can be tested. */
+export function whiteLabelReadyEmail(x: { kind: string; domain: string; name: string; url: string; planUrl: string; headline?: string; agencyName?: string; poweredBy: boolean }) {
+  const what = x.kind === "teaser" ? "quick AI visibility check" : "AI visibility report";
+  const sender = x.agencyName?.trim() || "Your agency";
+  return {
+    subject: x.agencyName?.trim() ? `${x.agencyName.trim()}: the ${what} for ${x.name} is ready` : `The ${what} for ${x.name} is ready`,
+    text: [
+      "Hi,",
+      `The ${what} for ${x.name} (${x.domain}) is ready:\n${x.url}`,
+      x.headline ? `Headline: ${x.headline}` : "",
+      x.kind === "teaser" ? "" : `Action plan (tick tasks off, add them to a calendar or Notion/Trello/Asana):\n${x.planUrl}`,
+      `— ${sender}`,
+      x.poweredBy ? "Report powered by WhyThem, an independent tool not affiliated with any AI provider." : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  };
 }
 
 export async function sendGenerating(reportId: string) {
