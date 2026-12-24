@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { structured } from "@/lib/llm";
 import { findBrands, slugKey, type TrackedBrand } from "@/lib/analysis/matcher";
+import { cleanQuote } from "@/lib/analysis/copy-guard";
 
 export type Extraction = {
   brandsInOrder: string[];
@@ -99,7 +100,7 @@ export function heuristicExtraction(raw: string, brands: TrackedBrand[]): Extrac
     if (negative && !listed) warned.push(h.key);
     else if (listed) recommended.push(h.key);
     sentiment[h.key] = negative ? -0.2 : listed ? 0.5 : 0.2;
-    quotes[h.key] = sentenceAt(text, h.index);
+    quotes[h.key] = cleanQuote(sentenceAt(text, h.index));
   }
   return { brandsInOrder: hits.map((h) => h.key), recommended, warned, sentiment, quotes, unknownBrands: [], targetClaims: [] };
 }
@@ -152,7 +153,7 @@ Return JSON: {"results":[...]}`,
       // Only trust LLM for brands deterministic matching found (presence = deterministic).
       if (!ex.brandsInOrder.includes(key)) continue;
       ex.sentiment[key] = b.sentiment;
-      const q = tidy(cleanAnswer(b.quote));
+      const q = cleanQuote(tidy(cleanAnswer(b.quote)));
       if (words(q) >= 5) ex.quotes[key] = q.length > 220 ? q.slice(0, 217) + "…" : q;
       ex.recommended = ex.recommended.filter((k) => k !== key);
       ex.warned = ex.warned.filter((k) => k !== key);

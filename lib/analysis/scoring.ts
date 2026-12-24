@@ -177,17 +177,19 @@ export function computeMetrics(
 
   // Citation source map
   const byType: Record<string, number> = {};
-  const byDomain: Record<string, { domain: string; count: number; engines: Set<string>; type: SourceType; urls: Map<string, { title?: string; count: number; engines: Set<string> }> }> = {};
+  const byDomain: Record<string, { domain: string; count: number; engines: Set<string>; types: Map<SourceType, number>; urls: Map<string, { title?: string; type: SourceType; count: number; engines: Set<string> }> }> = {};
   let totalCites = 0;
   for (const a of valid) {
     for (const c of a.citations) {
       totalCites++;
       byType[c.type] = (byType[c.type] ?? 0) + 1;
-      const d = (byDomain[c.domain] ??= { domain: c.domain, count: 0, engines: new Set(), type: c.type, urls: new Map() });
+      const d = (byDomain[c.domain] ??= { domain: c.domain, count: 0, engines: new Set(), types: new Map(), urls: new Map() });
       d.count++;
       d.engines.add(a.engine);
+      d.types.set(c.type, (d.types.get(c.type) ?? 0) + 1);
       const key = c.url.replace(/[#?].*$/, "");
-      const u = d.urls.get(key) ?? { title: c.title, count: 0, engines: new Set<string>() };
+      // Each URL keeps its own type: a vendor-looking homepage must not retype the site's articles.
+      const u = d.urls.get(key) ?? { title: c.title, type: c.type, count: 0, engines: new Set<string>() };
       u.count++;
       u.engines.add(a.engine);
       d.urls.set(key, u);
@@ -197,9 +199,9 @@ export function computeMetrics(
   const topDomains = Object.values(byDomain)
     .sort((a, b) => b.count - a.count)
     .slice(0, 25)
-    .map((d) => ({ domain: d.domain, count: d.count, engines: [...d.engines], type: d.type }));
+    .map((d) => ({ domain: d.domain, count: d.count, engines: [...d.engines], type: domainType(d.types) }));
   const topUrls = Object.values(byDomain)
-    .flatMap((d) => [...d.urls.entries()].map(([url, u]) => ({ url, title: u.title, count: u.count, engines: [...u.engines], type: d.type, domain: d.domain })))
+    .flatMap((d) => [...d.urls.entries()].map(([url, u]) => ({ url, title: u.title, count: u.count, engines: [...u.engines], type: u.type, domain: d.domain })))
     .sort((a, b) => b.count - a.count)
     .slice(0, 60);
 
@@ -213,6 +215,19 @@ export function computeMetrics(
     promptWinners,
     sources: { share: sourceShare, totalCitations: totalCites, topDomains, topUrls },
   };
+}
+
+/** A domain's type: its most common citation type; on a tie, anything but "competitor" (one vendor-looking page doesn't make a site a vendor). */
+export function domainType(types: Map<SourceType, number>): SourceType {
+  let best: SourceType = "other";
+  let n = -1;
+  for (const [t, c] of types) {
+    if (c > n || (c === n && best === "competitor")) {
+      best = t;
+      n = c;
+    }
+  }
+  return best;
 }
 
 export type Metrics = ReturnType<typeof computeMetrics>;

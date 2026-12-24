@@ -2,12 +2,23 @@ import "server-only";
 import type { schema } from "@/lib/db";
 import type { ViewReport } from "@/lib/view";
 import { withLegacyCoverage } from "@/lib/analysis/coverage";
+import { cleanStoredReport } from "@/lib/analysis/stored-cleanup";
+import { faqJsonLdOf } from "@/lib/pipeline/writer";
 
 type Row = typeof schema.reports.$inferSelect;
 
 export function toView(r: Row): ViewReport {
-  const metrics = r.metrics as ViewReport["metrics"];
-  const summary = (r.summary as ViewReport["summary"]) ?? { headline: "", summary: "" };
+  // Reports stored before the Dec 2026 evidence fixes get the same cleanup at view time: vendor pages out of the
+  // outreach list, only contradicted facts called wrong, clean quotes and copy. New reports pass through unchanged.
+  const clean = cleanStoredReport({
+    metrics: r.metrics as ViewReport["metrics"],
+    fixes: (r.recommendations as ViewReport["fixes"]) ?? [],
+    fixkit: (r.fixkit as ViewReport["fixkit"]) ?? null,
+    summary: (r.summary as ViewReport["summary"]) ?? { headline: "", summary: "" },
+    competitors: (r.competitors as ViewReport["competitors"]) ?? [],
+    faqJsonLd: faqJsonLdOf,
+  });
+  const { metrics, summary } = clean;
   return {
     id: r.id,
     kind: r.kind,
@@ -17,8 +28,8 @@ export function toView(r: Row): ViewReport {
     createdAt: r.createdAt,
     completedAt: r.completedAt,
     metrics,
-    fixes: (r.recommendations as ViewReport["fixes"]) ?? [],
-    fixkit: (r.fixkit as ViewReport["fixkit"]) ?? null,
+    fixes: clean.fixes,
+    fixkit: clean.fixkit,
     planState: (r.planState as Record<string, boolean> | null) ?? {},
     tech: (r.techAudit as ViewReport["tech"]) ?? [],
     // Reports written before engines without data were called out get the same deterministic sentence,
