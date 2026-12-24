@@ -21,6 +21,7 @@ import { IconArrow, IconLock } from "@/components/app/icons";
 import { privateTitle } from "@/components/report/meta";
 import { TeaserForm } from "@/components/TeaserForm";
 import { OFFER } from "@/lib/offer-copy";
+import { captureError } from "@/lib/teaser";
 
 export async function generateMetadata(props: PageProps<"/t/[id]">): Promise<Metadata> {
   return privateTitle(props, "free AI visibility check");
@@ -36,6 +37,9 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   const access = r ? reportAccess(r, t, s) : null;
   if (!r || !access) notFound();
   const owner = access === "owner";
+  // Back from a no-JS "Email me this result" post (app/api/teaser/[id]/email).
+  const emailedNow = owner && sp.emailed === "1" && !!r.email;
+  const emailError = owner ? captureError(sp.email_error) : null;
 
   if (r.status !== "complete" || !r.metrics) {
     return (
@@ -43,6 +47,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
         estimate="Usually takes about a minute."
         emailed={owner && !!r.email}
         canCaptureEmail={owner && !r.email && !r.whiteLabel}
+        captureErrorText={emailError}
         id={r.id}
         token={owner ? t! : s!}
         initial={r.progress ?? null}
@@ -76,7 +81,10 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
   const dfyHref = `/checkout?${new URLSearchParams({ tier: "pro", dfy: "1", domain: v.domain, ...own })}`;
   const shareUrl = `${appUrl}/t/${v.id}?s=${encodeURIComponent(await ensureShareToken(r))}`;
   // Proof: show one real cited page you're missing from; the rest stay locked.
-  const cited = m.outreach.length ? m.outreach.map((o) => ({ label: o.title || o.domain, domain: o.domain, type: o.type })) : m.sources.topUrls.map((u) => ({ label: u.title || u.domain, domain: u.domain, type: u.type }));
+  const cited = m.outreach.length
+    ? m.outreach.map((o) => ({ label: o.title || o.domain, domain: o.domain, type: o.type, url: o.url }))
+    : m.sources.topUrls.map((u) => ({ label: u.title || u.domain, domain: u.domain, type: u.type, url: u.url }));
+  const firstUrl = cited[0]?.url && /^https?:\/\//i.test(cited[0].url) ? cited[0].url : null;
   const missingFrom = m.outreach.length;
   const engineNames = Object.keys(m.engines).map(engineLabel);
   const engines = engineNames.length > 2 ? `${engineNames.slice(0, -1).join(", ")} and ${engineNames.at(-1)}` : engineNames.join(" and ");
@@ -250,7 +258,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
           </section>
         )}
 
-        {owner && !wl && !r.email && <ResultEmailCapture id={v.id} token={t!} />}
+        {owner && !wl && (!r.email || emailedNow) && <ResultEmailCapture id={v.id} token={t!} sent={emailedNow} initialError={emailError} />}
 
         {/* 3. The evidence */}
         <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 md:items-start">
@@ -281,11 +289,26 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
                 : `AI cited ${cited.length} page${cited.length === 1 ? "" : "s"} in your category. Here's the first:`}
             </p>
             {cited[0] && (
-              <div className="mt-4 rounded-lg border border-line bg-surface-muted px-3.5 py-3 text-sm">
-                <p className="break-words font-medium">{cited[0].label}</p>
-                <p className="mt-0.5 text-xs text-muted">
-                  {cited[0].domain} · {SOURCE_LABELS[cited[0].type as SourceType] ?? cited[0].type}
-                </p>
+              // The evidence: the page itself, one tap away (the whole card is the link: a 44px+ target).
+              <div className="mt-4 rounded-lg border border-line bg-surface-muted text-sm">
+                {firstUrl ? (
+                  <a href={firstUrl} target="_blank" rel="noopener noreferrer nofollow" className="group block min-h-11 rounded-lg px-3.5 py-3 hover:bg-stone-100">
+                    <span className="flex items-start justify-between gap-3">
+                      <span className="break-words font-medium underline decoration-line-strong underline-offset-4 group-hover:decoration-foreground">{cited[0].label}</span>
+                      <IconArrow className="mt-1 h-3.5 w-3.5 shrink-0 -rotate-45 text-muted" />
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted">
+                      {cited[0].domain} · {SOURCE_LABELS[cited[0].type as SourceType] ?? cited[0].type}
+                    </span>
+                  </a>
+                ) : (
+                  <div className="px-3.5 py-3">
+                    <p className="break-words font-medium">{cited[0].label}</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {cited[0].domain} · {SOURCE_LABELS[cited[0].type as SourceType] ?? cited[0].type}
+                    </p>
+                  </div>
+                )}
               </div>
             )}
             {cited.length > 1 && (

@@ -45,6 +45,18 @@ const DISPOSABLE = /@(mailinator|guerrillamail|10minutemail|tempmail|yopmail|tra
 
 const fail = (code: TeaserErrorCode): TeaserResult => ({ ok: false, code, error: TEASER_ERRORS[code], status: STATUS[code] });
 
+/** "Email me this result" errors, shared by the JSON reply and the no-JS redirect (?email_error=<code>). */
+export type CaptureErrorCode = "invalid" | "work_email" | "not_found" | "already" | "rate_limited";
+export const CAPTURE_ERRORS: Record<CaptureErrorCode, string> = {
+  invalid: "Please enter a valid email.",
+  work_email: "Please use your work email.",
+  not_found: "Not found",
+  already: "This result has already been emailed. Check your inbox.",
+  rate_limited: "Too many requests today. Try again tomorrow.",
+};
+export const captureError = (code: unknown): string | null =>
+  typeof code === "string" && code in CAPTURE_ERRORS && code !== "not_found" ? CAPTURE_ERRORS[code as CaptureErrorCode] : null;
+
 /** Read a native (urlencoded or multipart) form post into the same shape as the JSON body. */
 export function teaserInputFromForm(fd: FormData) {
   const str = (k: string) => {

@@ -38,6 +38,7 @@ export function ProgressView({
   initialStatus,
   supportEmail,
   canCaptureEmail = false,
+  captureErrorText = null,
 }: {
   id: string;
   token: string;
@@ -53,6 +54,8 @@ export function ProgressView({
   supportEmail?: string | null;
   /** Free check, owner, no email yet: offer to email the result so closing the tab doesn't lose it. */
   canCaptureEmail?: boolean;
+  /** Error from a no-JS email post, shown on the form. */
+  captureErrorText?: string | null;
 }) {
   const router = useRouter();
   const [p, setP] = useState<P | null>(initial);
@@ -283,7 +286,7 @@ export function ProgressView({
               : "This page updates by itself. Keep this tab open to see the results."}
         </span>
       </p>
-      {offerEmail && <ResultEmailCapture id={id} token={token} variant="progress" onDone={() => setCaptured(true)} />}
+      {offerEmail && <ResultEmailCapture id={id} token={token} variant="progress" initialError={captureErrorText} onDone={() => setCaptured(true)} />}
       {shareUrl && (
         <p className="mt-3 text-sm">
           <a href={teammateMailto(shareUrl, domain, kind)} className="inline-flex min-h-11 items-center gap-2 text-muted underline decoration-line-strong underline-offset-4 hover:text-foreground">
