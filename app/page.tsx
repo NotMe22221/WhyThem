@@ -11,7 +11,7 @@ import { PlanPreview, ScorecardPreview, SourcesPreview, WhoWinsPreview } from "@
 import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
 
 export const metadata = pageMeta({
-  title: "Free AI visibility check: who does ChatGPT recommend? · WhyThem",
+  title: "Who does AI recommend instead of you? Free AI visibility check · WhyThem",
   absoluteTitle: true,
   description:
     "See who ChatGPT, Perplexity, Gemini, Claude and Google AI Overviews recommend instead of you, the pages they cite, and what to fix. Free 60-second check.",
@@ -30,7 +30,7 @@ export default function Home() {
               <span className="hidden sm:inline">AI search visibility (GEO / AEO) · built for B2B software and agencies</span>
             </p>
             <h1 className="mt-3 text-[2.375rem] leading-[1.04] font-semibold tracking-[-0.03em] text-balance sm:text-6xl lg:text-[3.25rem] xl:text-6xl">
-              See who ChatGPT recommends <span className="text-accent">instead of you.</span>
+              See who AI recommends <span className="text-accent">instead of you.</span>
             </h1>
             <p className="mt-4 max-w-[60ch] text-base leading-relaxed text-muted sm:hidden">
               We ask ChatGPT, Gemini, Perplexity, Claude and Google&apos;s AI Overviews your buyers&apos; questions, live, and show who they recommend instead of you

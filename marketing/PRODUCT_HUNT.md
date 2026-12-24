@@ -24,8 +24,8 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 |---|---|
 | **Product name** | WhyThem |
 | **Website** | https://www.whythem.dev |
-| **Tagline** (max 60) | See who ChatGPT recommends instead of you |
-| *Alternative taglines* | See who AI recommends instead of you · Find out why AI recommends your competitors |
+| **Tagline** (max 60) | See who AI recommends instead of you |
+| *Alternative taglines* | See who ChatGPT, Gemini and Claude recommend instead of you · Find out why AI recommends your competitors |
 | **Topics** | SEO · Marketing · Artificial Intelligence (add Analytics if a fourth is allowed) |
 | **Pricing** | Free options (free check; paid one-time reports) |
 | **Thumbnail** | `thumbnail-240.gif` (animated). Plain alternative: `logo-240.png` |

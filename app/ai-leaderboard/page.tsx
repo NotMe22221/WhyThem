@@ -4,7 +4,7 @@ import Link from "next/link";
 import { publishedBoards } from "@/lib/leaderboards";
 
 const META = pageMeta({
-  title: "AI leaderboards: who ChatGPT recommends in each category",
+  title: "AI leaderboards: who AI assistants recommend in each category",
   description:
     "Leaderboards of the brands ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews recommend in each category, with every question asked and every page cited.",
   path: "/ai-leaderboard",

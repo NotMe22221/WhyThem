@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { C, OG_SIZE, OgFooter, OgLogo, ogFonts } from "@/components/marketing/og";
 
-export const alt = "WhyThem: see who ChatGPT recommends instead of you. Bars show competitors mentioned in more AI answers than you.";
+export const alt = "WhyThem: see who AI recommends instead of you. Bars show competitors mentioned in more AI answers than you.";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
@@ -16,7 +16,7 @@ export default async function OgImage() {
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: C.bg, padding: "64px 72px 56px", fontFamily: "Geist" }}>
         <OgLogo />
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 68, fontWeight: 600, color: C.ink, lineHeight: 1.05, letterSpacing: -2 }}>See who ChatGPT recommends</div>
+          <div style={{ fontSize: 68, fontWeight: 600, color: C.ink, lineHeight: 1.05, letterSpacing: -2 }}>See who AI recommends</div>
           <div style={{ fontSize: 68, fontWeight: 600, color: C.accent, lineHeight: 1.05, letterSpacing: -2 }}>instead of you.</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>

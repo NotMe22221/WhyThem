@@ -1,6 +1,6 @@
 import { OG_SIZE, ogCard } from "@/components/marketing/og";
 
-export const alt = "Free AI visibility checker: see who ChatGPT recommends instead of you.";
+export const alt = "Free AI visibility checker: see who AI recommends instead of you.";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 

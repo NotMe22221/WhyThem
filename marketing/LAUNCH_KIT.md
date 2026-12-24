@@ -30,7 +30,7 @@ Which file is for what:
 | Method | Live answers with web search on, up to 3 runs per question (ChatGPT, Gemini, Perplexity), mention *rate* with confidence ranges (not a made-up "rank"), fix plan ranked by published evidence |
 | Site | https://www.whythem.dev · leaderboards at /ai-leaderboard · method at /methodology · sample at /sample |
 
-**One-liner:** See who ChatGPT recommends instead of you, and what to fix.
+**One-liner:** See who AI recommends instead of you, and what to fix.
 
 **Boilerplate (50 words):** WhyThem is a free AI visibility checker. It shows who ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews recommend instead of you, asking the questions buyers ask, live and several times each. Full reports map the pages AI cites and rank the fixes. Paid once, from $9. Independent, not affiliated with any AI provider.
 
@@ -227,7 +227,7 @@ Each line's character count is checked to fit its limit.
 - **Categories:** Marketing · SEO · AI tools · Analytics · Generative Engine Optimization (GEO/AEO)
 - **Pricing model:** Freemium (free check) + one-time paid reports; agency packs
 - **≤50 chars:** See who AI recommends instead of you
-- **≤60 chars:** See who ChatGPT recommends instead of you
+- **≤60 chars:** See who AI recommends instead of you
 - **≤100 chars:** Find out who ChatGPT, Gemini & Perplexity recommend instead of you, and what to fix.
 - **≤160 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews your buyers' questions, then shows who they recommend instead of you and how to fix it.
 - **≤260 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews the questions your buyers ask, live and several times each. See who they recommend instead of you, the pages they cite, and a ranked fix plan. Free 60-second check; one-time reports.

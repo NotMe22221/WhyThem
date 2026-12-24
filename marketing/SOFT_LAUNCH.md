@@ -14,7 +14,7 @@ Videos are in `marketing/videos/`:
 
 ## 1. LinkedIn (attach `whythem-cut30-evergreen-1x1-captioned.mp4`)
 
-> I just shipped something I've wanted for a while: a way to see who ChatGPT recommends instead of you.
+> I just shipped something I've wanted for a while: a way to see who AI recommends instead of you: ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews.
 >
 > More buyers now ask an AI assistant for a shortlist before they ever Google. G2's 2026 survey says 51% of B2B software buyers start their research in an AI chatbot more often than in Google. If you're not in those answers, you're not on the shortlist.
 >
@@ -52,7 +52,7 @@ Videos are in `marketing/videos/`:
 
 ## 3. Indie Hackers (post with the "Self Promotion" flair)
 
-**Title:** I built a tool that shows who ChatGPT recommends instead of you
+**Title:** I built a tool that shows who AI recommends instead of you
 
 > Hey IH, I'm [name]. I just launched WhyThem as part of [the Hackmas hackathon / a side project; say what's true].
 >
@@ -78,7 +78,7 @@ Videos are in `marketing/videos/`:
 
 ## 4. r/SideProject (read the sidebar first; it allows sharing projects)
 
-**Title:** I built a free tool that shows which brands ChatGPT recommends instead of yours
+**Title:** I built a free tool that shows which brands AI assistants recommend instead of yours
 
 > I noticed founders judging their "AI visibility" from a single ChatGPT screenshot, but the answers change every time you ask. So I built WhyThem: it asks the questions your buyers ask, several times, across ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews, and shows who gets recommended and which pages those answers come from.
 >

@@ -15,14 +15,14 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], preload: false });
 
 export const metadata: Metadata = {
-  title: { default: "WhyThem — See who ChatGPT recommends instead of you", template: "%s · WhyThem" },
+  title: { default: "WhyThem — See who AI recommends instead of you", template: "%s · WhyThem" },
   description:
     "WhyThem asks ChatGPT, Perplexity, Gemini, Claude and Google's AI Overviews the questions your buyers ask, and shows who they recommend, which pages they read, and what to fix. One-time report.",
   metadataBase: new URL(appUrl),
   openGraph: {
     type: "website",
     siteName: "WhyThem",
-    title: "See who ChatGPT recommends instead of you",
+    title: "See who AI recommends instead of you",
     description: "Free check in 60 seconds: who ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews recommend instead of you, and what to fix.",
   },
   twitter: { card: "summary_large_image" },

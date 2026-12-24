@@ -5,7 +5,7 @@ import { TeaserForm } from "@/components/TeaserForm";
 import { pageMeta } from "@/lib/seo";
 
 const PATH = "/free-ai-visibility-checker";
-const TITLE = "Free AI visibility checker: see who ChatGPT recommends";
+const TITLE = "Free AI visibility checker: see who AI recommends instead of you";
 const DESCRIPTION =
   "Free AI visibility check: 5 buyer questions asked live on ChatGPT and Perplexity in about 60 seconds, no sign-up. See who they name instead of you, and why.";
 
