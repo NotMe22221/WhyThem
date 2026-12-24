@@ -789,7 +789,7 @@ function ChangesBlock({ now, before }: { now: ViewReport; before: ViewReport }) 
           <View style={[s.trow, { borderBottomColor: C.line }]}>
             <Text style={[s.th, { flex: 1 }]}> </Text>
             <Text style={[s.th, { width: 78 }]}>{upgrade ? "Snapshot" : "Before"}</Text>
-            <Text style={[s.th, { width: 78 }]}>Now</Text>
+            <Text style={[s.th, { width: 78 }]}>{upgrade ? "Pro Report" : "Now"}</Text>
             <Text style={[s.th, { width: 92 }]}>Change</Text>
           </View>
           {rows.map(([l, d]) => (
