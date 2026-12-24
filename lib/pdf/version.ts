@@ -24,3 +24,12 @@ export function pdfVersion(r: Row) {
   for (const part of [r.whiteLabel, r.summary, r.recommendations, r.fixkit, r.metrics]) h.update(JSON.stringify(part ?? null));
   return h.digest("base64url").slice(0, 22);
 }
+
+/**
+ * Cache lifetime for a rendered PDF. A white-label PDF whose agency logo couldn't be fetched (slow
+ * host, 5xx, wrong type) is kept only briefly so the next download retries the logo; otherwise an
+ * unbranded "white-label" PDF would be served for weeks (the version doesn't change on a retry).
+ */
+export function pdfCacheProfile(logoUrl: string | null | undefined, logo: unknown): "weeks" | "minutes" {
+  return logoUrl && !logo ? "minutes" : "weeks";
+}
