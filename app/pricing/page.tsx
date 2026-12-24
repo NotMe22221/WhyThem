@@ -29,6 +29,7 @@ const PRICING_FAQ: [string, string][] = [
   ["Why do prices go up?", "Early-buyer pricing: each report starts low and goes up $30 after every 10 sales, up to $500. The counter only moves on real paid orders, and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
   ["Is there a subscription?", "No. Every report is a one-time payment. You keep the report, and the Pro Report includes one free re-run between day 7 and day 60 so you can see what changed."],
   ["What's the difference between the Snapshot and the Pro Report?", "The Snapshot asks 30 buyer questions across 5 AI engines and gives you competitor share of voice, the pages AI cites, technical checks and a 30/60/90-day plan. The Pro Report asks 50 questions, with ChatGPT, Gemini and Perplexity answering each one 3 times, adds live web-search answers, an outreach list of the pages to get onto with drafted pitches, a fact-check of what AI says about you, a fix kit and a free re-run."],
+  ["Can I check again after my re-run?", "Yes. From 7 days after any paid report or re-run, you can run it again for $39: the same questions and competitors, compared with your newest run, with clear changes marked apart from normal variation. You can also get one free by giving a friend 20% off their first report."],
   ["Can I upgrade from the Snapshot to Pro later?", "Yes. What you paid for the Snapshot counts toward the Pro Report for the same company."],
   ["What if the report isn't useful?", "Email us within 7 days of purchase for a full refund, no questions asked."],
   ["Who's behind WhyThem?", whoAnswer()],
@@ -149,7 +150,7 @@ export default function Pricing() {
       <section className="mt-24" aria-label="Add-ons and guarantees">
         <dl className="grid gap-8 border-y border-line py-10 md:grid-cols-3 md:gap-10">
           {[
-            [<RefreshIcon key="i" size={18} />, "Snapshot re-run: $39", "Add at checkout. Run it any time from day 7 to day 60: same questions, same engines, before/after comparison. Included free with Pro."],
+            [<RefreshIcon key="i" size={18} />, "Re-runs: $39", "Add one to a Snapshot at checkout (included free with Pro), or buy another from your report any time after day 7: same questions, same engines, compared with your newest run."],
             [<WrenchIcon key="i" size={18} />, "Engine failed? Free re-run.", "If an engine is unavailable during your run, we re-run it at no charge."],
             [<ShieldIcon key="i" size={18} />, "7-day money-back guarantee", GUARANTEE.long],
           ].map(([icon, t, d], i) => (

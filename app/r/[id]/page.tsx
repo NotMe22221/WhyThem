@@ -10,7 +10,9 @@ import { appUrl } from "@/lib/env";
 import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
 import { RerunPanel } from "@/components/report/RerunPanel";
-import { rerunStatus } from "@/lib/rerun";
+import { extraRerunOffer, rerunStatus } from "@/lib/rerun";
+import { TIERS } from "@/lib/pipeline/presets";
+import { friendReferralsOn } from "@/lib/env";
 import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 import { dollars } from "@/lib/ladder";
 import { liveSlots } from "@/lib/slots";
@@ -81,24 +83,45 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   // never to a Done-for-you buyer, after the upgrade, or on an unpaid Pro report.
   const dfy = owner ? await dfyOffer(r) : null;
   const dfyHref = dfy === "offer" ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: r.id, dt: t! })}` : undefined;
-  // Re-run: compare with the original report.
-  const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
+  // Re-run: compare with the run before it. Upgrade (Snapshot -> Pro): compare with the Snapshot (contract 4).
+  const parent = (r.source === "rerun" || r.source === "upgrade") && r.parentReportId ? await getReport(r.parentReportId) : null;
   const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
   const rr = owner ? await rerunStatus(r) : ({ state: "none" } as const);
+  // What comes next: a $39 re-run (after the included one, for a Snapshot without it, or again after a re-run), or a
+  // pointer to the newer run when this one isn't the newest. Never for white-label (agency) reports or shared links.
+  const next = owner && !r.whiteLabel && !r.agencyId ? await extraRerunOffer(r) : null;
+  const price = dollars(TIERS.rerun.priceCents);
+  const referHref = owner && !r.whiteLabel && !r.agencyId && friendReferralsOn() ? `/refer?r=${r.id}&t=${encodeURIComponent(t!)}` : null;
   const rerun =
-    rr.state === "none" ? null : (
+    rr.state === "none" && !next ? null : (
       <RerunPanel
         id={r.id}
         token={t!}
         status={
-          rr.state === "available"
-            ? { state: "available", until: rr.until.toISOString() }
-            : rr.state === "early"
-              ? { state: "early", availableFrom: rr.availableFrom.toISOString() }
-              : rr.state === "used"
-                ? { state: "used", href: `/r/${rr.childId}?t=${encodeURIComponent(rr.childToken)}#changes` }
-                : { state: "expired" }
+          rr.state === "none"
+            ? null
+            : rr.state === "available"
+              ? { state: "available", until: rr.until.toISOString() }
+              : rr.state === "early"
+                ? { state: "early", availableFrom: rr.availableFrom.toISOString() }
+                : rr.state === "used"
+                  ? { state: "used", href: `/r/${rr.childId}?t=${encodeURIComponent(rr.childToken)}#changes` }
+                  : { state: "expired" }
         }
+        offer={
+          !next
+            ? null
+            : next.state !== "offer"
+              ? next
+              : {
+                  ...next,
+                  price,
+                  ...(next.variant === "addon" && canUpgrade && upgrade && upgradeHref
+                    ? { upgrade: { href: upgradeHref, label: `Or upgrade to Pro for ${dollars(upgrade.pro - upgrade.credit)}${upgrade.credit > 0 ? ` (your ${dollars(upgrade.credit)} counts)` : ""}: 50 questions, a re-run included` } }
+                    : {}),
+                }
+        }
+        referHref={referHref}
       />
     );
   return (

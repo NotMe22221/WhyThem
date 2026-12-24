@@ -5,11 +5,12 @@ import type Stripe from "stripe";
 import { getDb, schema } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { kickoff, track } from "@/lib/reports";
-import { sendAdminAlert, sendAgencyWelcome, sendGenerating } from "@/lib/email";
+import { sendAdminAlert, sendAgencyWelcome, sendGenerating, sendMarketing } from "@/lib/email";
 import { brandByDomain, brandLogo, brandPrimaryColor } from "@/lib/contextdev";
 import { hashToken } from "@/lib/session";
 import { recordReferral, syncReferral } from "@/lib/referrals";
 import { refreshSlots } from "@/lib/slots";
+import { recordFriendReward, referHrefFor, rewardEmail, voidFriendRewards } from "@/lib/friend-referral";
 import {
   CLAIMABLE_STATUSES,
   REVENUE_STATUSES,
@@ -51,6 +52,13 @@ type Meta = OrderMoneyMeta & {
   creditCents?: number;
   /** On a Pro order: the Done-for-you upgrade order that holds it (claimDfyUpgrade). */
   dfyOrderId?: string;
+  /** Paid re-run (tier "rerun"): the report re-run. Its kind is in `kind`. */
+  rerunOf?: string;
+  /** Free re-run paid for with a friend-referral reward ($0 order). */
+  rewardId?: string;
+  /** Friend referral: the referrer's code and the discount given (20% of the base price). */
+  friendRef?: string;
+  friendDiscountCents?: number;
 };
 type EarlyDispute = { id: string; status: string; amount: number; pi: string; fees: number[] };
 const metaOf = (o: { metadata: unknown }) => (o.metadata ?? {}) as Meta;
@@ -127,7 +135,7 @@ export async function onCheckoutCompleted(s: Stripe, session: Stripe.Checkout.Se
 
   const meta = metaOf(order);
   const email = session.customer_details?.email ?? meta.email ?? "";
-  const money = chargedFromSession(session, meta.listCents ?? order.amountCents);
+  const money = chargedFromSession(session, meta.listCents ?? order.amountCents, order.amountCents);
   const claimable = CLAIMABLE_STATUSES as readonly string[];
   if (claimable.includes(order.status) || order.status === "payment_failed") {
     const customer = email ? await upsertCustomer(email, typeof session.customer === "string" ? session.customer : null) : null;
@@ -256,6 +264,8 @@ async function fulfilOrder(orderId: string, ctx: { email: string; session?: Stri
       await queuePaidReport(order, ctx.email);
     }
     if (order.tier === "dfy") await startDfy(order, ctx.email);
+    // Friend referral: the referrer's free re-run, pending until the friend is past the refund window.
+    await rewardReferrer(order.id, ctx.email).catch((e) => console.error("[friend referral]", e));
     // After fulfilment, so an agency's own top-up already carries its agencyId and earns no commission (CODE-12).
     const [fresh] = await db.select().from(O).where(eq(O.id, order.id));
     if (fresh) await recordReferral(fresh, ctx.email).catch((e) => console.error("[referral]", e));
@@ -289,7 +299,8 @@ async function queuePaidReport(order: Order, email: string) {
   const [r] = await db.select().from(R).where(eq(R.id, order.reportId!));
   if (!r) return;
   const meta = metaOf(order);
-  const kind: "snapshot" | "pro" = order.tier === "snapshot" ? "snapshot" : "pro";
+  // The kind this order paid for. A paid re-run (tier "rerun") carries its parent's kind in metadata.kind.
+  const kind: "snapshot" | "pro" = meta.kind === "snapshot" || meta.kind === "pro" ? meta.kind : order.tier === "snapshot" ? "snapshot" : "pro";
   if (r.status === "awaiting_payment") {
     // Restore the paid order's questions before the report can be picked up (the resume cron takes queued reports).
     if (meta.prompts?.length) {
@@ -313,6 +324,35 @@ async function queuePaidReport(order: Order, email: string) {
     `Second payment for one report: ${r.domain}`,
     `Order ${order.id} (${order.tier}, $${(order.amountCents / 100).toFixed(2)}, ${order.stripePaymentIntentId ?? "no payment intent"}) was paid for report ${r.id}, but that report is already ${now?.status ?? r.status} under order ${now?.orderId ?? "none"}.\n\nThe buyer paid twice. Refund this order in Stripe (or deliver what it paid for by hand).\n\nAdmin: ${appUrl}/admin`,
   ).catch((e) => console.error("[dup report alert]", e));
+}
+
+/**
+ * Record the friend-referral reward for a paid order (idempotent) and email the referrer once. The order is re-read
+ * so the reward's grant date is the recorded payment time.
+ */
+async function rewardReferrer(orderId: string, buyerEmail: string) {
+  const db = await getDb();
+  const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+  if (!o || !metaOf(o).friendRef) return;
+  const res = await recordFriendReward(o, buyerEmail || metaOf(o).email || "");
+  if (!res) return;
+  await track("friend_reward", { status: res.reward.status }, o.reportId ?? undefined);
+  const e = rewardEmail({ capped: res.capped, grantAfter: res.reward.grantAfter, referHref: await referHrefFor(res.referrer.email) });
+  await sendMarketing(res.referrer.email, e.subject, e.text).catch((err) => console.error("[friend reward email]", err));
+}
+
+/**
+ * Orders that are fulfilled without a Stripe payment: local development (dev_unpaid, never counted) and a free re-run
+ * paid with a friend-referral reward ($0, metadata.rewardId). Queues the report exactly as a paid webhook would.
+ */
+export async function fulfilWithoutStripe(orderId: string, email: string) {
+  const db = await getDb();
+  const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+  if (!order?.reportId) return;
+  const free = order.tier === "rerun" && order.amountCents === 0 && !!metaOf(order).rewardId && order.status === "paid";
+  if (order.status !== "dev_unpaid" && !free) return;
+  await queuePaidReport(order, email);
+  if (order.status === "dev_unpaid") await rewardReferrer(order.id, email).catch((e) => console.error("[friend referral]", e));
 }
 
 /** Done-for-you orders in these states hold the work for their report (a full refund or a failed payment frees it). */
@@ -557,6 +597,7 @@ async function applyRefund(orderId: string, amountRefunded: number, chargeAmount
     .where(and(eq(O.id, orderId), inArray(O.status, [...REVENUE_STATUSES])));
   await syncAgencyCredits(orderId);
   await syncReferral(orderId).catch((e) => console.error("[referral]", e));
+  await voidFriendRewards(orderId).catch((e) => console.error("[friend referral]", e));
   refreshSlots();
 }
 
@@ -636,6 +677,7 @@ export async function onDispute(s: Stripe | null, dispute: Stripe.Dispute) {
     .where(eq(schema.orders.id, order.id));
   await syncAgencyCredits(order.id);
   await syncReferral(order.id).catch((e) => console.error("[referral]", e));
+  await voidFriendRewards(order.id).catch((e) => console.error("[friend referral]", e));
   refreshSlots();
   // A payment disputed before it was recorded was never fulfilled: deliver it once the money is back (dispute won).
   if (meta.earlyDispute && order.status === "disputed" && newStatus !== "disputed") await fulfilOrder(order.id, { email: meta.email ?? "" });

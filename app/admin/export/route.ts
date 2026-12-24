@@ -17,12 +17,12 @@ export async function GET(req: NextRequest) {
     return csv(
       "orders",
       toCsv(
-        ["order_id", "created_at", "paid_at", "tier", "status", "livemode", "currency", "amount", "list_price", "discount", "refunded", "stripe_fee", "stripe_fee_estimated", "dispute_held", "dispute_fee", "net", "addons", "referral_code", "stripe_payment_intent", "stripe_charge", "stripe_checkout_session"],
+        ["order_id", "created_at", "paid_at", "tier", "status", "livemode", "currency", "amount", "list_price", "discount", "friend_discount", "refunded", "stripe_fee", "stripe_fee_estimated", "dispute_held", "dispute_fee", "net", "addons", "referral_code", "stripe_payment_intent", "stripe_charge", "stripe_checkout_session"],
         orders.map((o) => {
-          const m = (o.metadata ?? {}) as { ref?: string; listCents?: number; discountCents?: number };
+          const m = (o.metadata ?? {}) as { ref?: string; listCents?: number; discountCents?: number; friendDiscountCents?: number };
           const fee = orderFee(o);
           const d = orderDispute(o);
-          return [o.id, o.createdAt, o.paidAt, o.tier, o.status, o.livemode, o.currency, usd(o.amountCents), m.listCents != null ? usd(m.listCents) : "", m.discountCents ? usd(m.discountCents) : "", usd(o.refundedCents), fee.cents ? usd(fee.cents) : o.stripeFeeCents != null ? usd(0) : "", fee.estimated ? "yes" : "", d.heldCents ? usd(d.heldCents) : "", d.feeCents ? usd(d.feeCents) : "", o.netCents != null ? usd(o.netCents) : "", (o.addons ?? []).join("|"), m.ref ?? "", o.stripePaymentIntentId, o.stripeChargeId, o.stripeCheckoutSessionId];
+          return [o.id, o.createdAt, o.paidAt, o.tier, o.status, o.livemode, o.currency, usd(o.amountCents), m.listCents != null ? usd(m.listCents) : "", m.discountCents ? usd(m.discountCents) : "", m.friendDiscountCents ? usd(m.friendDiscountCents) : "", usd(o.refundedCents), fee.cents ? usd(fee.cents) : o.stripeFeeCents != null ? usd(0) : "", fee.estimated ? "yes" : "", d.heldCents ? usd(d.heldCents) : "", d.feeCents ? usd(d.feeCents) : "", o.netCents != null ? usd(o.netCents) : "", (o.addons ?? []).join("|"), m.ref ?? "", o.stripePaymentIntentId, o.stripeChargeId, o.stripeCheckoutSessionId];
         }),
       ),
     );

@@ -29,9 +29,12 @@ export type DisputeMeta = {
 
 /** What we keep on the order's metadata about money (alongside email, domain, consent, ref, ...). */
 export type OrderMoneyMeta = {
-  /** The amount we asked for at checkout, before any promotion code. */
+  /** The amount we asked for at checkout, before any promotion code or friend discount. */
   listCents?: number;
+  /** Stripe promotion-code discount. */
   discountCents?: number;
+  /** Friend-referral discount (20% of the base price), already taken off amountCents at checkout. */
+  friendDiscountCents?: number;
   taxCents?: number;
   dispute?: DisputeMeta;
   creditsRevoked?: PackCredits;
@@ -45,11 +48,23 @@ export type OrderMoneyMeta = {
 export function chargedFromSession(
   session: { amount_total?: number | null; total_details?: { amount_discount?: number | null; amount_tax?: number | null } | null },
   listCents: number,
+  /** What the session asked for (the order's amount), when it differs from the list price (a friend discount). */
+  askedCents: number = listCents,
 ) {
   const taxCents = session.total_details?.amount_tax ?? 0;
   const discountCents = session.total_details?.amount_discount ?? 0;
-  const total = session.amount_total ?? listCents;
+  const total = session.amount_total ?? askedCents;
   return { amountCents: Math.max(0, total - taxCents), discountCents, taxCents, listCents };
+}
+
+/**
+ * The product price a pending checkout was quoted, before the friend discount and the Snapshot upgrade credit and
+ * without the $39 re-run add-on: the number to compare with today's slot price before saying "prices have gone up".
+ * (amountCents alone is lower for every friend-discounted or upgrade order, though no price moved.) Pure.
+ */
+export function quotedProductCents(o: { amountCents: number; addons?: readonly string[] | null; metadata?: unknown }, rerunAddonCents: number) {
+  const m = (o.metadata ?? {}) as { friendDiscountCents?: number; creditCents?: number };
+  return o.amountCents + (m.friendDiscountCents ?? 0) + (m.creditCents ?? 0) - ((o.addons ?? []).includes("rerun") ? rerunAddonCents : 0);
 }
 
 /**

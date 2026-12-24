@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, has, isProd } from "@/lib/env";
-import { getReport, kickoff, tokenOk, track } from "@/lib/reports";
+import { getReport, tokenOk, track } from "@/lib/reports";
 import { PRESETS, TIERS } from "@/lib/pipeline/presets";
 import { createCheckout, describeStripeError, lineItem, sessionExtras, stripe } from "@/lib/stripe";
 import { normalizeDomain } from "@/lib/domains";
@@ -17,7 +17,9 @@ import { REF_COOKIE, REF_RE, recordReferral } from "@/lib/referrals";
 import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 import { GUARANTEE } from "@/lib/guarantee";
 import { dfyBlockMessage, dfyUpgradeFor, dfyUpgradePriceCents, isDfyUpgrade } from "@/lib/dfy-upgrade";
-import { startDevDfyUpgrade } from "@/lib/fulfill";
+import { fulfilWithoutStripe, startDevDfyUpgrade } from "@/lib/fulfill";
+import { FRIEND_COOKIE, friendQuote } from "@/lib/friend-referral";
+import { rerunCheckout } from "./rerun";
 
 const ReportBody = z.object({
   tier: z.enum(["snapshot", "pro"]),
@@ -32,6 +34,8 @@ const ReportBody = z.object({
   upgradeToken: z.string().optional(),
   /** Server-signed proof of the price the checkout page showed (honoured for a short while if the slot price moved up). */
   priceToken: z.string().max(300).optional(),
+  /** The friend discount the page showed (0 for none). Must equal the server's, or the buyer is asked to review the total. */
+  friendCents: z.number().int().min(0).max(1_000_000).optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
@@ -40,6 +44,13 @@ const DfyUpgradeBody = z.object({
   dfyFor: z.string().min(10).max(64),
   token: z.string().min(10).max(200),
   priceToken: z.string().max(300).optional(),
+});
+/** A $39 re-run of the newest run in a report's chain (owner token); `credit` uses a friend-referral reward instead. */
+const RerunBody = z.object({
+  rerunOf: z.string().min(10).max(64),
+  token: z.string().min(10).max(200),
+  priceToken: z.string().max(300).optional(),
+  credit: z.boolean().optional(),
 });
 const AgencyBody = z.object({
   tier: z.enum(["agency3", "agency10", "agency25"]),
@@ -71,6 +82,13 @@ export async function POST(req: NextRequest) {
     const p = DfyUpgradeBody.safeParse(json);
     if (!p.success) return Response.json({ error: "This upgrade link isn't valid. Open it again from your report." }, { status: 400 });
     return dfyUpgradeCheckout(p.data, ref);
+  }
+
+  /* ---------- Paid re-run ($39) or a free one with a friend reward ---------- */
+  if (json && typeof json === "object" && "rerunOf" in json) {
+    const p = RerunBody.safeParse(json);
+    if (!p.success) return Response.json({ error: "This re-run link isn't valid. Open it again from your report." }, { status: 400 });
+    return rerunCheckout(p.data);
   }
 
   /* ---------- Snapshot / Pro ---------- */
@@ -108,7 +126,21 @@ export async function POST(req: NextRequest) {
   const product = dfy ? "dfy" : p.data.tier;
   const baseCents = honouredPriceCents(shownPriceCents(p.data.priceToken, product), recent[product].priceCents, slots[product].priceCents);
   const credit = up ? await upgradeCreditCents(up, baseCents) : 0;
-  const amount = baseCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
+  // Friend referral (wt_friend): 20% off the base price of a first Snapshot or Pro Report, never on Done-for-you,
+  // upgrades or the re-run add-on. The same function priced the quote the page showed, so the totals match.
+  const friend = await friendQuote({ code: req.cookies.get(FRIEND_COOKIE)?.value, email: p.data.email, domain: r.domain, tier: p.data.tier, dfy, upgrade: !!up, baseCents });
+  const friendCents = friend.discountCents ?? 0;
+  // The page must have shown this exact discount, so the total on the page is the total Stripe charges. It differs when
+  // the quote call failed (network, rate limit) or the invite cookie changed meanwhile: show the right total first.
+  if (p.data.friendCents !== undefined && p.data.friendCents !== friendCents) {
+    return Response.json(
+      { error: "Your price changed. Please check the total and press Pay again.", code: "price_changed", friend: { discountCents: friend.discountCents, reason: friend.publicReason, note: friend.note } },
+      { status: 409 },
+    );
+  }
+  const amount = baseCents - friendCents + (withRerun ? TIERS.rerun.priceCents : 0) - credit;
+  // An agency's commission (wt_ref) isn't paid on top of a friend discount.
+  const agencyRef = friendCents ? undefined : ref;
 
   // Pressing Pay again (e.g. after Stripe's back link) replaces the earlier session: expire it so only one can be paid.
   // A copy of an expired session can still be paid via Stripe's recovery link; the webhook then delivers what THAT
@@ -134,13 +166,16 @@ export async function POST(req: NextRequest) {
         email: p.data.email,
         domain: r.domain,
         consent: !!p.data.consent,
-        listCents: amount,
+        // Before the friend discount (kept apart in friendDiscountCents), so reports and recovery emails never mistake
+        // the discounted total for a list price. Upgrades: after the Snapshot credit (creditCents), as before.
+        listCents: amount + friendCents,
         // What this order pays for (CODE-2): the webhook restores it onto the report if this is the order that's paid.
         kind: p.data.tier,
         prompts: prompts.map((x) => ({ text: x.text.trim(), intent: x.intent })),
         competitors,
         ...(up ? { upgradeFrom: up.id, creditCents: credit } : {}),
-        ...(ref ? { ref } : {}),
+        ...(friendCents ? { friendRef: friend.code, friendDiscountCents: friendCents } : {}),
+        ...(agencyRef ? { ref: agencyRef } : {}),
       },
     })
     .returning();
@@ -151,15 +186,20 @@ export async function POST(req: NextRequest) {
     // Local development without Stripe: run immediately (order stays unpaid/test — never counted).
     await db.update(schema.orders).set({ status: "dev_unpaid" }).where(eq(schema.orders.id, order.id));
     await recordReferral({ ...order, status: "dev_unpaid" }, p.data.email); // local testing only (this path never runs in production)
-    await db.update(schema.reports).set({ status: "queued", orderId: order.id }).where(eq(schema.reports.id, r.id));
-    await kickoff(r.id);
+    await fulfilWithoutStripe(order.id, p.data.email);
     return Response.json({ url: `${appUrl}/r/${r.id}?t=${r.accessToken}` });
   }
   const items = up
     ? [lineItem(`WhyThem Pro Report upgrade — ${r.domain}`, baseCents - credit, `Pro Report with your ${dollars(credit)} Snapshot payment credited. One-time, no subscription.`)]
     : dfy
       ? [lineItem(`WhyThem Done-for-you — ${r.domain}`, baseCents, "Pro Report plus implementation: comparison and FAQ pages written, pitches to the top 5 pages AI cites, walkthrough video. Delivered within 7 days.")]
-      : [lineItem(`WhyThem ${tier.name} — ${r.domain}`, baseCents, "One-time AI search visibility report. No subscription.")];
+      : [
+          lineItem(
+            `WhyThem ${tier.name} — ${r.domain}`,
+            baseCents - friendCents,
+            friendCents ? `One-time AI search visibility report, with your friend's 20% discount (−${dollars(friendCents)}). No subscription.` : "One-time AI search visibility report. No subscription.",
+          ),
+        ];
   if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
   let session;
   try {
@@ -168,10 +208,12 @@ export async function POST(req: NextRequest) {
     line_items: items,
     customer_email: p.data.email,
     customer_creation: "always",
-    allow_promotion_codes: true,
-    metadata: { orderId: order.id, reportId: r.id, tier: dfy ? "dfy" : p.data.tier },
+    // Promotion codes can't be combined with the friend discount.
+    allow_promotion_codes: !friendCents,
+    metadata: { orderId: order.id, reportId: r.id, tier: dfy ? "dfy" : p.data.tier, ...(friendCents ? { friendRef: friend.code ?? "" } : {}) },
     payment_intent_data: { metadata: { orderId: order.id, reportId: r.id } },
     ...sessionExtras(dfy ? GUARANTEE.dfy : GUARANTEE.long),
+    ...(friendCents ? { after_expiration: { recovery: { enabled: true, allow_promotion_codes: false } } } : {}),
     success_url: `${appUrl}/r/${r.id}?t=${r.accessToken}&paid=1`,
     // Backing out of Stripe reopens the same draft (questions, competitors, email) on the pay step.
     cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}&draft=${r.id}&dt=${encodeURIComponent(r.accessToken)}${dfy ? "&dfy=1" : ""}`,

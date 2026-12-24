@@ -8,6 +8,7 @@ import {
   honouredPriceCents,
   isRevenueStatus,
   packCredits,
+  quotedProductCents,
   revokeTarget,
   statusAfterRefund,
   statusWithoutDispute,
@@ -15,6 +16,25 @@ import {
 } from "@/lib/money";
 import { orderDispute, orderFee, profitSummary } from "@/lib/export";
 import { isSelfReferral } from "@/lib/referrals";
+
+describe("friend-discounted orders", () => {
+  it("record the charged total, with the list price (before the friend discount) kept apart", () => {
+    // Pro $49 with the friend's 20%: the session asked for $39.20.
+    expect(chargedFromSession({ amount_total: 3920, total_details: { amount_discount: 0 } }, 4900, 3920)).toEqual({ amountCents: 3920, discountCents: 0, taxCents: 0, listCents: 4900 });
+    // No total from Stripe: fall back to what the session asked for, never the undiscounted list price.
+    expect(chargedFromSession({ amount_total: null }, 4900, 3920).amountCents).toBe(3920);
+  });
+  it("quotedProductCents: the price quoted for the product, so 'prices have gone up' is never said of a discount", () => {
+    // Pro at $49, friend discount $9.80: quoted $49, the same as today's price (no "gone up" note).
+    expect(quotedProductCents({ amountCents: 3920, metadata: { friendDiscountCents: 980 } }, 3900)).toBe(4900);
+    // Snapshot $9 with the friend discount and the $39 re-run add-on.
+    expect(quotedProductCents({ amountCents: 720 + 3900, addons: ["rerun"], metadata: { friendDiscountCents: 180 } }, 3900)).toBe(900);
+    // Snapshot -> Pro upgrade: $49 with a $9 credit.
+    expect(quotedProductCents({ amountCents: 4000, metadata: { creditCents: 900 } }, 3900)).toBe(4900);
+    // A plain order: its amount.
+    expect(quotedProductCents({ amountCents: 4900, metadata: null }, 3900)).toBe(4900);
+  });
+});
 
 describe("what a paid order records", () => {
   it("records what Stripe charged after a promotion code, not the list price", () => {

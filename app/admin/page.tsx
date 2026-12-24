@@ -14,6 +14,7 @@ import { createReport, kickoff } from "@/lib/reports";
 import { clientKey } from "@/lib/guards";
 import { adminLoginAttempt } from "@/lib/admin-login";
 import { referralTotals } from "@/lib/referrals";
+import { allRewards } from "@/lib/friend-referral";
 import { profitSummary } from "@/lib/export";
 import { normalizeDomain } from "@/lib/domains";
 import { engineCoverage } from "@/lib/analysis/coverage";
@@ -150,6 +151,7 @@ async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">[
     .limit(15);
   const handLeads = await handFollowUpLeads(nowMs());
   const refTotals = await referralTotals();
+  const friendRewards = await allRewards(100).catch(() => []);
   const refAgencies = refTotals.length
     ? await db.select({ id: schema.agencies.id, name: schema.agencies.agencyName, email: schema.agencies.contactEmail }).from(schema.agencies)
     : [];
@@ -290,6 +292,22 @@ async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">[
               const ag = refAgencies.find((g) => g.id === x.agencyId);
               return [ag?.name ?? x.agencyId, ag?.email ?? "", String(x.sales), `$${x.usd.toFixed(2)}`];
             })}
+          />
+        </div>
+      )}
+      {friendRewards.length > 0 && (
+        <div className="mt-6" id="friend-rewards">
+          <Table
+            title="Friend referral rewards (free re-runs, never cash; void on refund or dispute)"
+            head={["Code", "Referrer", "Order", "Status", "Unlocks", "Date"]}
+            rows={friendRewards.map((w) => [
+              w.code ?? "",
+              w.referrer ?? "",
+              `${w.orderId.slice(0, 8)} · ${w.orderStatus ?? "?"} · $${((w.amountCents ?? 0) / 100).toFixed(2)}`,
+              w.status === "redeemed" && w.redeemedReportId ? `redeemed (${w.redeemedReportId.slice(0, 8)})` : w.status,
+              w.grantAfter.toISOString().slice(0, 10),
+              w.createdAt.toISOString().slice(0, 10),
+            ])}
           />
         </div>
       )}

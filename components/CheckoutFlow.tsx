@@ -5,6 +5,7 @@ import { GUARANTEE } from "@/lib/guarantee";
 import { IconCheck, IconChevron, IconClock, IconLock, IconPlus, IconX } from "@/components/app/icons";
 import { IntentTag, Spinner, Stepper } from "@/components/app/checkout-parts";
 import { OFFER } from "@/lib/offer-copy";
+import { dollars } from "@/lib/ladder";
 
 type Tier = "snapshot" | "pro";
 type Prompt = { text: string; intent: string };
@@ -41,9 +42,13 @@ const DFY_INCLUDED = [
 ];
 /** Questions shown before "Show all": enough to judge the quality without burying the order summary on a phone. */
 const PREVIEW = 5;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-let nextKey = 0;
+// Rows rendered on the server are keyed by position (the same on the server and the client, so ids like q-0 hydrate
+// cleanly); rows added or replaced later in the browser take keys from a counter that starts far above them.
+let nextKey = 1_000_000;
 const withKeys = (ps: Prompt[]): Row[] => ps.map((p) => ({ ...p, k: nextKey++ }));
+const initialKeys = (ps: Prompt[]): Row[] => ps.map((p, i) => ({ ...p, k: i }));
 
 export function CheckoutFlow(props: {
   initialTier: Tier;
@@ -63,12 +68,14 @@ export function CheckoutFlow(props: {
   priceTokens: { snapshot: string; pro: string; dfy: string };
   /** "7 left at $49, then $79" per product, only when true. */
   slotNotes?: { snapshot?: string | null; pro?: string | null; dfy?: string | null };
+  /** The visitor opened a friend's invite link (wt_friend): step 2 asks the server whether the 20% applies. */
+  friendInvite?: boolean;
 }) {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
   const [email, setEmail] = useState(props.initialEmail ?? "");
   const [draft, setDraft] = useState<Draft | null>(props.initialDraft ?? null);
-  const [prompts, setPrompts] = useState<Row[]>(() => withKeys(props.initialDraft?.prompts ?? []));
+  const [prompts, setPrompts] = useState<Row[]>(() => initialKeys(props.initialDraft?.prompts ?? []));
   const [competitors, setCompetitors] = useState<Draft["competitors"]>(props.initialDraft?.competitors ?? []);
   const [rerun, setRerun] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -79,6 +86,8 @@ export function CheckoutFlow(props: {
   const [showAll, setShowAll] = useState(false);
   const [payInView, setPayInView] = useState(true);
   const [editEmail, setEditEmail] = useState(false);
+  // Friend discount, as quoted by the server for exactly these inputs (key), so the page total equals Stripe's.
+  const [friend, setFriend] = useState<{ key: string; discountCents: number | null; note: string | null } | null>(null);
   // Coming from the free result with everything we need: skip step 1 and draft the questions straight away.
   const [auto, setAuto] = useState(() => !props.initialDraft && !props.upgrade && !!props.teaserId && !!props.teaserToken && !!props.initialDomain && !!props.initialEmail);
   const autoStarted = useRef(false);
@@ -115,6 +124,34 @@ export function CheckoutFlow(props: {
     io.observe(el);
     return () => io.disconnect();
   }, [draft]);
+
+  const quoteTier = tier;
+  const quoteDfy = dfy && tier === "pro" && !props.upgrade;
+  const quoteKey = `${email.trim().toLowerCase()}|${quoteTier}|${quoteDfy ? 1 : 0}|${draft?.id ?? ""}`;
+  const quotable = !!props.friendInvite && !!draft && !props.upgrade && !quoteDfy && EMAIL_RE.test(email.trim());
+  const quoting = quotable && friend?.key !== quoteKey;
+  useEffect(() => {
+    if (!quotable || !draft) return;
+    const ctrl = new AbortController();
+    const key = quoteKey;
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/checkout/quote", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({ email: email.trim(), domain, tier: quoteTier, dfy: quoteDfy, upgrade: false, priceToken: props.priceTokens[quoteTier] }),
+      }).catch(() => null);
+      const data = res?.ok ? await res.json().catch(() => null) : null;
+      // A failed quote (network, rate limit) shows no discount; Pay re-checks on the server, and if the discount does
+      // apply the server answers "price changed" with it, so the page shows the real total before Stripe opens.
+      if (!ctrl.signal.aborted) setFriend({ key, discountCents: typeof data?.discountCents === "number" ? data.discountCents : null, note: data?.note ?? null });
+    }, 350);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoteKey, quotable]);
 
   async function prepare(e?: React.FormEvent) {
     e?.preventDefault();
@@ -163,7 +200,7 @@ export function CheckoutFlow(props: {
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft || busy) return;
+    if (!draft || busy || quoting) return; // wait for the friend-discount quote, so the total shown is the total charged
     setBusy("pay");
     setError(null);
     try {
@@ -182,6 +219,8 @@ export function CheckoutFlow(props: {
           upgradeToken: props.upgrade?.token,
           // Proof of the price this page showed: if the slot price moved up meanwhile, the server honours it for a short while.
           priceToken: withDfy ? props.priceTokens.dfy : props.priceTokens[tier],
+          // The friend discount this page showed: the server refuses (409) if its own differs, so totals always match.
+          friendCents,
           prompts: prompts
             .filter((p) => p.text.trim().length >= 5)
             .slice(0, props.maxPrompts[tier])
@@ -190,8 +229,12 @@ export function CheckoutFlow(props: {
         }),
       });
       const data = await res.json().catch(() => ({ error: res.ok ? "Unexpected reply from the server." : `Something went wrong (error ${res.status}). Please try again.` }));
+      if (res.status === 409 && data?.code === "price_changed" && data.friend) {
+        // Show the total the server will charge (with or without the friend discount); the buyer presses Pay again.
+        setFriend({ key: quoteKey, discountCents: typeof data.friend.discountCents === "number" ? data.friend.discountCents : null, note: data.friend.note ?? null });
+      }
       if (!res.ok || !data.url) throw new Error(`${data.error ?? "Couldn't start checkout."}${data.detail ? ` (Stripe says: ${data.detail})` : ""}`);
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch (err) {
       setError((err as Error).message);
       setBusy(null);
@@ -218,7 +261,9 @@ export function CheckoutFlow(props: {
   const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
   const withDfy = dfy && tier === "pro" && !props.upgrade;
   const dfyPrice = props.prices.dfy / 100;
-  const total = withDfy ? dfyPrice : PRICE[tier] + (rerun && tier === "snapshot" ? 39 : 0) - credit;
+  const friendCents = !withDfy && !props.upgrade && friend?.key === quoteKey && friend.discountCents ? friend.discountCents : 0;
+  const totalCents = withDfy ? props.prices.dfy : props.prices[tier] - friendCents + (rerun && tier === "snapshot" ? 3900 : 0) - Math.round(credit * 100);
+  const total = dollars(totalCents).slice(1);
   const product = withDfy ? "Done-for-you" : props.upgrade ? "Pro Report upgrade" : tier === "pro" ? "Pro Report" : "Snapshot";
   const canChooseTier = !props.upgrade && !withDfy;
   const busyAttr = (on: boolean) => ({ "aria-disabled": on || undefined });
@@ -361,6 +406,11 @@ export function CheckoutFlow(props: {
                 return note ? <p className="mt-0.5 text-xs font-medium text-accent">{note}. The price is set when you pay.</p> : null;
               })()}
               {withDfy && <p className="mt-0.5 text-sm text-muted">Pro Report included · delivered within 7 days</p>}
+              {props.friendInvite && !withDfy && !props.upgrade && (
+                <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-900">
+                  You were invited by a friend: 20% off your first Snapshot or Pro Report, shown on the next step.
+                </p>
+              )}
               <ul className="mt-4 space-y-2.5 text-sm">
                 {included.map((i) => (
                   <li key={i} className="flex gap-2.5">
@@ -395,7 +445,7 @@ export function CheckoutFlow(props: {
     }, {}),
   );
   const tooShort = (p: Row) => p.text.trim().length > 0 && p.text.trim().length < 5;
-  const payLabel = busy === "pay" ? "Starting secure checkout…" : `Pay $${total} and run my report`;
+  const payLabel = busy === "pay" ? "Starting secure checkout…" : quoting ? "Checking your friend discount…" : `Pay $${total} and run my report`;
 
   return (
     <div className="mx-auto max-w-6xl px-5 pb-32 pt-8 sm:pt-12 lg:pb-16">
@@ -638,6 +688,12 @@ export function CheckoutFlow(props: {
                   <dd className="tabular-nums">+$39</dd>
                 </div>
               )}
+              {friendCents > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-800">
+                  <dt>Friend discount (20%)</dt>
+                  <dd className="tabular-nums">−{dollars(friendCents)}</dd>
+                </div>
+              )}
               {credit > 0 && (
                 <div className="flex justify-between gap-3 text-emerald-800">
                   <dt>Your Snapshot payment</dt>
@@ -649,6 +705,8 @@ export function CheckoutFlow(props: {
                 <dd className="text-2xl font-semibold tabular-nums">${total}</dd>
               </div>
             </dl>
+            {friendCents > 0 && <p className="mt-2 text-xs text-muted">Promo codes can&apos;t be combined with the friend discount.</p>}
+            {!friendCents && !quoting && friend?.key === quoteKey && friend.note && <p className="mt-2 text-xs text-muted">{friend.note}</p>}
 
             <div className="mt-5 space-y-4">
               {editEmail || !email ? (
@@ -687,7 +745,7 @@ export function CheckoutFlow(props: {
                   {error}
                 </p>
               )}
-              <button ref={payRef} className="btn-primary w-full aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null)}>
+              <button ref={payRef} className="btn-primary w-full aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null || quoting)}>
                 {busy === "pay" && <Spinner />}
                 {payLabel}
               </button>

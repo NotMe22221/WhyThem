@@ -22,6 +22,8 @@ export const customers = pgTable("customers", {
   stripeCustomerId: text("stripe_customer_id"),
   source: text("source"),
   utm: jsonb("utm"),
+  /** Friend referral code: whythem.dev/invite/<code> (lib/friend-referral). Created on first use. */
+  refCode: text("ref_code").unique(),
   createdAt: createdAt(),
 });
 
@@ -252,3 +254,25 @@ export const emailOptouts = pgTable("email_optouts", {
   email: text("email").primaryKey(),
   createdAt: createdAt(),
 });
+
+/**
+ * Friend referrals: one row per friend's first purchase made through a buyer's /invite link. The referrer earns a free
+ * re-run once the friend's order is past the refund window (grant_after). status: pending | void | capped | redeemed.
+ */
+export const referralRewards = pgTable(
+  "referral_rewards",
+  {
+    id: id(),
+    referrerCustomerId: uuid("referrer_customer_id").notNull(),
+    orderId: uuid("order_id").notNull().unique(),
+    status: text("status").notNull().default("pending"),
+    grantAfter: timestamp("grant_after", { withTimezone: true }).notNull(),
+    redeemedReportId: uuid("redeemed_report_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("referral_rewards_referrer_idx").on(t.referrerCustomerId, t.createdAt),
+    // One reward pays for one re-run: parallel "Use it" clicks can't spend two rewards on the same child.
+    uniqueIndex("referral_rewards_redeemed_report_uq").on(t.redeemedReportId).where(sql`${t.redeemedReportId} is not null`),
+  ],
+);
