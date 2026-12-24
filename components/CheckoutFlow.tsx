@@ -283,7 +283,7 @@ export function CheckoutFlow(props: {
                   This takes about 30 seconds. Next you&apos;ll see the questions and competitors we&apos;ll test, and can edit them before you pay.
                 </p>
                 <p className="mt-4 flex flex-wrap items-center gap-x-2 border-t border-line pt-4 text-sm text-muted">
-                  <span className="min-w-0 break-all">
+                  <span className="min-w-0 break-words">
                     {domain} · {email}
                   </span>
                   <button type="button" className="btn-link min-h-11 px-1" onClick={changeSite}>

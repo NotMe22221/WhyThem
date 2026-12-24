@@ -113,12 +113,12 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
             )}
             <p className="min-w-0 text-sm text-muted">
               Prepared by <span className="font-medium text-foreground">{wl.agencyName ?? "your agency"}</span> for <span className="font-medium text-foreground">{brand}</span> ·{" "}
-              <span className="break-all">{v.domain}</span>
+              <span className="break-words">{v.domain}</span>
             </p>
           </div>
         ) : (
           <p className="text-sm text-muted">
-            Free AI visibility check · <span className="break-all font-medium text-foreground">{v.domain}</span>
+            Free AI visibility check · <span className="break-words font-medium text-foreground">{v.domain}</span>
           </p>
         )}
         <h1 className="mt-5 max-w-3xl text-[2rem] font-semibold leading-[1.15] tracking-tight text-balance sm:text-[2.5rem]">{hook}</h1>

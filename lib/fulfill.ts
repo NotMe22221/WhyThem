@@ -45,6 +45,10 @@ type Meta = OrderMoneyMeta & {
   duplicatePayments?: string[];
   welcomeSentAt?: string;
   dfy?: unknown;
+  /** Pro -> Done-for-you upgrade (lib/dfy-upgrade): the existing Pro report the work is for. Starts no new run. */
+  dfyFor?: string;
+  proOrderId?: string;
+  creditCents?: number;
 };
 type EarlyDispute = { id: string; status: string; amount: number; pi: string; fees: number[] };
 const metaOf = (o: { metadata: unknown }) => (o.metadata ?? {}) as Meta;
@@ -246,7 +250,7 @@ async function fulfilOrder(orderId: string, ctx: { email: string; session?: Stri
   try {
     if (isAgencyTier(order.tier)) {
       await fulfillAgency(order.id, { email: ctx.email, agencyDomain: metaOf(order).agencyDomain ?? "", customerId: order.customerId ?? undefined });
-    } else if (order.reportId) {
+    } else if (order.reportId && !metaOf(order).dfyFor) {
       await queuePaidReport(order, ctx.email);
     }
     if (order.tier === "dfy") await startDfy(order, ctx.email);
@@ -320,10 +324,24 @@ async function startDfy(order: Order, email: string) {
     .returning({ id: O.id });
   if (!set.length) return;
   const meta = metaOf(order);
+  const upgrade = meta.dfyFor
+    ? `\nUpgrade from an existing Pro Report (report ${meta.dfyFor}, Pro payment of $${((meta.creditCents ?? 0) / 100).toFixed(2)} counted). No new run: work from that report (open it from /admin).`
+    : "";
   await sendAdminAlert(
-    `New done-for-you order: ${meta.domain ?? ""}`,
-    `A done-for-you order was paid.\n\nSite: ${meta.domain ?? ""}\nCustomer: ${email}\nAmount: $${(order.amountCents / 100).toFixed(2)}\nDeliver within 7 days (full refund otherwise).\n\nAdmin: ${appUrl}/admin\nPlaybook: marketing/DFY_PLAYBOOK.md in the repo.`,
+    `New done-for-you order${meta.dfyFor ? " (upgrade from Pro)" : ""}: ${meta.domain ?? ""}`,
+    `A done-for-you order was paid.\n\nSite: ${meta.domain ?? ""}\nCustomer: ${email}\nAmount: $${(order.amountCents / 100).toFixed(2)}${upgrade}\nDeliver within 7 days (full refund otherwise).\n\nAdmin: ${appUrl}/admin\nPlaybook: marketing/DFY_PLAYBOOK.md in the repo.`,
   ).catch((e) => console.error("[dfy alert]", e));
+}
+
+/**
+ * Local development without Stripe: a Pro -> Done-for-you upgrade order is marked dev_unpaid (never revenue) and the
+ * work is flagged as if it had been paid, so the flow can be tried end to end. Never runs for a real payment.
+ */
+export async function startDevDfyUpgrade(orderId: string, email: string) {
+  const db = await getDb();
+  const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+  if (!order || order.status !== "dev_unpaid" || order.tier !== "dfy" || !metaOf(order).dfyFor) return;
+  await startDfy(order, email);
 }
 
 /**
