@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { CheckoutFlow } from "@/components/CheckoutFlow";
 import { PRESETS } from "@/lib/pipeline/presets";
 import { liveSlots } from "@/lib/slots";
+import { priceToken } from "@/lib/price-token";
 import { slotLine } from "@/lib/ladder";
 import { getReport, tokenOk } from "@/lib/reports";
 import { getDb, schema } from "@/lib/db";
@@ -68,6 +69,7 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
       teaserToken={s("tt") || undefined}
       maxPrompts={{ snapshot: PRESETS.snapshot.promptCount, pro: PRESETS.pro.promptCount }}
       prices={{ snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents, dfy: slots.dfy.priceCents }}
+      priceTokens={{ snapshot: priceToken("snapshot", slots.snapshot.priceCents), pro: priceToken("pro", slots.pro.priceCents), dfy: priceToken("dfy", slots.dfy.priceCents) }}
       slotNotes={{ snapshot: slotLine(slots.snapshot), pro: slotLine(slots.pro), dfy: slotLine(slots.dfy) }}
     />
   );

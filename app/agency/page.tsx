@@ -12,6 +12,10 @@ import { normalizeDomain } from "@/lib/domains";
 import { appUrl } from "@/lib/env";
 import { REFERRAL_RATE, ensureRefCode, referralTotals } from "@/lib/referrals";
 import { CopyButton } from "@/components/report/CopyButton";
+import { TIERS } from "@/lib/pipeline/presets";
+import { AGENCY_TIERS, packCredits, type AgencyTier } from "@/lib/money";
+import { startAgencyCheckout } from "@/lib/agency-checkout";
+import { dollars } from "@/lib/ladder";
 
 export const metadata: Metadata = { title: "Agency dashboard", robots: { index: false } };
 
@@ -83,6 +87,32 @@ async function runReport(fd: FormData) {
   redirect("/agency?started=1");
 }
 
+/**
+ * Buy more credits for THIS agency (UX-13). The agency is the one in the signed-in session, never a typed website,
+ * so the credits can't land on another account (see the takeover fix in fulfillAgency).
+ */
+async function buyMore(fd: FormData) {
+  "use server";
+  const a = await requireAgency();
+  const tier = String(fd.get("tier"));
+  if (!(AGENCY_TIERS as readonly string[]).includes(tier)) redirect("/agency");
+  if (!a.contactEmail) redirect("/agency?err=email#buy");
+  const res = await startAgencyCheckout({ tier: tier as AgencyTier, email: a.contactEmail, agencyDomain: a.domain ?? "", topUpAgencyId: a.id });
+  if (!("url" in res)) redirect("/agency?err=checkout#buy");
+  redirect(res.url);
+}
+
+/** Pack line for the dashboard, from the same numbers fulfillAgency grants. */
+function packLabel(tier: AgencyTier) {
+  const c = packCredits(tier);
+  const t = TIERS[tier];
+  return {
+    price: dollars(t.priceCents),
+    each: dollars(Math.round(t.priceCents / t.credits)),
+    includes: `${c.snapshot} Snapshot${c.pro ? ` + ${c.pro} Pro` : ""} + ${c.teaser} quick checks`,
+  };
+}
+
 async function AgencyDashboardInner(props: PageProps<"/agency">) {
   const a = await requireAgency();
   const sp = await props.searchParams;
@@ -111,7 +141,22 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
         </div>
       </div>
 
-      {sp.err === "credits" && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">No credits left for that report type. <a className="underline" href="/agencies">Buy another pack</a>.</p>}
+      {sp.err === "credits" && (
+        <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          No credits left for that report type.{" "}
+          <a className="underline" href="#buy">
+            Buy more reports
+          </a>
+          .
+        </p>
+      )}
+      {sp.err === "checkout" && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">Couldn&apos;t open the payment page. Please try again in a moment.</p>}
+      {sp.err === "email" && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">Add a contact email in the white-label settings below first, so we can send your receipt.</p>}
+      {sp.topup && (
+        <p role="status" className="mt-6 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+          Thanks! Your new credits are added to {a.agencyName ?? "your account"} as soon as Stripe confirms the payment (usually a few seconds). Refresh to see them.
+        </p>
+      )}
       {sp.err === "domain" && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">That doesn&apos;t look like a valid website.</p>}
       {sp.started && <p className="mt-6 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Report started. It&apos;ll be ready in about 10 minutes and appears below.</p>}
 
@@ -124,7 +169,9 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
           <span className="font-medium">Report</span>
           <select name="kind" className="input mt-1">
             <option value="snapshot">Snapshot</option>
-            <option value="pro">Pro</option>
+            <option value="pro" disabled={a.creditsPro <= 0}>
+              {a.creditsPro > 0 ? "Pro" : "Pro (0 left; the 25-pack includes 5)"}
+            </option>
             <option value="teaser">Quick check</option>
           </select>
         </label>
@@ -172,6 +219,23 @@ async function AgencyDashboardInner(props: PageProps<"/agency">) {
           </tbody>
         </table>
       </div>
+
+      <section id="buy" className="card mt-6 scroll-mt-24 p-6">
+        <p className="font-medium">Buy more reports for {a.agencyName ?? a.domain ?? "your agency"}</p>
+        <p className="mt-1 text-sm text-muted">Credits are added to this account. One-time payment, no subscription. Unused credits are refundable within 14 days.</p>
+        <form action={buyMore} className="mt-4 grid gap-3 sm:grid-cols-3">
+          {AGENCY_TIERS.map((t) => {
+            const l = packLabel(t);
+            return (
+              <button key={t} name="tier" value={t} className="rounded-xl border border-line p-4 text-left hover:border-foreground">
+                <span className="block text-lg font-semibold">{l.price}</span>
+                <span className="block text-sm">{l.includes}</span>
+                <span className="mt-1 block text-xs text-muted">{l.each} per Snapshot</span>
+              </button>
+            );
+          })}
+        </form>
+      </section>
 
       <div className="card mt-6 p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

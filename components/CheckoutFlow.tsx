@@ -58,6 +58,8 @@ export function CheckoutFlow(props: {
   maxPrompts: Record<Tier, number>;
   /** Live slot prices in cents (the server re-checks them at payment). */
   prices: { snapshot: number; pro: number; dfy: number };
+  /** Server-signed proof of those prices: the server honours a shown price that has since gone up only with it. */
+  priceTokens: { snapshot: string; pro: string; dfy: string };
   /** "7 left at $49, then $79" per product, only when true. */
   slotNotes?: { snapshot?: string | null; pro?: string | null; dfy?: string | null };
 }) {
@@ -152,6 +154,8 @@ export function CheckoutFlow(props: {
           rerun: rerun && tier === "snapshot",
           upgradeFrom: props.upgrade?.id,
           upgradeToken: props.upgrade?.token,
+          // Proof of the price this page showed: if the slot price moved up meanwhile, the server honours it for a short while.
+          priceToken: withDfy ? props.priceTokens.dfy : props.priceTokens[tier],
           prompts: prompts
             .filter((p) => p.text.trim().length >= 5)
             .slice(0, props.maxPrompts[tier])

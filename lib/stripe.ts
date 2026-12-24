@@ -1,6 +1,7 @@
 import "server-only";
 import Stripe from "stripe";
 import { env, has } from "@/lib/env";
+import { GUARANTEE } from "@/lib/guarantee";
 
 /** Keys pasted into a dashboard often carry stray whitespace or quotes; Stripe then rejects every call. */
 const clean = (v: string | undefined) => v?.trim().replace(/^["']|["']$/g, "").trim() || undefined;
@@ -74,3 +75,10 @@ export async function createCheckout(s: Stripe, params: Stripe.Checkout.SessionC
     return await s.checkout.sessions.create(essentials);
   }
 }
+
+/** Shared Checkout settings: 2h expiry + Stripe's recovery link (emailed only to people who opted in), guarantee on the pay page. */
+export const sessionExtras = (terms: string = GUARANTEE.long) => ({
+  expires_at: Math.floor(Date.now() / 1000) + 2 * 3600,
+  after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } },
+  custom_text: { submit: { message: `${terms} One-time payment, no subscription.` } },
+});

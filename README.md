@@ -49,7 +49,7 @@ npm run profit                             # contest-formula profit (add -- --cs
 2. **Database.** Run `npm run db:migrate` against Neon (migrations are in `./drizzle`).
 3. **Stripe webhook.**
    - URL: `https://YOURDOMAIN/api/stripe/webhook`
-   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created`
+   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`
    - Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
 4. **Deploy to Vercel.** `vercel.json` schedules `/api/cron/resume` every 15 minutes to resume stalled reports.
 5. **Smoke test.** Run one real report end to end, then check `/admin` to confirm costs are being logged.

@@ -11,6 +11,7 @@ import { env } from "@/lib/env";
 import { isAdmin, sign } from "@/lib/session";
 import { createReport, kickoff } from "@/lib/reports";
 import { referralTotals } from "@/lib/referrals";
+import { profitSummary } from "@/lib/export";
 import { normalizeDomain } from "@/lib/domains";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
@@ -63,22 +64,19 @@ async function AdminInner() {
   }
   const db = await getDb();
   const O = schema.orders;
-  const [o] = await db
-    .select({
-      gross: sql<number>`coalesce(sum(case when ${O.status} <> 'pending' and ${O.status} <> 'dev_unpaid' and ${O.livemode} then ${O.amountCents} end),0)::int`,
-      refunds: sql<number>`coalesce(sum(case when ${O.livemode} then ${O.refundedCents} end),0)::int`,
-      disputed: sql<number>`coalesce(sum(case when ${O.status}='disputed' and ${O.livemode} then ${O.amountCents} end),0)::int`,
-      fees: sql<number>`coalesce(sum(case when ${O.livemode} then ${O.stripeFeeCents} end),0)::int`,
-      paidCount: sql<number>`(count(*) filter (where ${O.status}='paid' and ${O.livemode}))::int`,
-    })
-    .from(O);
+  // One profit formula everywhere (lib/export.ts): counts only statuses where money was really taken, dispute fees,
+  // and estimates (flagged) for Stripe fees that couldn't be read yet.
+  const moneyRows = await db
+    .select({ status: O.status, livemode: O.livemode, amountCents: O.amountCents, refundedCents: O.refundedCents, stripeFeeCents: O.stripeFeeCents, metadata: O.metadata })
+    .from(O)
+    .where(eq(O.livemode, true));
   const costs = await db
     .select({ category: schema.costLedger.category, provider: schema.costLedger.provider, usd: sql<number>`sum(${schema.costLedger.costUsd})::float` })
     .from(schema.costLedger)
     .groupBy(schema.costLedger.category, schema.costLedger.provider);
-  const direct = Math.round(costs.filter((c) => c.category === "direct_product").reduce((s, c) => s + Number(c.usd), 0) * 100);
-  const marketing = Math.round(costs.filter((c) => c.category === "marketing").reduce((s, c) => s + Number(c.usd), 0) * 100);
-  const profit = o.gross - o.refunds - o.disputed - o.fees - direct - marketing;
+  const money = profitSummary(moneyRows, costs.map((c) => ({ category: c.category, costUsd: c.usd })));
+  const o = { gross: money.gross, refunds: money.refunds, disputed: money.disputed, fees: money.fees + money.disputeFees, paidCount: money.paidOrders };
+  const { direct, marketing, profit } = money;
 
   const funnel = await db.select({ name: schema.events.name, n: sql<number>`count(*)::int` }).from(schema.events).groupBy(schema.events.name);
   const orders = await db.select().from(O).orderBy(desc(O.createdAt)).limit(50);
@@ -179,7 +177,7 @@ async function AdminInner() {
         <a href="/admin/promos" className="underline">Hidden promo codes</a>: create them in Stripe and see where each one is hidden.
       </p>
       <p className="mt-1 text-sm text-muted">
-        Live-mode orders only. Profit = revenue − refunds − disputes − Stripe fees − direct product costs − marketing (the contest formula; fixed costs excluded).
+        Live-mode orders only. Profit = revenue actually charged − refunds − disputes − Stripe fees (incl. dispute fees) − direct product costs − marketing (the contest formula; fixed costs excluded).
       </p>
       {engineHealth.some((h) => h.failed >= 3 && h.failed / h.total >= 0.3) && (
         <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
@@ -200,7 +198,7 @@ async function AdminInner() {
         <Kpi l="Verified profit" v={usd(profit)} strong />
         <Kpi l="Gross revenue" v={usd(o.gross)} />
         <Kpi l="Refunds + disputes" v={usd(o.refunds + o.disputed)} />
-        <Kpi l="Stripe fees" v={usd(o.fees)} />
+        <Kpi l={money.feesEstimated ? `Stripe fees (${money.feesEstimated} estimated)` : "Stripe fees"} v={usd(o.fees)} />
         <Kpi l="Direct + marketing" v={usd(direct + marketing)} />
         <Kpi l="Paid orders" v={String(o.paidCount)} />
       </div>
