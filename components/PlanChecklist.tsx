@@ -223,7 +223,7 @@ function ThisWeek({
           {week.map((t) => {
             const on = !!state[t.id];
             return (
-              <li key={t.id} className="py-3.5">
+              <li key={t.id} className="pb-1 pt-3.5">
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <div className="min-w-0">
                     <a

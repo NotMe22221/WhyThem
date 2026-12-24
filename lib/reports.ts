@@ -174,8 +174,9 @@ export const RESEND_REPLY = "If we have reports for that address, we've emailed 
 const shortDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 
 /** What to say about a report's re-run in the links email. */
-async function rerunLine(r: typeof schema.reports.$inferSelect): Promise<string | null> {
+async function rerunLine(r: typeof schema.reports.$inferSelect, listed: ReadonlySet<string> = new Set()): Promise<string | null> {
   const st = await rerunStatus(r);
+  if (st.state === "used" && listed.has(st.childId)) return "done, listed just below";
   if (st.state === "early") return `opens ${shortDay(st.availableFrom)}`;
   if (st.state === "available") return `open now, until ${shortDay(st.until)} (start it from the report)`;
   if (st.state === "used") return `done, see what changed: ${appUrl}/r/${st.childId}?t=${st.childToken}#changes`;
@@ -253,7 +254,7 @@ export async function emailReportLinks(email: string) {
       date: r.completedAt ?? r.createdAt,
       url: `${base}/${teaser ? "t" : "r"}/${r.id}?t=${r.accessToken}`,
       planUrl: done ? `${base}/p/${r.id}?t=${r.accessToken}` : null,
-      rerun: done && !teaser ? await rerunLine(r) : null,
+      rerun: done && !teaser ? await rerunLine(r, new Set(paid.map((x) => x.id))) : null,
       building: !done,
       isRerun: r.source === "rerun",
       follows: parent ? { date: parent.completedAt ?? parent.createdAt, how: r.source === "upgrade" ? "upgrade" : "rerun" } : null,

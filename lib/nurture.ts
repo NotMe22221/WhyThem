@@ -309,7 +309,8 @@ const isAbout = (key: string, id: string) => key.endsWith(`:${id}`) || key.inclu
  *   Never two re-run offers to one person within 7 days. Both go to the newest report in the chain only.
  * - postrerun (2–5 days after a re-run completed): once per chain.
  * - digest: Mondays 13–20 UTC, day 7–90, newest report in its chain, at least one open task overdue or due within
- *   7 days, at most DIGEST_MAX per report, never in an ISO week that already had another email about this report.
+ *   7 days, at most DIGEST_MAX per report and one per person per week, never in an ISO week that already had
+ *   another email about this report.
  */
 export function pickBuyerStep(f: BuyerFacts, sent: SentLog, now: number): BuyerStep | null {
   if (f.agency) return null;
@@ -359,7 +360,9 @@ export function pickBuyerStep(f: BuyerFacts, sent: SentLog, now: number): BuyerS
     const week = isoWeek(now);
     const count = [...sent.keys()].filter((k) => k.startsWith(`digest:${id}:`)).length;
     const otherThisWeek = [...sent].some(([k, t]) => isAbout(k, id) && !k.startsWith("digest:") && isoWeek(t) === week);
-    if (count < DIGEST_MAX && !otherThisWeek) {
+    // One digest per person per week, even with several reports (the newest report's goes first).
+    const digestThisWeek = [...sent.keys()].some((k) => k.startsWith("digest:") && k.endsWith(`:${week}`));
+    if (count < DIGEST_MAX && !otherThisWeek && !digestThisWeek) {
       const s = step("digest", `digest:${id}:${week}`);
       if (s) return s;
     }
@@ -397,6 +400,8 @@ export function day21Email(x: {
   proQuestions?: number;
   creditCents: number;
   toPayCents: number;
+  /** Today's Pro price, and the live slot line for it ("7 left at $49, then $79"). */
+  proCents: number;
   slotLine: string | null;
   done: number;
   total: number;
@@ -406,10 +411,14 @@ export function day21Email(x: {
   rerun?: { until: Date; url: string } | null;
 }) {
   const more = Math.max(0, (x.proQuestions ?? 50) - x.questions);
-  const price = x.creditCents > 0 ? `Your ${dollars(x.creditCents)} counts toward it, so the upgrade is ${dollars(x.toPayCents)}` : `The upgrade is ${dollars(x.toPayCents)}`;
+  const slot = x.slotLine ? ` (${x.slotLine})` : "";
+  const price =
+    x.creditCents > 0
+      ? `Your ${dollars(x.creditCents)} counts toward it, so the upgrade is ${dollars(x.toPayCents)}. Today's Pro price is ${dollars(x.proCents)}${slot}.`
+      : `Pro is ${dollars(x.toPayCents)} today${slot}.`;
   return {
     subject: `${x.brand}, 3 weeks on: see what changed`,
-    text: `Hi,\n\nIt's been 3 weeks since your Snapshot for ${x.brand}. ${progressLine(x)}\n\nIf you've shipped any of it, the Pro Report shows whether it moved anything. Pro asks your Snapshot's ${x.questions} questions again${more ? ` plus ${more} more` : ""}, and shows what changed since your Snapshot on the questions both asked. It also names the pages AI reads before recommending your competitors (with drafted pitches), fact-checks what AI says about ${x.brand}, and includes a re-run of its own.\n\n${price} at today's price${x.slotLine ? ` (early-buyer price: ${x.slotLine})` : ""}.\n\nUpgrade: ${x.upgradeUrl}\n\n${x.rerun ? `Prefer to re-check the same ${x.questions} questions only? Your included re-run is open until ${longDay(x.rerun.until)}: ${x.rerun.url}\n\n` : ""}Your plan: ${x.planUrl}\n\n${sign}`,
+    text: `Hi,\n\nIt's been 3 weeks since your Snapshot for ${x.brand}. ${progressLine(x)}\n\nIf you've shipped any of it, the Pro Report shows whether it moved anything. Pro asks your Snapshot's ${x.questions} questions again${more ? ` plus ${more} more` : ""}, and shows what changed since your Snapshot on the questions both asked. It also names the pages AI reads before recommending your competitors (with drafted pitches), fact-checks what AI says about ${x.brand}, and includes a re-run of its own.\n\n${price}\n\nUpgrade: ${x.upgradeUrl}\n\n${x.rerun ? `Prefer to re-check the same ${x.questions} questions only? Your included re-run is open until ${longDay(x.rerun.until)}: ${x.rerun.url}\n\n` : ""}Your plan: ${x.planUrl}\n\n${sign}`,
   };
 }
 
@@ -548,6 +557,7 @@ async function buyerEmail(step: BuyerStep, r: ReportRow, now: number, slots: Slo
         proQuestions: 50,
         creditCents: credit,
         toPayCents: slots.pro.priceCents - credit,
+        proCents: slots.pro.priceCents,
         slotLine: slotLine(slots.pro),
         ...planProgress(r),
         upgradeUrl: `${appUrl}/checkout?${new URLSearchParams({ tier: "pro", domain: r.domain, upgrade: r.id, ut: r.accessToken })}`,

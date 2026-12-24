@@ -278,6 +278,7 @@ describe("buyer lifecycle emails", () => {
       questions: 30,
       creditCents: 900,
       toPayCents: slots.pro.priceCents - 900,
+      proCents: slots.pro.priceCents,
       slotLine: slotLine(slots.pro),
       done: 2,
       total: 8,
@@ -286,12 +287,12 @@ describe("buyer lifecycle emails", () => {
     });
     expect(m.subject).toBe("Acme, 3 weeks on: see what changed");
     expect(m.text).toContain("Pro asks your Snapshot's 30 questions again plus 20 more, and shows what changed since your Snapshot on the questions both asked");
-    expect(m.text).toContain("Your $9 counts toward it, so the upgrade is $40 at today's price (early-buyer price: 7 left at $49, then $79).");
+    expect(m.text).toContain("Your $9 counts toward it, so the upgrade is $40. Today's Pro price is $49 (7 left at $49, then $79).");
     expect(m.text).toContain("Your plan shows 2 of 8 tasks done.");
     expect(m.text).toContain("https://x/checkout?tier=pro&upgrade=s1");
     expect(m.text).not.toMatch(/included re-run/);
-    const withRerun = day21Email({ ...{ brand: "Acme", questions: 30, creditCents: 0, toPayCents: 4900, slotLine: null, done: 0, total: 8, upgradeUrl: "u", planUrl: "p" }, rerun: { until: new Date("2027-01-30T12:00:00Z"), url: "https://x/r/s1?t=a#rerun" } });
-    expect(withRerun.text).toContain("The upgrade is $49 at today's price.");
+    const withRerun = day21Email({ ...{ brand: "Acme", questions: 30, creditCents: 0, toPayCents: 4900, proCents: 4900, slotLine: null, done: 0, total: 8, upgradeUrl: "u", planUrl: "p" }, rerun: { until: new Date("2027-01-30T12:00:00Z"), url: "https://x/r/s1?t=a#rerun" } });
+    expect(withRerun.text).toContain("Pro is $49 today.");
     expect(withRerun.text).toContain("Your included re-run is open until January 30: https://x/r/s1?t=a#rerun");
   });
   it("re-run offers link the paid re-run checkout and print the $39 price from the tier", () => {

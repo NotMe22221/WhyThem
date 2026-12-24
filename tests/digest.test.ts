@@ -66,7 +66,7 @@ describe("weekly digest: who gets it", () => {
     sent.delete("digest:r1:2026-W40");
     expect(pickBuyerStep(facts(), sent, monday)?.kind).toBe("digest");
     // Another report's digests don't count toward this one's cap.
-    const other = new Map(Array.from({ length: DIGEST_MAX }, (_, i) => [`digest:r2:2026-W${40 + i}`, monday - (10 - i) * 7 * D] as [string, number]));
+    const other = new Map(Array.from({ length: DIGEST_MAX }, (_, i) => [`digest:r2:2026-W${40 + i}`, monday - (13 - i) * 7 * D] as [string, number]));
     expect(pickBuyerStep(facts(), other, monday)?.kind).toBe("digest");
   });
   it("skips a week that already had a re-run reminder (or any other email about this report)", () => {
@@ -79,6 +79,10 @@ describe("weekly digest: who gets it", () => {
     expect(pickBuyerStep(facts(), new Map([["rerun_mid:r1", monday - 7 * D]]), monday)?.kind).toBe("digest");
     // Emails about another report don't block this one.
     expect(pickBuyerStep(facts(), new Map([["rerun_mid:r2", monday - 3600e3]]), monday)?.kind).toBe("digest");
+  });
+  it("one digest per person per week, even with several reports", () => {
+    expect(pickBuyerStep(facts(), new Map([["digest:r2:2026-W53", monday - 3600e3]]), monday)).toBeNull();
+    expect(pickBuyerStep(facts(), new Map([["digest:r2:2026-W52", monday - 7 * D]]), monday)?.kind).toBe("digest");
   });
   it("never goes to agency or white-label reports, or to a report a newer run in its chain replaced", () => {
     expect(pickBuyerStep(facts({ agency: true }), none, monday)).toBeNull();
