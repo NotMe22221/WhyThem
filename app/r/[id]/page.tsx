@@ -5,7 +5,7 @@ import { io } from "next/cache";
 import type { Metadata } from "next";
 import { ensureShareToken, getReport, reportAccess } from "@/lib/reports";
 import { toView } from "@/lib/view-load";
-import { answerStats } from "@/lib/report-stats";
+import { answerStats, dfyOffer } from "@/lib/report-stats";
 import { appUrl } from "@/lib/env";
 import { FullReport } from "@/components/report/FullReport";
 import { ProgressView } from "@/components/ProgressView";
@@ -77,11 +77,10 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   const viewQ = owner ? q : `?s=${encodeURIComponent(s!)}`;
   const isRerun = r.source === "rerun";
   const stats = await answerStats({ id: r.id, completedAt: r.completedAt, metrics: view.metrics });
-  // Pro to Done-for-you upgrade (contract: WS4's checkout checks eligibility and prices it).
-  const dfyHref =
-    owner && view.kind === "pro" && !view.whiteLabel && !r.agencyId && !isRerun && r.source !== "sample"
-      ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: r.id, dt: t! })}`
-      : undefined;
+  // Pro to Done-for-you upgrade (contract: WS4's checkout prices it). Offered only when the checkout would accept it:
+  // never to a Done-for-you buyer, after the upgrade, or on an unpaid Pro report.
+  const dfy = owner ? await dfyOffer(r) : null;
+  const dfyHref = dfy === "offer" ? `/checkout?${new URLSearchParams({ tier: "dfy", dfyFor: r.id, dt: t! })}` : undefined;
   // Re-run: compare with the original report.
   const parent = r.source === "rerun" && r.parentReportId ? await getReport(r.parentReportId) : null;
   const previous = parent?.status === "complete" && parent.metrics ? toView(parent) : undefined;
@@ -116,6 +115,8 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       isRerun={isRerun}
       stats={stats}
       dfyHref={dfyHref}
+      dfyTaken={dfy === "taken"}
+      hasRerun={rr.state === "early" || rr.state === "available"}
       upgradeLabel={canUpgrade && upgrade ? `Upgrade to Pro for ${dollars(upgrade.pro - upgrade.credit)} (your ${dollars(upgrade.credit)} counts)` : undefined}
     />
   );

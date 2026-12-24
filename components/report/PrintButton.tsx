@@ -3,9 +3,16 @@ import { useState } from "react";
 import { Spinner } from "@/components/app/checkout-parts";
 
 /**
+ * In-app browsers (LinkedIn, Instagram, Facebook, Gmail, Google app, Line, Android WebViews) pass the feature checks but
+ * silently drop blob downloads, so there the button stays a plain link: navigating to the PDF opens it, as it always did.
+ */
+const IN_APP = /FBAN|FBAV|FB_IAB|Instagram|LinkedInApp|GSA\/|Line\/|; wv\)|GoogleApp|Snapchat|Twitter|Pinterest/i;
+export const isInAppBrowser = (ua: string) => IN_APP.test(ua);
+
+/**
  * Downloads the real PDF (built on the server). Building one takes a few seconds, so the button shows
- * "Preparing PDF…" until the file arrives, then saves it. If the fetch route fails (old in-app browsers, no Blob
- * download support) it falls back to a plain navigation, which still downloads the file.
+ * "Preparing PDF…" until the file arrives, then saves it. In-app browsers and browsers without blob downloads get a
+ * plain navigation instead, which opens or downloads the file; a network failure also falls back to it.
  */
 export function PrintButton({ href }: { href?: string }) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
@@ -19,7 +26,13 @@ export function PrintButton({ href }: { href?: string }) {
         download
         aria-disabled={state === "busy" || undefined}
         onClick={async (ev) => {
-          if (typeof window === "undefined" || !("download" in HTMLAnchorElement.prototype) || typeof URL.createObjectURL !== "function") return;
+          if (
+            typeof window === "undefined" ||
+            !("download" in HTMLAnchorElement.prototype) ||
+            typeof URL.createObjectURL !== "function" ||
+            isInAppBrowser(navigator.userAgent)
+          )
+            return;
           ev.preventDefault();
           if (state === "busy") return;
           setState("busy");

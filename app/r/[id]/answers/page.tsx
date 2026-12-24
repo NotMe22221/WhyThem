@@ -9,7 +9,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { engineLabel } from "@/components/report/parts";
 import { privateTitle } from "@/components/report/meta";
 import { IconArrowLeft, IconChevron } from "@/components/app/icons";
-import type { StoredMetrics } from "@/lib/view";
+import type { StoredMetrics, ViewReport } from "@/lib/view";
 import { answerIndex } from "@/lib/report-stats";
 import { brandSpans, counted, sortEngines, trackedBrands, type AnswerRow } from "@/lib/report-numbers";
 import type { TrackedBrand } from "@/lib/analysis/matcher";
@@ -38,6 +38,11 @@ async function AnswersInner(props: PageProps<"/r/[id]/answers">) {
   const brands = trackedBrands(m);
   const brandName = (k: string) => brands.find((b) => b.key === k)?.name ?? k;
   const brand = m.site?.brandName ?? r.domain;
+  // White-label: the agency's client clicks a number on the report and lands here, so no WhyThem chrome, the agency's
+  // name and logo on top and the agency's call to action at the end, as on the report itself.
+  const wl = (r.whiteLabel as ViewReport["whiteLabel"]) ?? null;
+  const agency = wl?.agencyName || "your agency";
+  const wlCta = wl?.bookingUrl ? { href: wl.bookingUrl, label: "Book a call" } : wl?.contactEmail ? { href: `mailto:${wl.contactEmail}`, label: `Email ${agency}` } : null;
 
   const idx = await answerIndex(r.id, r.completedAt ? r.completedAt.getTime() : 0, brands);
   const allPrompts = idx.prompts;
@@ -133,6 +138,16 @@ async function AnswersInner(props: PageProps<"/r/[id]/answers">) {
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-12">
+      {wl && <style>{".site-chrome{display:none}"}</style>}
+      {wl && (wl.agencyName || wl.logoUrl) && (
+        <div className="mb-6 flex items-center gap-3 border-b border-line pb-4">
+          {wl.agencyName && <p className="min-w-0 text-sm text-muted">Prepared by {wl.agencyName}</p>}
+          {wl.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={wl.logoUrl} alt={wl.agencyName ?? ""} className="ml-auto h-8 max-w-[140px] object-contain" />
+          )}
+        </div>
+      )}
       <a href={back} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-foreground">
         <IconArrowLeft className="h-4 w-4" /> Back to the report
       </a>
@@ -276,6 +291,15 @@ async function AnswersInner(props: PageProps<"/r/[id]/answers">) {
         })}
       </div>
       {pager && <div className="mt-8">{pager}</div>}
+      {wl && wlCta && (
+        <div className="card mt-12 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+          <p className="font-medium">Questions about these answers? Talk to {agency}.</p>
+          <a href={wlCta.href} className="btn-primary">
+            {wlCta.label}
+          </a>
+        </div>
+      )}
+      {wl?.showPoweredBy && <p className="mt-10 text-center text-xs text-muted">Powered by WhyThem</p>}
     </div>
   );
 }

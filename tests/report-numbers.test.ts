@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { computeMetrics, type ExtractedAnswer } from "@/lib/analysis/scoring";
 import {
+  answerRow,
   answersLink,
   brandSpans,
   brandedSentence,
   brandsIn,
+  dfyOfferState,
+  factCheckCopy,
   headlineNumbers,
   headlineSentence,
   pitchFor,
@@ -13,8 +16,10 @@ import {
   sortEngines,
   tallyAnswers,
   trackedBrands,
+  withStoredTarget,
   type AnswerRow,
 } from "@/lib/report-numbers";
+import { isInAppBrowser } from "@/components/report/PrintButton";
 import type { StoredMetrics } from "@/lib/view";
 
 const brands = [
@@ -204,5 +209,85 @@ describe("answers in detail", () => {
     const withNew = { ...m, competitorPages: [{ url: "https://v0.app", domain: "v0.app", brand: "v0", citations: 39, engines: ["chatgpt_app"] }], fixkitPending: true } as StoredMetrics;
     expect(reportExtras(withNew).competitorPages).toHaveLength(1);
     expect(reportExtras(withNew).fixkitPending).toBe(true);
+  });
+});
+
+describe("alias-only mentions (target aliases aren't stored; the stored extraction was matched with them)", () => {
+  const m = metrics();
+  const tracked = trackedBrands(m);
+  const row = (text: string, order: unknown, recs: unknown = []) =>
+    answerRow({ id: "a1", promptId: "p1", engine: "chatgpt_app", run: 1, ok: true, noResult: false, answerText: text, recs, order }, tracked);
+
+  it("adds you at your stored position when only an alias named you", () => {
+    expect(withStoredTarget(["lovable", "bolt"], ["lovable", "target", "bolt"])).toEqual(["lovable", "target", "bolt"]);
+    expect(withStoredTarget(["lovable"], ["target", "lovable"])).toEqual(["target", "lovable"]);
+    expect(withStoredTarget(["lovable"], ["lovable"])).toEqual(["lovable"]);
+    expect(withStoredTarget(["lovable"], null)).toEqual(["lovable"]);
+    expect(withStoredTarget(["target", "lovable"], ["lovable", "target"])).toEqual(["target", "lovable"]);
+  });
+
+  it("counts the alias-only answer as a mention in the row and in the tallies", () => {
+    const r = row("Try Lovable, or Roadrunner Studio (an alias) if you want speed.", ["lovable", "target"], ["target", "lovable"]);
+    expect(r.brands).toEqual(["lovable", "target"]);
+    expect(r.recs).toEqual(["target", "lovable"]);
+    const t = tallyAnswers([r], new Set());
+    expect(t.unbranded.chatgpt_app.mentions.target).toBe(1);
+    expect(t.unbranded.chatgpt_app.recs.target).toBe(1);
+  });
+
+  it("never adds brands to failed or empty answers", () => {
+    const failed = answerRow({ id: "a2", promptId: "p1", engine: "chatgpt_app", run: 1, ok: false, noResult: false, answerText: null, recs: null, order: ["target"] }, tracked);
+    expect(failed.brands).toEqual([]);
+  });
+});
+
+describe("Done-for-you offer eligibility", () => {
+  const pro = { kind: "pro", status: "complete", source: "web", agencyId: null, whiteLabel: null, orderId: "o1" };
+  const paid = { tier: "pro", status: "paid" };
+
+  it("offers the upgrade on a paid, original Pro report with no Done-for-you order", () => {
+    expect(dfyOfferState(pro, paid, false)).toBe("offer");
+    expect(dfyOfferState(pro, { tier: "upgrade", status: "partially_refunded" }, false)).toBe("offer");
+    expect(dfyOfferState(pro, { tier: "pro", status: "dev_unpaid" }, false)).toBe("offer");
+  });
+
+  it("says the order is under way to Done-for-you buyers and after the upgrade", () => {
+    expect(dfyOfferState(pro, { tier: "dfy", status: "paid" }, false)).toBe("taken");
+    expect(dfyOfferState(pro, paid, true)).toBe("taken");
+  });
+
+  it("shows nothing on unpaid, refunded, agency, white-label, re-run, sample or Snapshot reports", () => {
+    expect(dfyOfferState({ ...pro, orderId: null }, null, false)).toBeNull();
+    expect(dfyOfferState(pro, { tier: "pro", status: "refunded" }, false)).toBeNull();
+    expect(dfyOfferState(pro, { tier: "pro", status: "pending" }, false)).toBeNull();
+    expect(dfyOfferState({ ...pro, agencyId: "ag" }, paid, false)).toBeNull();
+    expect(dfyOfferState({ ...pro, whiteLabel: { agencyName: "X" } }, paid, false)).toBeNull();
+    expect(dfyOfferState({ ...pro, source: "rerun" }, paid, false)).toBeNull();
+    expect(dfyOfferState({ ...pro, source: "sample" }, paid, false)).toBeNull();
+    expect(dfyOfferState({ ...pro, kind: "snapshot" }, { tier: "snapshot", status: "paid" }, false)).toBeNull();
+    expect(dfyOfferState({ ...pro, status: "running" }, paid, false)).toBeNull();
+  });
+});
+
+describe("fact-check copy", () => {
+  it("promises the site's sentence only when every row quotes it", () => {
+    expect(factCheckCopy([{ siteQuote: "Plans from $29/month." }]).intro).toMatch(/sentence from your site/);
+    expect(factCheckCopy([]).allQuoted).toBe(true);
+    const old = factCheckCopy([{ siteQuote: "Plans from $29/month." }, {}]);
+    expect(old.allQuoted).toBe(false);
+    expect(old.intro).not.toMatch(/sentence/);
+    expect(factCheckCopy([{ siteQuote: "  " }]).allQuoted).toBe(false);
+  });
+});
+
+describe("PDF button in in-app browsers", () => {
+  it("detects in-app browsers that drop blob downloads", () => {
+    expect(isInAppBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [LinkedInApp]/9.30")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 360.0.0")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 [FBAN/FBIOS;FBAV/490.0]")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/350.0 Mobile/15E148 Safari/604.1")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1")).toBe(false);
+    expect(isInAppBrowser("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")).toBe(false);
   });
 });

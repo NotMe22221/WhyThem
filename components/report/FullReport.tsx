@@ -11,6 +11,7 @@ import {
   answersLink,
   brandedSentence,
   headlineNumbers,
+  factCheckCopy,
   headlineSentence,
   pitchFor,
   pts,
@@ -59,6 +60,8 @@ export function FullReport({
   isRerun = false,
   stats,
   dfyHref,
+  dfyTaken = false,
+  hasRerun = false,
 }: {
   /** Public sample: prospects see a buy card instead of customer-only instructions. */
   sample?: { proPrice: string; checkoutHref: string };
@@ -78,8 +81,12 @@ export function FullReport({
   isRerun?: boolean;
   /** Branded / unbranded answer tallies (lib/report-stats); without them the headline uses the stored question table. */
   stats?: AnswerStats | null;
-  /** Pro to Done-for-you upgrade (owner, non-white-label Pro reports only). */
+  /** Pro to Done-for-you upgrade (only when the checkout would accept it: lib/report-stats dfyOffer). */
   dfyHref?: string;
+  /** A Done-for-you order already covers this report: say it's under way instead of offering it. */
+  dfyTaken?: boolean;
+  /** The owner has a re-run to start (rerunStatus early or available): only then promise it. */
+  hasRerun?: boolean;
 }) {
   const m = r.metrics;
   const brand = m.site.brandName;
@@ -92,8 +99,11 @@ export function FullReport({
   const score = scoreParts(m);
   const ans = (f: AnswersFilter = {}) => answersLink(answersHref, f);
   const agency = r.whiteLabel?.agencyName || "your agency";
-  /** The re-run promise is for the buyer of an original report only: never a shared viewer, a re-run, an agency client or the sample. */
-  const rerunPromise = isOwner && !isRerun && !r.whiteLabel && !sample;
+  /**
+   * Promise the re-run only when there is one to start (rerunStatus early or available): never to a shared viewer, on a
+   * re-run, a Snapshot without the add-on, an agency report, the sample, or once it's used or the window has closed.
+   */
+  const rerunPromise = hasRerun && isOwner && !isRerun && !r.whiteLabel && !sample;
   const unbranded = m.prompts.filter((p) => p.intent !== "branded");
   const branded = m.prompts.filter((p) => p.intent === "branded");
   const rivals = m.brands.filter((b) => !b.isTarget);
@@ -128,6 +138,14 @@ export function FullReport({
     dfyHref && isPro && !wl ? (
       <DfyCard href={dfyHref} brand={brand} rival={rivals[0]?.name} pages={dfyTargets(outreach)} />
     ) : null;
+  const dfyNote =
+    !dfy && dfyTaken && isOwner && !wl ? (
+      <div className="no-print card bg-stone-50 p-5 text-sm">
+        <p className="font-semibold">Your Done-for-you order is in progress</p>
+        <p className="mt-1 text-muted">We deliver within 7 days of purchase. Reply to your order email with any questions.</p>
+      </div>
+    ) : null;
+  const facts = factCheckCopy(x.factErrors);
 
   return (
     <div style={{ ["--brand" as string]: brandColor }}>
@@ -411,7 +429,7 @@ export function FullReport({
           {isPro ? (
             <div className="mt-8">
               <h3 className="font-semibold">Facts AI gets wrong</h3>
-              <p className="mt-1 text-sm text-muted">Only claims your own site contradicts, with the sentence from your site that shows it.</p>
+              <p className="mt-1 text-sm text-muted">{facts.intro}</p>
               {x.factErrors.length ? (
                 <ul className="mt-3 grid gap-3 md:grid-cols-2">
                   {x.factErrors.map((f, i) => {
@@ -420,7 +438,7 @@ export function FullReport({
                       <li key={i} className="card min-w-0 p-4 text-sm">
                         <p className="text-xs font-medium text-muted">What AI said · {engineShort(f.engine)}</p>
                         <p className="mt-1">{f.claim}</p>
-                        <p className="mt-3 text-xs font-medium text-muted">What your site says</p>
+                        <p className="mt-3 text-xs font-medium text-muted">{f.siteQuote ? "What your site says" : facts.paraphraseLabel}</p>
                         {f.siteQuote ? <blockquote className="mt-1 border-l-2 border-line-strong pl-3">&ldquo;{f.siteQuote}&rdquo;</blockquote> : <p className="mt-1">{f.truth}</p>}
                         {src && (
                           <a href={src} className="mt-1 inline-block break-all text-xs text-muted underline" target="_blank" rel="noreferrer">
@@ -825,7 +843,7 @@ export function FullReport({
               </ul>
             </div>
           )}
-          {dfy && <div className="mt-8">{dfy}</div>}
+          {(dfy ?? dfyNote) && <div className="mt-8">{dfy ?? dfyNote}</div>}
         </Section>
 
         {/* 6. Technical */}

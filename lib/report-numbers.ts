@@ -105,6 +105,42 @@ export function brandsIn(text: string | null | undefined, brands: TrackedBrand[]
   return text ? findBrands(text, brands).map((h) => h.key) : [];
 }
 
+/**
+ * Brands in an answer, re-matched now, plus "you" when the pipeline found you there at the time. The target's aliases
+ * (other names, spellings, product names) aren't stored on older reports, but the stored extraction's brand order was
+ * matched with them, and every stored rate counts those hits. So an alias-only mention still counts here, at its stored
+ * position.
+ */
+export function withStoredTarget(found: string[], stored: unknown): string[] {
+  if (found.includes("target") || !Array.isArray(stored)) return found;
+  const at = stored.indexOf("target");
+  if (at === -1) return found;
+  const before = new Set(stored.slice(0, at));
+  let pos = 0;
+  found.forEach((k, i) => {
+    if (before.has(k)) pos = i + 1;
+  });
+  return [...found.slice(0, pos), "target", ...found.slice(pos)];
+}
+
+/** One stored answer as an index row (no text): its brands and the recommendations among them. */
+export function answerRow(
+  r: { id: string; promptId: string; engine: string; run: number; ok: boolean; noResult: boolean; answerText: string | null; recs: unknown; order?: unknown },
+  brands: TrackedBrand[],
+): AnswerRow {
+  const found = counted(r) ? withStoredTarget(brandsIn(r.answerText, brands), r.order) : [];
+  return {
+    id: r.id,
+    promptId: r.promptId,
+    engine: r.engine,
+    run: r.run,
+    ok: r.ok,
+    noResult: r.noResult,
+    brands: found,
+    recs: (Array.isArray(r.recs) ? (r.recs as string[]) : []).filter((k) => found.includes(k)),
+  };
+}
+
 /** A counted answer: the engine answered (not an error, not "no AI Overview shown"). */
 export const counted = (a: { ok: boolean; noResult: boolean }) => a.ok && !a.noResult;
 
@@ -396,4 +432,47 @@ export function pitchFor(outreach: { url: string; title?: string; domain: string
     }
   }
   return out;
+}
+
+/* ---------------------------------------------------------------- Done-for-you offer */
+
+/** Pro order statuses whose payment counts toward Done-for-you (dev_unpaid: local runs without Stripe). Same as WS4's checkout. */
+export const PRO_PAID_STATUSES = ["paid", "partially_refunded", "dev_unpaid"] as const;
+/** A Done-for-you order in one of these states already covers the report: never offer it twice. */
+export const DFY_TAKEN_STATUSES = ["paid", "partially_refunded", "processing", "disputed", "dev_unpaid"] as const;
+
+/**
+ * Whether the report offers the Pro to Done-for-you upgrade ("offer"), says the order is under way ("taken"), or shows
+ * nothing (null). The same rules as the checkout's eligibility check (lib/dfy-upgrade.ts), so "See the price" never leads
+ * to a refusal: a paid, complete, non-agency, original Pro report with no Done-for-you order yet.
+ */
+export function dfyOfferState(
+  r: { kind: string; status: string; source?: string | null; agencyId: string | null; whiteLabel: unknown; orderId: string | null },
+  proOrder: { tier: string; status: string } | null,
+  hasDfy: boolean,
+): "offer" | "taken" | null {
+  if (r.agencyId || r.whiteLabel || r.kind !== "pro" || r.status !== "complete") return null;
+  if (r.source === "rerun" || r.source === "sample") return null;
+  if (!r.orderId || !proOrder) return null;
+  if (proOrder.tier === "dfy" || hasDfy) return (PRO_PAID_STATUSES as readonly string[]).includes(proOrder.status) || hasDfy ? "taken" : null;
+  if (proOrder.tier !== "pro" && proOrder.tier !== "upgrade") return null;
+  return (PRO_PAID_STATUSES as readonly string[]).includes(proOrder.status) ? "offer" : null;
+}
+
+/* ---------------------------------------------------------------- fact-check copy */
+
+/**
+ * The fact-check intro and the label for rows without a quote. Reports built before site quotes were stored have only
+ * the checker's paraphrase of the site, so the "with the sentence from your site" promise is made only when every row
+ * shown carries that sentence.
+ */
+export function factCheckCopy(rows: { siteQuote?: string }[]): { intro: string; paraphraseLabel: string; allQuoted: boolean } {
+  const allQuoted = rows.every((f) => !!f.siteQuote?.trim());
+  return {
+    allQuoted,
+    intro: allQuoted
+      ? "Only claims your own site contradicts, with the sentence from your site that shows it."
+      : "What AI said about you, next to what we found on your site.",
+    paraphraseLabel: "What we found on your site",
+  };
 }

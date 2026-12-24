@@ -10,7 +10,7 @@ import { SCORE_WEIGHTS } from "@/lib/analysis/scoring";
 import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
 import { safeFetch } from "@/lib/http";
 import { fullReportLabel } from "@/lib/plan-free";
-import { brandedSentence, engineName, engineShortName, headlineNumbers, headlineSentence, pts, reportExtras, scoreParts, sortEngines, type AnswerStats } from "@/lib/report-numbers";
+import { brandedSentence, engineName, engineShortName, factCheckCopy, headlineNumbers, headlineSentence, pts, reportExtras, scoreParts, sortEngines, type AnswerStats } from "@/lib/report-numbers";
 
 /* A real, paper-first PDF of the report, built from the stored report data (no headless browser).
    Fonts are bundled (see next.config outputFileTracingIncludes), so it renders the same everywhere. */
@@ -327,9 +327,10 @@ function ReportDoc({ r, links, previous, agencyLogo, stats }: { r: ViewReport; l
             <Text style={[s.muted, { marginTop: 3 }]}>{lockedIn("The fact-check of what AI says about you")}</Text>
           ) : x.factErrors.length ? (
             <View style={{ marginTop: 4 }}>
+              <Text style={[s.small, { marginBottom: 3 }]}>{factCheckCopy(x.factErrors).intro}</Text>
               <View style={[s.trow, { borderBottomColor: C.ink, backgroundColor: "#FFFFFF" }]} minPresenceAhead={40} wrap={false} fixed>
                 <Text style={[s.th, { flex: 1 }]}>What AI said</Text>
-                <Text style={[s.th, { flex: 1 }]}>What your site says</Text>
+                <Text style={[s.th, { flex: 1 }]}>{factCheckCopy(x.factErrors).allQuoted ? "What your site says" : "What we found on your site"}</Text>
                 <Text style={[s.th, { width: 60 }]}>Engine</Text>
               </View>
               {x.factErrors.map((f, i) => {
