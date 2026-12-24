@@ -15,7 +15,7 @@ import { findBrands, slugKey, type TrackedBrand } from "@/lib/analysis/matcher";
 import { computeMetrics, type ExtractedAnswer } from "@/lib/analysis/scoring";
 import { buildFixes, competitorPages, outreachTargets, pageRole, vendorBrands, type OutreachTarget } from "@/lib/analysis/recommendations";
 import { cleanQuote } from "@/lib/analysis/copy-guard";
-import { classifySource } from "@/lib/domains";
+import { classifySource, isListStyle, vendorBrand } from "@/lib/domains";
 import * as cdev from "@/lib/contextdev";
 import { logCost } from "@/lib/costs";
 import { sendAdminAlert, sendReportReady } from "@/lib/email";
@@ -358,13 +358,20 @@ async function execute(report: Report, deadline: number) {
   /* ---- Step 6: metrics ---- */
   await progress(reportId, "scoring", "Scoring visibility and mapping sources…");
   const compDomains = competitors.map((c) => c.domain);
+  const vendorList = competitors.map((c) => ({ name: c.name, domain: c.domain, key: c.key }));
+  // A competitor's own homepage or product page ("Visit Softr", "FlutterFlow website") counts as a competitor site in
+  // the source mix, even when the domain was only guessed for a discovered brand. Their own "best of" lists stay lists.
+  const citationType = (c: { url: string; title?: string; domain: string }) => {
+    const t = classifySource(c.url, c.title, report.domain, compDomains);
+    return (t === "other" || t === "listicle") && !isListStyle(c) && vendorBrand({ ...c, type: t }, vendorList) ? "competitor" : t;
+  };
   const answers: ExtractedAnswer[] = runs.map((r) => {
     const ex = (r.extraction as Extraction | null) ?? null;
     // Re-run deterministic presence with the final brand set (covers discovered brands).
     const order = r.answerText ? findBrands(r.answerText, tracked).map((h) => h.key) : [];
     const cits = ((r.citations as { url: string; title?: string; domain: string }[] | null) ?? []).map((c) => ({
       ...c,
-      type: classifySource(c.url, c.title, report.domain, compDomains),
+      type: citationType(c),
     }));
     return {
       engine: r.engine,

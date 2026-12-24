@@ -68,8 +68,17 @@ function dropClause(text: string, clause: RegExp) {
  * Brings counts in a stored summary in line with the cleaned data: "the 11 “best of” lists" → the new count, and a
  * clause about wrong facts is rewritten (new count) or removed (none left).
  */
-export function reconcileSummary(text: string, c: { facts?: [number, number]; lists?: [number, number] }) {
+export function reconcileSummary(text: string, c: { facts?: [number, number]; lists?: [number, number]; pages?: [number, number] }) {
   let out = text;
+  if (c.pages && c.pages[0] !== c.pages[1]) {
+    const [was, now] = c.pages;
+    // The template's "We found 20 frequently cited pages that mention competitors but not you."
+    out = out.replace(new RegExp(`\\b${numRe(was)} (frequently cited|outreach) (pages?|targets?)( that mentions?)?`, "gi"), (_m, adj: string, noun: string, that?: string) => {
+      const one = now === 1;
+      const n = noun.replace(/s$/, "") + (one ? "" : "s");
+      return `${now} ${adj} ${n}${that ? (one ? " that mentions" : " that mention") : ""}`;
+    });
+  }
   if (c.facts && c.facts[0] !== c.facts[1]) {
     const [was, now] = c.facts;
     if (now > 0) {
@@ -111,7 +120,7 @@ export function cleanStoredReport<M extends StoredLike, K extends FixKitLike | n
   let fixkit = input.fixkit;
   let summary = input.summary;
   const brandName = m0.site?.brandName ?? "you";
-  const counts: { facts?: [number, number]; lists?: [number, number] } = {};
+  const counts: { facts?: [number, number]; lists?: [number, number]; pages?: [number, number] } = {};
 
   // 1. Competitor and vendor pages out of the outreach list.
   let movedTitles: string[] = [];
@@ -126,6 +135,7 @@ export function cleanStoredReport<M extends StoredLike, K extends FixKitLike | n
     const was = stored ? (/\b(\d+) “best of”/.exec(stored)?.[1] ? Number(/\b(\d+) “best of”/.exec(stored)![1]) : 1) : m0.outreach.filter((o) => o.type === "listicle").length;
     const now = pitchableListicles(metrics.outreach).length;
     if (was !== now) counts.lists = [was, now];
+    if (metrics.outreach.length !== m0.outreach.length) counts.pages = [m0.outreach.length, metrics.outreach.length];
     if (fixes.some((f) => f.id === "listicle-gap")) {
       fixes = now ? fixes.map((f) => (f.id === "listicle-gap" ? listicleFix(now, brandName) : f)) : fixes.filter((f) => f.id !== "listicle-gap");
     }
@@ -167,7 +177,7 @@ export function cleanStoredReport<M extends StoredLike, K extends FixKitLike | n
   }
 
   // 5. Summary counts in line with the cleaned data, no pipeline wording.
-  if (counts.facts || counts.lists || hasLeak(summary)) {
+  if (counts.facts || counts.lists || counts.pages || hasLeak(summary)) {
     summary = stripLeaks({ headline: reconcileSummary(summary.headline, counts), summary: reconcileSummary(summary.summary, counts) });
   }
   return { metrics, fixes, fixkit, summary };

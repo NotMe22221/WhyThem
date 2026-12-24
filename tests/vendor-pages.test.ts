@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isListStyle, isVendorPage, vendorBrand, type VendorBrand } from "@/lib/domains";
 import { buildFixes, competitorPages, outreachTargets, VENDOR_LIST_NOTE } from "@/lib/analysis/recommendations";
 import { computeMetrics } from "@/lib/analysis/scoring";
-import { cleanStoredReport, splitStoredOutreach } from "@/lib/analysis/stored-cleanup";
+import { cleanStoredReport, reconcileSummary, splitStoredOutreach } from "@/lib/analysis/stored-cleanup";
 
 // Brands as the live /sample stores them: tracked competitors with real domains, discovered ones with guessed ".com" domains.
 const brands: VendorBrand[] = [
@@ -136,6 +136,11 @@ describe("stored reports (toView cleanup)", () => {
     expect(out.fixes[0].title).toBe("Get onto the 3 “best of” lists AI reads");
     expect(out.fixkit!.pitchEmails!.map((p) => p.to)).toEqual(["The 5 Best No-Code App Builders in 2027 - Zapier"]);
     expect(out.summary.summary).toContain("the 3 “best of” lists");
+  });
+  it("recounts the outreach pages in a stored summary", () => {
+    const t = "We found 20 frequently cited pages that mention competitors but not you.";
+    expect(reconcileSummary(t, { pages: [20, 14] })).toBe("We found 14 frequently cited pages that mention competitors but not you.");
+    expect(reconcileSummary(t, { pages: [20, 1] })).toBe("We found 1 frequently cited page that mentions competitors but not you.");
   });
   it("leaves new reports (competitorPages stored) untouched", () => {
     const fresh = { ...stored, competitorPages: [] };
