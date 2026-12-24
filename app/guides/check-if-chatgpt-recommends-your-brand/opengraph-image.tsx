@@ -9,7 +9,7 @@ export default async function Image() {
     kicker: "Guide",
     title: "How do I check if ChatGPT",
     accent: "recommends my brand?",
-    points: ["A 5-step manual test", "Do it yourself, free"],
+    points: ["A 7-step manual test", "Do it yourself, free"],
     cta: "whythem.dev",
   });
 }
