@@ -5,13 +5,29 @@ import { IconCheck } from "@/components/app/icons";
 /**
  * Asks for an email for a free check, with an unticked opt-in for follow-ups. "result": under the finished result.
  * "progress": while the check is still running, so someone who closes the tab (or an in-app browser) still gets it.
+ * A real form: without JavaScript it posts natively and the API redirects back to /t with ?emailed=1 or
+ * ?email_error=<code>, which the page passes in as `sent` / `initialError`.
  */
-export function ResultEmailCapture({ id, token, variant = "result", onDone }: { id: string; token: string; variant?: "result" | "progress"; onDone?: () => void }) {
+export function ResultEmailCapture({
+  id,
+  token,
+  variant = "result",
+  onDone,
+  sent = false,
+  initialError = null,
+}: {
+  id: string;
+  token: string;
+  variant?: "result" | "progress";
+  onDone?: () => void;
+  sent?: boolean;
+  initialError?: string | null;
+}) {
   const progress = variant === "progress";
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "busy" | "done">(sent ? "done" : "idle");
+  const [error, setError] = useState<string | null>(initialError);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function submit(e: React.FormEvent) {
@@ -41,7 +57,8 @@ export function ResultEmailCapture({ id, token, variant = "result", onDone }: { 
       </div>
     );
   return (
-    <form onSubmit={submit} className="card-muted mt-4 p-5 sm:p-6" aria-labelledby="rec-h">
+    <form method="post" action={`/api/teaser/${id}/email`} onSubmit={submit} className="card-muted mt-4 p-5 sm:p-6" aria-labelledby="rec-h">
+      <input type="hidden" name="t" value={token} />
       <h2 id="rec-h" className="text-base font-semibold">
         {progress ? "Closing this tab? Get the result by email" : "Email me this result and the 3 fixes to start with"}
       </h2>
@@ -53,6 +70,7 @@ export function ResultEmailCapture({ id, token, variant = "result", onDone }: { 
         <input
           ref={inputRef}
           id="rec-email"
+          name="email"
           className="input sm:max-w-sm"
           type="email"
           required
@@ -73,7 +91,7 @@ export function ResultEmailCapture({ id, token, variant = "result", onDone }: { 
         </p>
       )}
       <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
-        <input type="checkbox" className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        <input type="checkbox" name="consent" className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>Also send me two short follow-up emails with tips on my results and the current price. Unsubscribe in one click.</span>
       </label>
     </form>

@@ -5,7 +5,11 @@ import Link from "next/link";
 import { IconAlert, IconCheck, IconMail, IconRefresh } from "@/components/app/icons";
 import { Spinner } from "@/components/app/checkout-parts";
 import { ResultEmailCapture } from "@/components/ResultEmailCapture";
+import { HideSiteChrome } from "@/components/ui/HideSiteChrome";
 import { POLL_TIMEOUT_MS, RECONNECT_AFTER_FAILURES, pollDelay } from "@/lib/poll";
+
+/** Live first answers (owner polls only; see app/api/report/[id]/route.ts and lib/teaser.ts). */
+type FirstAnswer = { engine: string; engineName: string; question: string; snippet: string; namesYou: boolean };
 
 type P = {
   step: string;
@@ -35,6 +39,8 @@ export function ProgressView({
   initialStatus,
   supportEmail,
   canCaptureEmail = false,
+  captureErrorText = null,
+  whiteLabel = false,
 }: {
   id: string;
   token: string;
@@ -50,6 +56,13 @@ export function ProgressView({
   supportEmail?: string | null;
   /** Free check, owner, no email yet: offer to email the result so closing the tab doesn't lose it. */
   canCaptureEmail?: boolean;
+  /** Error from a no-JS email post, shown on the form. */
+  captureErrorText?: string | null;
+  /**
+   * A white-label (agency) report: hide WhyThem's header, footer and launch bar while it builds. The status poll also
+   * reports it, so a page that doesn't pass the prop still hides them from the first poll on.
+   */
+  whiteLabel?: boolean;
 }) {
   const router = useRouter();
   const [p, setP] = useState<P | null>(initial);
@@ -60,6 +73,10 @@ export function ProgressView({
   });
   const [failures, setFailures] = useState(0);
   const [captured, setCaptured] = useState(false);
+  const [answers, setAnswers] = useState<FirstAnswer[]>([]);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [wlFromPoll, setWlFromPoll] = useState(false);
+  const hideChrome = whiteLabel || wlFromPoll ? <HideSiteChrome /> : null;
   const failRef = useRef(0);
 
   // Poll for progress. Each request times out (a hung request after a network switch or a backgrounded app would
@@ -89,6 +106,9 @@ export function ProgressView({
         setFailures(0);
         if (data.progress !== undefined) setP(data.progress);
         if (data.status) setStatus(data.status);
+        if (Array.isArray(data.firstAnswers) && data.firstAnswers.length) setAnswers(data.firstAnswers.slice(0, 3));
+        if (typeof data.shareUrl === "string") setShareUrl(data.shareUrl);
+        if (data.whiteLabel === true) setWlFromPoll(true);
         if (data.status === "complete") return router.refresh();
         if (data.status === "failed") return;
       } catch {
@@ -135,6 +155,7 @@ export function ProgressView({
     const free = kind === "teaser";
     return (
       <div className="mx-auto max-w-2xl px-5 pb-24 pt-14 sm:pt-20">
+        {hideChrome}
         <div role="alert">
           <p className="badge-danger gap-1.5">
             <IconAlert className="h-3.5 w-3.5" /> {free ? "Check didn't finish" : "Report didn't finish"}
@@ -188,9 +209,16 @@ export function ProgressView({
   // Stays mounted after sending, so the "Sent" confirmation remains on screen.
   const offerEmail = canCaptureEmail && kind === "teaser" && !emailed;
   const pctDone = p?.step === "running_engines" && p.total > 0 ? Math.round((p.done / p.total) * 100) : null;
+  const stepLine = idx >= 0 ? `Step ${idx + 1} of ${STEPS.length}: ${STEPS[idx][1]}` : "Queued, starting in a moment";
   return (
     <div className="mx-auto max-w-2xl px-5 pb-24 pt-14 sm:pt-20">
-      <p className="badge-accent gap-1.5">
+      {hideChrome}
+      {/* JavaScript off: reload every 10 seconds and show a plain status line instead of the live view. */}
+      <noscript>
+        <meta httpEquiv="refresh" content="10" />
+        <style>{".pv-live{display:none!important}"}</style>
+      </noscript>
+      <p className="pv-live badge-accent gap-1.5">
         <span aria-hidden className="relative flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent/60 motion-reduce:hidden" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
@@ -202,7 +230,13 @@ export function ProgressView({
       <p className="sr-only" aria-live="polite">
         {status === "complete" ? "Your report is ready." : idx >= 0 ? `Step ${idx + 1} of ${STEPS.length}: ${STEPS[idx][1]}` : "Queued"}
       </p>
-      <div className="card mt-8 p-5 sm:p-6">
+      <noscript>
+        <p className="card mt-8 p-5 text-[15px] leading-relaxed sm:p-6">
+          <span className="font-medium">{stepLine}.</span>
+          {p?.step === "running_engines" && p.total ? ` ${p.done} of ${p.total} answers collected.` : ""} This page refreshes every 10 seconds.
+        </p>
+      </noscript>
+      <div className="pv-live card mt-8 p-5 sm:p-6">
         <ol className="space-y-3.5">
           {STEPS.map(([k, label], i) => {
             const state = status === "complete" || i < idx ? "done" : i === idx ? "active" : "todo";
@@ -253,6 +287,7 @@ export function ProgressView({
           <Spinner className="h-4 w-4" /> Reconnecting… your report keeps building on our side.
         </p>
       )}
+      {answers.length > 0 && <FirstAnswers answers={answers} />}
       <p className="mt-6 flex gap-2.5 text-sm leading-relaxed text-muted">
         <IconMail className="mt-0.5 h-4 w-4" />
         <span>
@@ -263,7 +298,46 @@ export function ProgressView({
               : "This page updates by itself. Keep this tab open to see the results."}
         </span>
       </p>
-      {offerEmail && <ResultEmailCapture id={id} token={token} variant="progress" onDone={() => setCaptured(true)} />}
+      {offerEmail && <ResultEmailCapture id={id} token={token} variant="progress" initialError={captureErrorText} onDone={() => setCaptured(true)} />}
+      {shareUrl && (
+        <p className="mt-3 text-sm">
+          <a href={teammateMailto(shareUrl, domain, kind)} className="inline-flex min-h-11 items-center gap-2 text-muted underline decoration-line-strong underline-offset-4 hover:text-foreground">
+            <IconMail className="h-4 w-4" />
+            Send the link to a teammate
+          </a>
+        </p>
+      )}
     </div>
+  );
+}
+
+/** A read-only link: the teammate sees the results, never the buyer's email, checkout or plan edits. No branding in the text. */
+function teammateMailto(url: string, domain: string | undefined, kind: "teaser" | "paid") {
+  const what = kind === "teaser" ? "the free AI visibility check" : "the AI visibility report";
+  const subject = `${kind === "teaser" ? "AI visibility check" : "AI visibility report"}${domain ? ` for ${domain}` : ""}`;
+  const body = `Here's ${what}${domain ? ` for ${domain}` : ""}. It's still building; this read-only link shows the results when they're ready:\n\n${url}`;
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+function FirstAnswers({ answers }: { answers: FirstAnswer[] }) {
+  return (
+    <section aria-labelledby="pv-first-h" className="mt-8">
+      <h2 id="pv-first-h" className="text-base font-semibold">
+        First answers are in
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">Quick text match; final counts come after we check every answer.</p>
+      <ul className="mt-4 space-y-3">
+        {answers.map((a) => (
+          <li key={`${a.engine}:${a.question}`} className="card min-w-0 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="text-sm font-medium">{a.engineName}</span>
+              <span className={a.namesYou ? "badge-success" : "badge"}>{a.namesYou ? "Names you" : "Doesn't name you"}</span>
+            </div>
+            <p className="mt-2 break-words text-xs leading-relaxed text-muted">Asked: &ldquo;{a.question}&rdquo;</p>
+            <blockquote className="mt-2 break-words border-l-2 border-line-strong pl-3 text-sm leading-relaxed text-ink-soft">{a.snippet}</blockquote>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

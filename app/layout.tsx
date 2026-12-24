@@ -9,6 +9,8 @@ import { BrandMark } from "@/components/marketing/BrandMark";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { appUrl } from "@/lib/env";
+import { PRODUCT_HUNT_URL, phHeadScript } from "@/lib/site";
+import { LaunchBar } from "@/components/marketing/LaunchBar";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 // Mono is only used for small data labels, so it is not preloaded on every page.
@@ -42,6 +44,14 @@ export const metadata: Metadata = {
 const PRIVATE_SHELL_SCRIPT = `if(/^\\/(r|t|p)\\//.test(location.pathname))document.documentElement.setAttribute("data-priv","")`;
 const PRIVATE_SHELL_CSS = `html[data-priv] body:has(main template[id^="B:"]) .site-chrome{visibility:hidden}`;
 
+/**
+ * Compact app chrome on phones. Report, plan, checkout, referral and report-link pages are where buyers read and pay,
+ * so on small screens the header there is the logo plus one action, and the footer is the legal links (globals.css,
+ * "App chrome"). Set before first paint so nothing jumps: data-app="checkout" (no action, "Secure checkout by Stripe"),
+ * "owner" (a report or plan opened with its owner link ?t=: no action), "guest" (everyone else: "Free check").
+ */
+const APP_CHROME_SCRIPT = `(function(){var m=location.pathname.match(/^\\/(r|p|checkout|refer|reports)(\\/|$)/);if(m)document.documentElement.setAttribute("data-app",m[1]==="checkout"?"checkout":m[1]==="refer"||((m[1]==="r"||m[1]==="p")&&/[?&]t=/.test(location.search))?"owner":"guest")})()`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: the head script may add data-priv to <html> before React hydrates.
@@ -49,13 +59,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_SCRIPT }} />
         <style dangerouslySetInnerHTML={{ __html: PRIVATE_SHELL_CSS }} />
+        <script dangerouslySetInnerHTML={{ __html: APP_CHROME_SCRIPT }} />
+        {PRODUCT_HUNT_URL && <script dangerouslySetInnerHTML={{ __html: phHeadScript() }} />}
       </head>
       <body className="flex min-h-full flex-col font-sans">
         <a href="#main" className="skip-link no-print">
           Skip to content
         </a>
-        <header className="site-chrome no-print sticky top-0 z-30 border-b border-line/80 bg-background/85 backdrop-blur-md">
-          <div className="relative mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-4 px-5">
+        {PRODUCT_HUNT_URL && <LaunchBar url={PRODUCT_HUNT_URL} />}
+        <header className="site-chrome site-header no-print sticky top-0 z-30 border-b border-line/80 bg-background/85 backdrop-blur-md">
+          <div className="site-header-bar relative mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-4 px-5">
             <Link href="/" aria-label="WhyThem home" className="-ml-1 inline-flex min-h-11 items-center gap-2 rounded-md px-1 font-semibold tracking-tight">
               <BrandMark />
               WhyThem

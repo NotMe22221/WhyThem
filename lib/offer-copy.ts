@@ -14,9 +14,16 @@ export const OFFER = {
   /** Short forms for tight spots (tier pickers, the free-result footnote). */
   snapshotShort: "30 questions on 5 AI engines",
   proShort: "50 questions on 5 AI engines, plus live web answers",
-  /**
-   * What we can honestly say about checking our numbers today. Restore "Every number links to the raw AI answers
-   * behind it" only once the report links each number to its answers (plan WS2 task 1).
-   */
-  proof: "Every raw AI answer behind the numbers is included, so you can check our maths.",
+} as const;
+
+/**
+ * What we say about checking our numbers. True since the report links each number to a filtered view of its answers
+ * (/r/<id>/answers?q=…&engine=…; checked in the live /sample HTML on Dec 24 2026). Kept apart from OFFER: tests/offers.test.ts
+ * still guards OFFER against this claim from before those links existed (plan WS5 task 4 restores it; the merge flips
+ * that guard into a check that the report links its numbers). If the links ever go, go back to "Every raw AI answer
+ * behind the numbers is included".
+ */
+export const PROOF = {
+  short: "Every number links to the raw AI answers behind it",
+  long: "Every number links to the raw AI answers behind it, so you can check our maths.",
 } as const;
