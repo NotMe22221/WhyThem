@@ -104,7 +104,7 @@ export function AgencyBuyForm({ packs = AGENCY_PACKS, defaultTier = "agency10" }
             aria-describedby={`${id}-site-help`}
           />
           <p id={`${id}-site-help`} className="field-help">
-            We&apos;ll pull your logo and colours for your reports.
+            We&apos;ll pull your logo and colours; you check them before your first report.
           </p>
         </div>
       </div>

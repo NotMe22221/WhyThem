@@ -44,7 +44,7 @@ const CLIENT_GETS: [string, string | boolean, string | boolean][] = [
 
 function Cell({ v }: { v: string | boolean }) {
   return (
-    <td className="p-4 align-top">
+    <td className="p-3 align-top sm:p-4">
       {typeof v === "string" ? (
         v
       ) : v ? (
@@ -122,17 +122,17 @@ export default function AgenciesPage() {
           Both are white-label: a web report your client can open on any device, a PDF, and an action plan. Every pack also includes quick checks ({PRESETS.teaser.promptCount}{" "}
           questions on ChatGPT and Perplexity) to send to prospects.
         </p>
-        <div className="mt-8 overflow-x-auto rounded-2xl border border-line">
-          <table className="w-full min-w-[520px] text-left text-[15px]">
+        <div className="mt-8 overflow-hidden rounded-2xl border border-line">
+          <table className="w-full text-left text-sm sm:text-[15px]">
             <thead className="border-b border-line bg-surface-muted text-sm">
               <tr>
-                <th scope="col" className="p-4 font-medium text-muted">
+                <th scope="col" className="p-3 font-medium text-muted sm:p-4">
                   <span className="sr-only">Feature</span>
                 </th>
-                <th scope="col" className="w-[24%] p-4 font-semibold">
+                <th scope="col" className="w-[26%] p-3 font-semibold sm:w-[24%] sm:p-4">
                   Snapshot
                 </th>
-                <th scope="col" className="w-[24%] p-4 font-semibold">
+                <th scope="col" className="w-[26%] p-3 font-semibold sm:w-[24%] sm:p-4">
                   Pro
                 </th>
               </tr>
@@ -140,7 +140,7 @@ export default function AgenciesPage() {
             <tbody>
               {CLIENT_GETS.map(([what, snap, pro]) => (
                 <tr key={what} className="border-b border-line/70 last:border-0">
-                  <th scope="row" className="p-4 font-normal">
+                  <th scope="row" className="p-3 font-normal sm:p-4">
                     {what}
                   </th>
                   <Cell v={snap} />
