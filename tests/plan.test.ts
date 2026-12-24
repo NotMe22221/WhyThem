@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RERUN_TASK_ID, buildPlan, carriedPlanState, openTaskCount, rerunTask, toCsv, toIcs, withRerunTask } from "@/lib/plan";
+import { RERUN_TASK_ID, buildPlan, carriedPlanState, firstFix, nextTask, openTaskCount, rerunTask, taskAnchor, toCsv, toIcs, weekTasks, withRerunTask } from "@/lib/plan";
 import { overdueIds } from "@/components/PlanChecklist";
 import { rerunEntitled, rerunWindow } from "@/lib/rerun";
 import type { ViewReport } from "@/lib/view";
@@ -95,5 +95,63 @@ describe("open task count (the Done-for-you offer)", () => {
     expect(openTaskCount(tasks, {})).toBe(2);
     expect(openTaskCount(tasks, { "fix:faq": true })).toBe(1);
     expect(openTaskCount(tasks, { "fix:faq": true, "fix:schema": true, [RERUN_TASK_ID]: false })).toBe(0);
+  });
+});
+
+describe("plan task #1 (contract 6)", () => {
+  it("is the first 30-day fix, whatever order the fixes come in", () => {
+    const r = { ...report, fixes: [fix("comparison-pages", 60), fix("schema", 90), fix("faq", 30), fix("robots-oai", 30)] } as unknown as ViewReport;
+    const plan = buildPlan(r);
+    expect(plan[0].id).toBe("fix:faq");
+    expect(plan[0].id).toBe(`fix:${firstFix(r.fixes)!.id}`);
+    expect(plan[0].group).toBe("First 30 days");
+  });
+  it("falls back to the first fix when there's no 30-day fix, and that fix leads the first 30 days", () => {
+    const r = { ...report, fixes: [fix("schema", 90), fix("comparison-pages", 60)] } as unknown as ViewReport;
+    const plan = buildPlan(r);
+    expect(plan[0].id).toBe("fix:schema");
+    expect(plan[0].group).toBe("First 30 days");
+    expect(plan.filter((t) => t.id.startsWith("fix:")).map((t) => t.id)).toEqual(["fix:schema", "fix:comparison-pages"]);
+  });
+  it("stays first after the re-run task is slotted in", () => {
+    const { until } = rerunWindow(completedAt);
+    const all = withRerunTask(buildPlan(report), rerunTask(report, { reportUrl: null, until }), until);
+    expect(all[0].id).toBe("fix:robots-oai");
+  });
+});
+
+describe("task anchors (contract 5)", () => {
+  it("replace ':' with '-' and keep the rest", () => {
+    expect(taskAnchor("fix:robots-oai")).toBe("task-fix-robots-oai");
+    expect(taskAnchor("post:3")).toBe("task-post-3");
+    expect(taskAnchor(RERUN_TASK_ID)).toBe("task-rerun-run");
+  });
+});
+
+describe("this week", () => {
+  const now = Date.parse("2026-12-20T10:00:00Z");
+  const t = (id: string, due: string, locked = false) => ({ id, due, locked });
+  const tasks = [
+    t("fix:later", "2027-01-20T09:00:00Z"),
+    t("fix:soon", "2026-12-24T09:00:00Z"),
+    t("fix:old", "2026-12-05T09:00:00Z"),
+    t("fix:late", "2026-12-15T09:00:00Z"),
+    t("fix:locked", "2026-12-21T09:00:00Z", true),
+    t(RERUN_TASK_ID, "2026-12-22T09:00:00Z"),
+    t("fix:today", "2026-12-20T09:00:00Z"),
+    t("fix:edge", "2026-12-28T09:00:00Z"),
+  ];
+  it("lists overdue tasks first (oldest first), then those due within 7 days, never locked or the re-run task", () => {
+    const w = weekTasks(tasks, {}, now);
+    expect(w.map((x) => x.id)).toEqual(["fix:old", "fix:late", "fix:today", "fix:soon"]);
+    expect(w.map((x) => x.overdue)).toEqual([true, true, false, false]);
+  });
+  it("leaves out done tasks, and is empty once everything due is done", () => {
+    expect(weekTasks(tasks, { "fix:old": true }, now).map((x) => x.id)).toEqual(["fix:late", "fix:today", "fix:soon"]);
+    expect(weekTasks(tasks, { "fix:old": true, "fix:late": true, "fix:today": true, "fix:soon": true }, now)).toEqual([]);
+  });
+  it("names the next open task when nothing is due this week", () => {
+    expect(nextTask(tasks, { "fix:old": true, "fix:late": true, "fix:today": true, "fix:soon": true })?.id).toBe("fix:edge");
+    expect(nextTask([t("fix:a", "2026-12-01T00:00:00Z")], { "fix:a": true })).toBeNull();
   });
 });

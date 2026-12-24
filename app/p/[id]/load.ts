@@ -37,5 +37,5 @@ export async function loadPlan(id: string, t: string | null, s: string | null, o
     if (rerun.state === "used") state[RERUN_TASK_ID] = true;
   }
   if (carried.size) tasks = tasks.map((x) => (carried.has(x.id) && state[x.id] ? { ...x, carried: true } : x));
-  return { r, v, owner, token, tokenParam, teamUrl, tasks, state, carried: carried.size > 0 };
+  return { r, v, owner, token, tokenParam, teamUrl, tasks, state, carried: carried.size > 0, rerun };
 }

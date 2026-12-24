@@ -13,13 +13,27 @@ export type PlanTask = {
 
 const DAY = 864e5;
 
+/**
+ * The fix the plan starts with (contract 6, shared with the report's "Start here" block and the summary's
+ * "Start with:" line): the first 30-day fix, or the first fix when there is none. Pure.
+ */
+export function firstFix<F extends { phase: number }>(fixes: readonly F[]): F | undefined {
+  return fixes.find((f) => f.phase === 30) ?? fixes[0];
+}
+
+/** The id of a task's row on /p (contract 5): "fix:faq" → "task-fix-faq", so links can go straight to it. */
+export const taskAnchor = (taskId: string) => `task-${taskId.replace(/:/g, "-")}`;
+
 /** Turn a report's fixes and content plan into dated tasks. Dates start from when the report was delivered. */
 export function buildPlan(r: ViewReport): PlanTask[] {
   const start = new Date(r.completedAt ?? r.createdAt);
   start.setHours(9, 0, 0, 0);
   const tasks: PlanTask[] = [];
+  // Task #1 is always firstFix(): when a report has no 30-day fix, its first fix leads the first 30 days.
+  const first = firstFix(r.fixes);
+  const phaseOf = (f: (typeof r.fixes)[number]) => (f === first ? 30 : f.phase);
   for (const phase of [30, 60, 90] as const) {
-    const list = r.fixes.filter((f) => f.phase === phase);
+    const list = r.fixes.filter((f) => phaseOf(f) === phase);
     const from = phase === 30 ? 2 : phase === 60 ? 31 : 61;
     const span = 26;
     list.forEach((f, i) => {
@@ -69,6 +83,32 @@ export function rerunTask(r: Pick<ViewReport, "completedAt" | "createdAt">, opts
     due,
     meta: "Included re-run",
   };
+}
+
+/** A task is overdue once its due day has passed (a task due today isn't overdue until tomorrow). Pure. */
+export const isOverdue = (due: Date | string | number, now: number) => new Date(due).getTime() + DAY <= now;
+
+/**
+ * "This week" on the plan page and the weekly digest: open tasks that are overdue (oldest first), then those due in
+ * the next `days` days (soonest first). Never locked tasks or the re-run task (only the owner can start that, and
+ * the plan page links it separately). Pure.
+ */
+export function weekTasks<T extends { id: string; due: Date | string; locked?: boolean }>(
+  tasks: readonly T[],
+  state: Record<string, boolean>,
+  now: number,
+  days = 7,
+): (T & { overdue: boolean })[] {
+  const t = (x: T) => new Date(x.due).getTime();
+  return tasks
+    .filter((x) => !x.locked && x.id !== RERUN_TASK_ID && !state[x.id] && t(x) <= now + days * DAY)
+    .map((x) => ({ ...x, overdue: isOverdue(x.due, now) }))
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || t(a) - t(b));
+}
+
+/** The next open task after this week's (for "Nothing due this week. Next up: …"). Pure. */
+export function nextTask<T extends { id: string; due: Date | string; locked?: boolean }>(tasks: readonly T[], state: Record<string, boolean>): T | null {
+  return [...tasks].filter((x) => !x.locked && x.id !== RERUN_TASK_ID && !state[x.id]).sort((a, b) => new Date(a.due).getTime() - new Date(b.due).getTime())[0] ?? null;
 }
 
 /** Open work a person could hand over: unticked tasks, not counting the re-run (only the owner can press that). */

@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { IconCheck, IconChevron, IconLink, IconLock } from "@/components/app/icons";
+import { isOverdue, nextTask, taskAnchor, weekTasks } from "@/lib/plan";
 
 type Task = {
   id: string;
@@ -16,7 +17,6 @@ type Task = {
   afterRerun?: boolean;
 };
 
-const DAY = 864e5;
 const fmtDue = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 export function PlanChecklist({
@@ -27,6 +27,7 @@ export function PlanChecklist({
   initial,
   now,
   lockedNote = "In the Pro Report",
+  weekExtras,
 }: {
   id: string;
   token: string;
@@ -38,6 +39,8 @@ export function PlanChecklist({
   now?: string;
   /** Label next to tasks a free check doesn't include. */
   lockedNote?: string;
+  /** Owner-only links at the foot of the "This week" box (re-run, referral). Team links pass nothing. */
+  weekExtras?: ReactNode;
 }) {
   const [state, setState] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,24 @@ export function PlanChecklist({
   const done = tasks.filter((t) => state[t.id]).length;
   // Overdue is fixed when the page loads, so ticking one off doesn't make it jump back into its group.
   const [overdue] = useState(() => overdueIds(tasks, initial, now ? Date.parse(now) : Date.now()));
+  // "This week" is also fixed at load: a task ticked off here stays in the box (struck through) instead of vanishing.
+  const [week] = useState(() => weekTasks(tasks, initial, now ? Date.parse(now) : Date.now()).slice(0, 3));
+  const [next] = useState(() => (week.length ? null : nextTask(tasks, initial)));
   const groups = [...new Set(all.filter((t) => !overdue.has(t.id)).map((t) => t.group))];
+
+  // Links from the digest email and the report's "Start here" land on a task (#task-fix-faq): open its how-to.
+  useEffect(() => {
+    const open = () => {
+      const hash = decodeURIComponent(window.location.hash.slice(1));
+      if (!hash.startsWith("task-")) return;
+      const el = document.getElementById(hash);
+      const d = el?.querySelector("details");
+      if (d) d.open = true;
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
 
   async function toggle(taskId: string, value: boolean) {
     setState((s) => ({ ...s, [taskId]: value }));
@@ -65,7 +85,7 @@ export function PlanChecklist({
   const row = (t: Task, opts: { showGroup?: boolean } = {}) => {
     if (t.locked)
       return (
-        <li key={t.id} className="card flex gap-3.5 bg-surface-muted p-4 sm:px-5">
+        <li key={t.id} id={taskAnchor(t.id)} className="card flex scroll-mt-24 gap-3.5 bg-surface-muted p-4 sm:px-5">
           <IconLock className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden />
           <span className="min-w-0">
             <span className="font-medium leading-snug text-ink-soft">{t.title}</span>
@@ -79,7 +99,7 @@ export function PlanChecklist({
     const on = !!state[t.id];
     const late = overdue.has(t.id) && !on;
     return (
-      <li key={t.id} className={`card transition-colors ${on ? "bg-surface-muted" : ""}`}>
+      <li key={t.id} id={taskAnchor(t.id)} className={`card scroll-mt-24 transition-colors target:ring-2 target:ring-accent ${on ? "bg-surface-muted" : ""}`}>
         <label className="flex cursor-pointer gap-3.5 p-4 pb-2 sm:px-5">
           <input type="checkbox" className="mt-0.5 !h-5 !w-5 shrink-0" checked={on} onChange={(e) => toggle(t.id, e.target.checked)} />
           <span className="min-w-0">
@@ -127,6 +147,7 @@ export function PlanChecklist({
           </p>
         )}
       </div>
+      <ThisWeek week={week} next={next} state={state} toggle={toggle} extras={weekExtras} allDone={tasks.length > 0 && done === tasks.length} />
       {overdueList.length > 0 && (
         <section className="mt-10" aria-labelledby="plan-overdue">
           <div className="flex items-baseline justify-between gap-3">
@@ -160,7 +181,109 @@ export function PlanChecklist({
 
 /** Open tasks whose due day has passed (a task due today isn't overdue until tomorrow). Exported for tests. */
 export function overdueIds(tasks: { id: string; due: string; locked?: boolean }[], state: Record<string, boolean>, now: number): Set<string> {
-  return new Set(tasks.filter((t) => !t.locked && !state[t.id] && Date.parse(t.due) + DAY <= now).map((t) => t.id));
+  return new Set(tasks.filter((t) => !t.locked && !state[t.id] && isOverdue(t.due, now)).map((t) => t.id));
+}
+
+/**
+ * "This week": up to 3 open tasks, overdue first, then due in the next 7 days. Each can be ticked off here (same
+ * state as the full list below) and opened for its how-to. Shown to the owner and team links alike; only `extras`
+ * (owner links) differ.
+ */
+function ThisWeek({
+  week,
+  next,
+  state,
+  toggle,
+  extras,
+  allDone,
+}: {
+  week: (Task & { overdue: boolean })[];
+  next: Task | null;
+  state: Record<string, boolean>;
+  toggle: (id: string, v: boolean) => void;
+  extras?: ReactNode;
+  allDone: boolean;
+}) {
+  const late = week.filter((t) => t.overdue && !state[t.id]).length;
+  const left = week.filter((t) => !state[t.id]).length;
+  return (
+    <section id="this-week" aria-labelledby="plan-week" className="card mt-6 scroll-mt-24 p-5 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 id="plan-week" className="text-lg font-semibold tracking-tight">
+          This week
+        </h2>
+        {week.length > 0 && (
+          <span className="text-sm tabular-nums text-muted" aria-live="polite">
+            {left ? `${left} to do${late ? ` · ${late} overdue` : ""}` : "All done"}
+          </span>
+        )}
+      </div>
+      {week.length > 0 ? (
+        <ul className="mt-2 divide-y divide-line">
+          {week.map((t) => {
+            const on = !!state[t.id];
+            return (
+              <li key={t.id} className="pb-1 pt-3.5">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                  <div className="min-w-0">
+                    <a
+                      href={`#${taskAnchor(t.id)}`}
+                      className={`font-medium leading-snug [overflow-wrap:anywhere] hover:underline ${on ? "text-muted line-through decoration-line-strong" : ""}`}
+                    >
+                      {t.title}
+                    </a>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                      <span>{t.group} ·</span>
+                      {t.overdue && !on ? <span className="badge-warn">Overdue · was due {fmtDue(t.due)}</span> : <span className="badge-outline">Due {fmtDue(t.due)}</span>}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm shrink-0 self-start"
+                    aria-pressed={on}
+                    aria-label={on ? `Mark "${t.title}" as not done` : `Mark "${t.title}" done`}
+                    onClick={() => toggle(t.id, !on)}
+                  >
+                    {on ? (
+                      <>
+                        <IconCheck className="h-4 w-4 text-accent" aria-hidden /> Done · undo
+                      </>
+                    ) : (
+                      "Mark done"
+                    )}
+                  </button>
+                </div>
+                <details className="group mt-1">
+                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    How to do it
+                    <IconChevron className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                  </summary>
+                  <p className="mb-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere]">{t.detail}</p>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          {allDone ? (
+            "Every task in this plan is done."
+          ) : next ? (
+            <>
+              Nothing due in the next 7 days. Next up:{" "}
+              <a href={`#${taskAnchor(next.id)}`} className="font-medium text-foreground underline decoration-line-strong underline-offset-4 hover:decoration-foreground">
+                {next.title}
+              </a>
+              , due {fmtDue(next.due)}.
+            </>
+          ) : (
+            "Nothing due in the next 7 days."
+          )}
+        </p>
+      )}
+      {extras && <div className="mt-4 border-t border-line pt-4">{extras}</div>}
+    </section>
+  );
 }
 
 /** Copy a link; only says "Copied" when the browser really copied it, otherwise shows the link to select by hand. */
