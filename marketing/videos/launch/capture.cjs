@@ -3,7 +3,7 @@
 // Without TEASER a fresh free check for zenlead.com is created through /api/teaser (rate-limited per IP; a random
 // x-forwarded-for is sent). Writes launch/<m->*.png and meta.js / meta-m.js (element boxes in page CSS px).
 // Evergreen variants (home-eg, pricing-eg) are the same pages with the changing-price lines hidden (early-buyer slot
-// line and "N left at $X" notes); the evergreen and explainer timelines use them.
+// line and "N left at $X" notes) and every price blurred; the evergreen, cut and explainer timelines use them.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const OUT = __dirname + '/';
@@ -20,13 +20,9 @@ async function shot(p, name, y0, y1) {
   for (let y = y0, k = 0; y < y1; y += CH, k++) { const h = Math.min(CH, y1 - y), src = PFX + name + (k ? '-' + k : '') + '.png'; await p.screenshot({ path: OUT + src, fullPage: true, clip: { x: 0, y, width: PW, height: h } }); parts.push({ src, y, h }); }
   return { y0, h: y1 - y0, parts };
 }
-// Hide the lines that quote a price which will change (home "Early-buyer pricing: the Pro Report is $49 for the next
-// 10 buyers…" badge line, the "10 left at $49, then $79" slot notes on the cards; older "Launch offer" / "Launch price
-// until …" lines too) for the evergreen captures. The card prices themselves stay: they are the real current prices.
-const HIDE_LAUNCH = `(() => { let n = 0;
-  document.querySelectorAll('.badge-accent').forEach(b => { if (/Launch offer|Early-buyer pricing/.test(b.textContent)) { b.parentElement.style.display = 'none'; n++; } });
-  document.querySelectorAll('p').forEach(e => { if (/^(Launch price until|\\d+ left at \\$)/.test(e.textContent.trim())) { e.style.display = 'none'; n++; } });
-  return n; })()`;
+// HIDE_LAUNCH hides the slot lines ("…for the next 10 buyers", "N left at $X"); BLUR_PRICES blurs every remaining
+// "$<digits>" (card prices, "from $9"): prices move with real sales, so an evergreen film must not freeze one.
+const { HIDE_LAUNCH, BLUR_PRICES } = require('./price-dom.cjs');
 
 (async () => {
   const b = await chromium.launch();
@@ -44,7 +40,7 @@ const HIDE_LAUNCH = `(() => { let n = 0;
     button: must(await box(p, '#check form button'), 'home button'), form: await box(p, '#check form'), h1: await box(p, 'h1'),
     font: await p.evaluate(() => { const s = getComputedStyle(document.querySelector('#check input[placeholder="yourcompany.com"]')); return { size: s.fontSize, pl: s.paddingLeft, color: s.color, family: s.fontFamily }; }),
   };
-  must(await p.evaluate(HIDE_LAUNCH), 'home launch banner');
+  must(await p.evaluate(HIDE_LAUNCH), 'home launch banner'); must(await p.evaluate(BLUR_PRICES), 'home prices');
   const dmEg = await box(p, '#check input[placeholder="yourcompany.com"]');
   if (Math.abs(dmEg.y - meta.home.domain.y) > 0.5) throw new Error('evergreen home moved the form');
   meta.home.shotEg = await shot(p, 'home-eg', 0, HOME_H);
@@ -67,6 +63,7 @@ const HIDE_LAUNCH = `(() => { let n = 0;
   });
   must(meta.check.rows.find(r => r.you), 'check (you) row');
   const CHH = MOBILE ? Math.ceil(meta.check.cta.y + meta.check.cta.h + 400) : 1000;
+  must(await p.evaluate(BLUR_PRICES), 'check prices'); // the CTA quotes the live Pro / Snapshot price
   meta.check.shot = await shot(p, 'check-full', 0, CHH);
   await p.evaluate(`(() => { (${card})().querySelectorAll('li').forEach(li => { li.children[1].firstElementChild.style.width = '0%'; li.children[2].style.visibility = 'hidden'; }); })()`);
   meta.check.empty = await shot(p, 'check-empty', 0, CHH);
@@ -95,7 +92,7 @@ const HIDE_LAUNCH = `(() => { let n = 0;
   for (let k = 1; k <= 3; k++) { await (await boxes())[k - 1].click(); await p.waitForTimeout(900); meta.plan.states.push(await shot(p, 'plan-' + k, 0, PH)); }
   for (let k = 0; k < 3; k++) { await (await boxes())[k].click(); await p.waitForTimeout(500); }
 
-  // ---- pricing: Snapshot / Pro Report / Done-for-you cards (+ evergreen variant without the launch-price note)
+  // ---- pricing: Snapshot / Pro Report / Done-for-you cards (+ evergreen variant: slot notes hidden, prices blurred)
   await p.goto(BASE + '/pricing', { waitUntil: 'networkidle' });
   const cards = `() => [...document.querySelectorAll('h3')].filter(h => /^(Snapshot|Pro Report|Done-for-you)$/.test(h.textContent.trim())).map(h => h.closest('div.flex-col'))`;
   const cardBoxes = () => p.evaluate(`(${cards})().map(c => { const r = c.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, t: c.querySelector('h3').textContent.trim() }; })`);
@@ -104,7 +101,7 @@ const HIDE_LAUNCH = `(() => { let n = 0;
   const pro = must(meta.pricing.cards.find(c => c.t === 'Pro Report'), 'pro card');
   const PRH = MOBILE ? Math.ceil(pro.y + pro.h + 300) : 1300;
   meta.pricing.shot = await shot(p, 'pricing', 0, PRH);
-  must(await p.evaluate(HIDE_LAUNCH), 'pricing launch note');
+  must(await p.evaluate(HIDE_LAUNCH), 'pricing launch note'); must(await p.evaluate(BLUR_PRICES), 'pricing prices');
   meta.pricing.cardsEg = await cardBoxes();
   meta.pricing.shotEg = await shot(p, 'pricing-eg', 0, PRH);
 
