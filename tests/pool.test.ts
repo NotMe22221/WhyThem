@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runPool } from "@/lib/pipeline/pool";
+import { runPool, shouldStoreRun } from "@/lib/pipeline/pool";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -58,5 +58,29 @@ describe("runPool", () => {
     });
     expect(started).toBeLessThan(6);
     expect(started).toBeGreaterThanOrEqual(2);
+  });
+
+  it("doesn't store failures that skipped their retries because the pool aborted", async () => {
+    // Mirrors runner.ts runJob: item 0 throws (DB blip); 1 and 2 time out and would have been retried;
+    // 3 answers; 4 has no result. Only real outcomes become engine_runs (= done on resume).
+    const stored: number[] = [];
+    const outcome = (n: number) => (n === 3 ? { ok: true } : n === 4 ? { ok: false, noResult: true } : { ok: false });
+    await expect(
+      runPool([0, 1, 2, 3, 4], 5, () => true, async (n, state) => {
+        if (n === 0) throw new Error("db blip");
+        await sleep(5);
+        const res = outcome(n);
+        if (!shouldStoreRun(res, state.aborted)) return;
+        stored.push(n);
+      }),
+    ).rejects.toThrow("db blip");
+    expect(stored.sort()).toEqual([3, 4]);
+  });
+
+  it("stores failures normally when nothing aborted (retries already ran)", () => {
+    expect(shouldStoreRun({ ok: false }, false)).toBe(true);
+    expect(shouldStoreRun({ ok: false }, true)).toBe(false);
+    expect(shouldStoreRun({ ok: false, noResult: true }, true)).toBe(true);
+    expect(shouldStoreRun({ ok: true }, true)).toBe(true);
   });
 });

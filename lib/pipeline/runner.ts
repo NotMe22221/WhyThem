@@ -6,7 +6,7 @@ import { appUrl, env, isProd } from "@/lib/env";
 import { analyzeSite, discoverCompetitors, type Competitor, type SiteAnalysis } from "./site";
 import { generatePrompts, type GeneratedPrompt } from "./prompts";
 import { extractBatch, type Extraction } from "./extract";
-import { runPool } from "./pool";
+import { runPool, shouldStoreRun } from "./pool";
 import { PRESETS, WEB_ANSWER_MAX_PROMPTS, type ReportKind } from "./presets";
 import { factAudit, writeFixKit, writeSummary, type FactError } from "./writer";
 import { resolveEngine } from "@/lib/engines/adapters";
@@ -283,6 +283,9 @@ async function execute(report: Report, deadline: number) {
     if (res.costUsd > 0 && j.engine !== "web_answer") {
       await logCost({ reportId, provider: providerOf(res.via ?? eng.adapter.id, res.model), operation: `engine_${res.via ?? eng.adapter.id}`, costUsd: res.costUsd });
     }
+    // Another worker threw and this failure skipped its retries: don't record it as done (cost is
+    // logged above), so the resumed attempt asks the question again.
+    if (!shouldStoreRun(res, state.aborted)) return;
     await db
       .insert(schema.engineRuns)
       .values({

@@ -37,3 +37,13 @@ export async function runPool<T>(
   if (failure) throw failure.reason;
   return idx;
 }
+
+/**
+ * Whether a finished engine call should be stored as an engine_run. A stored run counts as done, so
+ * the resumed attempt never asks that question again. After the pool aborted, a failed call skipped
+ * its retries; storing it would turn a transient error into a permanent gap in a paid report, so it
+ * is left out and the next attempt asks again. Answers and "no result" outcomes are always kept.
+ */
+export function shouldStoreRun(res: { ok: boolean; noResult?: boolean }, aborted: boolean) {
+  return res.ok || !!res.noResult || !aborted;
+}
