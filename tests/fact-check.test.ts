@@ -12,7 +12,8 @@ vi.mock("@/lib/llm", () => ({
 
 import { factAudit, verifiedCandidate, unconfirmedList, MAX_UNCONFIRMED } from "@/lib/pipeline/writer";
 import { cleanQuote, findQuote, hasLeak, NOT_STATED_RE, stripLeakText, stripLeaks } from "@/lib/analysis/copy-guard";
-import { cleanStoredReport, reconcileSummary, splitStoredFacts } from "@/lib/analysis/stored-cleanup";
+import { cleanStoredReport, pitchIsFor, reconcileSummary, splitStoredFacts } from "@/lib/analysis/stored-cleanup";
+import { templateSummary } from "@/lib/analysis/summary-template";
 import { buildFixes } from "@/lib/analysis/recommendations";
 import { computeMetrics } from "@/lib/analysis/scoring";
 
@@ -167,5 +168,76 @@ describe("copy guard", () => {
     expect(cleanQuote("Zite is fast [1][2].")).toBe("Zite is fast.");
     expect(cleanQuote("Zite is fast【4†source】.")).toBe("Zite is fast.");
     expect(cleanQuote("Try it at zite.com")).toBe("Try it at zite.com");
+  });
+});
+
+describe("reconcileSummary works per sentence (stored summaries never end up broken)", () => {
+  const base = computeMetrics([], ["chatgpt_app"], [{ key: "target", name: "Acme", domain: "acme.com", isTarget: true }, { key: "lovable", name: "Lovable", domain: "lovable.dev" }], 1);
+  const tpl = (fixTitle: string) => templateSummary("Acme", base, [{ title: fixTitle }], 20).summary;
+
+  it("rewrites the template's 'Start with:' from the cleaned first fix, never 'Start with:.'", () => {
+    const s = tpl("Correct the 3 wrong facts AI repeats about you");
+    expect(s).toContain("Start with: correct the 3 wrong facts AI repeats about you.");
+    const out = reconcileSummary(s, { facts: [3, 0] }, { firstFix: "Get onto the 4 “best of” lists AI reads" });
+    expect(out).toContain("We found 20 frequently cited pages that mention competitors but not you. Start with: get onto the 4 “best of” lists AI reads.");
+    expect(out).not.toMatch(/:\s*\./);
+    // No fix left: the sentence goes, the rest stays.
+    const none = reconcileSummary(s, { facts: [3, 0] });
+    expect(none).toMatch(/but not you\.$/);
+    expect(none).not.toContain("Start with");
+  });
+  it("handles the 'best of' fix going to zero the same way", () => {
+    const s = tpl("Get onto the 11 “best of” lists AI reads");
+    const out = reconcileSummary(s, { lists: [11, 0], pages: [20, 9] }, { firstFix: "Publish an FAQ page" });
+    expect(out).toContain("We found 9 frequently cited pages that mention competitors but not you. Start with: publish an FAQ page.");
+    expect(reconcileSummary(s, { lists: [11, 0] })).not.toMatch(/Start with|:\s*\./);
+    // A non-zero recount keeps the sentence.
+    expect(reconcileSummary(s, { lists: [11, 3] })).toContain("Start with: get onto the 3 “best of” lists AI reads.");
+  });
+  it("drops the whole sentence when the count is its main clause, and falls back when too little is left", () => {
+    const s = "AI gets 2 wrong facts about your pricing, which costs you deals. Lovable leads with 40%.";
+    // Never "which costs you deals. …".
+    expect(reconcileSummary(s, { facts: [2, 0] })).toBe("Lovable leads with 40%.");
+    expect(reconcileSummary(s, { facts: [2, 0] }, { fallback: "FALLBACK" })).toBe("FALLBACK");
+    const long = "Acme was mentioned in 12% of 300 answers. AI gets 2 wrong facts about your pricing, which costs you deals. Lovable leads with 40% share of voice.";
+    expect(reconcileSummary(long, { facts: [2, 0] })).toBe("Acme was mentioned in 12% of 300 answers. Lovable leads with 40% share of voice.");
+  });
+  it("never returns an empty lead paragraph", () => {
+    const s = "We found 2 wrong facts and 11 “best of” lists. Fix the 2 wrong facts first.";
+    expect(reconcileSummary(s, { facts: [2, 0] }, { fallback: "Across 300 AI answers, Acme was mentioned in 12% of answers." })).toBe("Across 300 AI answers, Acme was mentioned in 12% of answers.");
+    expect(reconcileSummary(s, { facts: [2, 0] })).not.toBe("");
+  });
+  it("cleanStoredReport falls back to the template summary built from the cleaned data", () => {
+    const metrics = {
+      ...base,
+      outreach: [],
+      competitorPages: [],
+      factErrors: [{ claim: "a", truth: "It does not mention X.", engine: "e", sourceUrl: null }],
+      site: { brandName: "Acme" },
+    };
+    const fixes = [{ id: "facts", tier: "C", title: "Correct the 1 wrong fact AI repeats about you" }, { id: "faq", tier: "B", title: "Publish an FAQ page" }] as never;
+    const out = cleanStoredReport({ metrics, fixes, fixkit: null, summary: { headline: "AI gets 1 wrong fact about Acme", summary: "We found 1 wrong fact. Fix the 1 wrong fact first." } });
+    expect(out.summary.summary).toBe(templateSummary("Acme", base, [{ title: "Publish an FAQ page" }], 0).summary);
+    expect(out.summary.headline).toBe(templateSummary("Acme", base, [], 0).headline);
+    expect(out.summary.summary).toContain("Start with: publish an FAQ page.");
+  });
+});
+
+describe("cleanQuote keeps hostnames that are part of the quote", () => {
+  it("only strips a glued www./http link, never a subdomain's dot", () => {
+    expect(cleanQuote("You can sign up at www.zite.com")).toBe("You can sign up at www.zite.com");
+    expect(cleanQuote("Try it at app.lovable.dev")).toBe("Try it at app.lovable.dev");
+    expect(cleanQuote("Visit docs.github.com")).toBe("Visit docs.github.com");
+    expect(cleanQuote("Build it in minutes at https://www.zite.com")).toBe("Build it in minutes at https://www.zite.com");
+    expect(cleanQuote("…lets you export code.https://zite.com/x")).toBe("…lets you export code.");
+  });
+});
+
+describe("pitch drafts dropped with a moved page match its exact title", () => {
+  it("a vendor homepage titled 'Website' doesn't take pitches to independent lists with it", () => {
+    expect(pitchIsFor("Supabase: Website", "Website")).toBe(true);
+    expect(pitchIsFor("Website", "Website")).toBe(true);
+    expect(pitchIsFor("Website Planet: Best no-code app builders", "Website")).toBe(false);
+    expect(pitchIsFor("Best Base44 alternatives", "Base44")).toBe(false);
   });
 });

@@ -361,9 +361,10 @@ async function execute(report: Report, deadline: number) {
   const vendorList = competitors.map((c) => ({ name: c.name, domain: c.domain, key: c.key }));
   // A competitor's own homepage or product page ("Visit Softr", "FlutterFlow website") counts as a competitor site in
   // the source mix, even when the domain was only guessed for a discovered brand. Their own "best of" lists stay lists.
+  // Known brands only: an untracked site whose title merely names itself ("Indie Hackers | …") is not a competitor.
   const citationType = (c: { url: string; title?: string; domain: string }) => {
     const t = classifySource(c.url, c.title, report.domain, compDomains);
-    return (t === "other" || t === "listicle") && !isListStyle(c) && vendorBrand({ ...c, type: t }, vendorList) ? "competitor" : t;
+    return (t === "other" || t === "listicle") && !isListStyle(c) && vendorBrand({ ...c, type: t }, vendorList, { knownOnly: true }) ? "competitor" : t;
   };
   const answers: ExtractedAnswer[] = runs.map((r) => {
     const ex = (r.extraction as Extraction | null) ?? null;
@@ -642,10 +643,27 @@ async function fixKitFromStored(r: Report) {
   });
 }
 
+/** The admin alert after the last automatic fix kit retry failed, with the exact step to queue it again. */
+export function fixkitFailedAlert(r: Pick<Report, "id" | "kind" | "domain" | "orderId">, retries: number) {
+  const requeue = `update reports set metrics = (metrics - 'fixkitFailed') || '{"fixkitPending": true, "fixkitAttempts": 0}'::jsonb where id = '${r.id}' and fixkit is null;`;
+  return [
+    `The fix kit for a ${r.kind}${r.orderId ? " (PAID)" : ""} report for ${r.domain} failed at completion and on ${retries} retries.`,
+    `The report now tells the customer the fix kit couldn't be drafted and to email us (or their agency) for it.`,
+    "",
+    `Check the OpenAI key and balance, then either write the kit by hand or queue it again. To queue it again, run this in the database (Neon SQL editor); the next resume run (every few minutes) retries it, up to ${retries} more times:`,
+    "",
+    requeue,
+    "",
+    `Admin: ${appUrl}/admin`,
+    `Report: ${r.id}`,
+  ].join("\n");
+}
+
 /**
  * Retries Pro fix kits that couldn't be written when the report completed (see FIXKIT_RETRY_AFTER_MIN). Each retry is
  * claimed atomically on the stored attempt count, so overlapping schedule runs never write it twice. On success the
- * pending flag is cleared and the report shows the kit; after the last failed retry the owner is alerted.
+ * pending flag is cleared and the report shows the kit; after the last failed retry the pending flag is cleared too
+ * (`fixkitFailed` set, so the report stops promising it) and the owner is alerted with the step to queue it again.
  */
 export async function retryPendingFixKits(limit = 2, now = new Date()) {
   const db = await getDb();
@@ -653,7 +671,15 @@ export async function retryPendingFixKits(limit = 2, now = new Date()) {
   const rows = await db
     .select()
     .from(R)
-    .where(and(eq(R.status, "complete"), isNull(R.fixkit), sql`${R.metrics}->>'fixkitPending' = 'true'`))
+    .where(
+      and(
+        eq(R.status, "complete"),
+        isNull(R.fixkit),
+        sql`${R.metrics}->>'fixkitPending' = 'true'`,
+        // Exhausted rows must never fill the window and starve newer pending kits.
+        sql`coalesce((${R.metrics}->>'fixkitAttempts')::int, 0) < ${FIXKIT_MAX_RETRIES}`,
+      ),
+    )
     .orderBy(R.completedAt)
     .limit(20);
   let tried = 0;
@@ -679,10 +705,16 @@ export async function retryPendingFixKits(limit = 2, now = new Date()) {
       } catch {}
       console.log(`[fixkit retry] ${r.id}: fix kit written on retry ${done + 1}`);
     } else if (done + 1 >= FIXKIT_MAX_RETRIES) {
-      await sendAdminAlert(
-        `Fix kit still missing: ${r.domain}`,
-        `The fix kit for a ${r.kind}${r.orderId ? " (PAID)" : ""} report for ${r.domain} failed at completion and on ${FIXKIT_MAX_RETRIES} retries. The report tells the customer it is still being drafted.\n\nCheck the OpenAI key and balance, then write it by hand or re-trigger it. Admin: ${appUrl}/admin\nReport: ${r.id}`,
-      ).catch((e) => console.error("[fixkit alert]", e));
+      // No more automatic retries: stop telling the customer it "will appear automatically". With the pending flag
+      // cleared the report says the kit couldn't be drafted and to contact us (or their agency) for it.
+      await db
+        .update(R)
+        .set({ metrics: sql`(${R.metrics} - 'fixkitPending') || '{"fixkitFailed": true}'::jsonb` })
+        .where(and(eq(R.id, r.id), isNull(R.fixkit)));
+      try {
+        revalidateTag(`report-pdf:${r.id}`, "max");
+      } catch {}
+      await sendAdminAlert(`Fix kit still missing: ${r.domain}`, fixkitFailedAlert(r, FIXKIT_MAX_RETRIES)).catch((e) => console.error("[fixkit alert]", e));
     }
   }
   return tried;

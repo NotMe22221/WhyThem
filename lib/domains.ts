@@ -55,6 +55,8 @@ export type SourceType =
 const REVIEW = ["g2.com", "capterra.com", "trustpilot.com", "yelp.com", "tripadvisor.com", "getapp.com", "trustradius.com", "softwareadvice.com", "producthunt.com", "sitejabber.com", "bbb.org"];
 const NEWS = ["forbes.com", "techcrunch.com", "businessinsider.com", "nytimes.com", "theverge.com", "cnbc.com", "wsj.com", "bloomberg.com", "reuters.com", "zdnet.com", "pcmag.com", "techradar.com", "cnet.com", "wired.com", "inc.com", "entrepreneur.com", "fastcompany.com", "bbc.com", "theguardian.com", "tomsguide.com"];
 const SOCIAL = ["linkedin.com", "medium.com", "substack.com", "x.com", "twitter.com", "facebook.com", "instagram.com", "tiktok.com"];
+/** Platforms and publishers: never read as a vendor's own site from a page title. */
+const PLATFORMS = new Set([...REVIEW, ...NEWS, ...SOCIAL, "reddit.com", "youtube.com", "youtu.be", "wikipedia.org", "wikidata.org", "quora.com", "stackexchange.com", "stackoverflow.com", "github.com", "indiehackers.com", "news.ycombinator.com", "ycombinator.com", "dev.to", "hashnode.com", "hackernoon.com"]);
 
 export function classifySource(
   url: string,
@@ -160,9 +162,11 @@ function vendorTitleBrand(title: string, label: string, tokens: Set<string>): st
  * - its domain label is a tracked brand's name ("v0.app" ↔ v0, "softr.io" ↔ Softr), whatever its real domain;
  * - it's a homepage or top-level product page titled like a vendor site ("Visit X", "X website", "X | tagline");
  * - it's a Wikipedia article or G2 product page about one competitor.
+ * The title rule can name a brand nobody tracks ("supabase.com" titled "Website"); `knownOnly` ignores those, for callers
+ * that type citations or whole domains. Platforms and publishers (Product Hunt, G2, Medium…) are never read from a title.
  * Pure: also used at view time to clean reports stored before this check existed.
  */
-export function vendorBrand(page: PageRef, brands: VendorBrand[]): string | null {
+export function vendorBrand(page: PageRef, brands: VendorBrand[], opts: { knownOnly?: boolean } = {}): string | null {
   const d = page.domain || domainOfUrl(page.url);
   if (!d) return null;
   const label = d.split(".")[0];
@@ -180,10 +184,15 @@ export function vendorBrand(page: PageRef, brands: VendorBrand[]): string | null
   }
   if (d === "g2.com" && segs[0] === "products" && segs[1]) return tokenOf.get(compact(segs[1])) ?? null;
   // Homepages and top-level product pages that read like a vendor's own site.
-  if (["own", "reddit", "review", "wikipedia", "youtube", "qa", "news", "social"].includes(page.type ?? "")) return null;
+  // Never on a platform or publisher (Product Hunt, G2, Medium, TechCrunch…): their homepage is not a vendor's site.
+  if (["own", "reddit", "review", "wikipedia", "youtube", "qa", "news", "social"].includes(page.type ?? "") || PLATFORMS.has(d)) return null;
   if (isListStyle(page) || segs.length > 1 || /^(blog|news|articles?|resources|guides?|posts?)$/i.test(segs[0] ?? "")) return null;
   const fromTitle = page.title ? vendorTitleBrand(page.title, label, new Set(tokenOf.keys())) : null;
-  return fromTitle ? (tokenOf.get(compact(fromTitle)) ?? fromTitle) : null;
+  if (!fromTitle) return null;
+  const known = tokenOf.get(compact(fromTitle));
+  // An untracked brand read from the title ("Website", "X | tagline") only classifies this one page: callers that type
+  // a whole domain or count citations ask for known brands only.
+  return known ?? (opts.knownOnly ? null : fromTitle);
 }
 
 export function isVendorPage(page: PageRef, brands: VendorBrand[]) {

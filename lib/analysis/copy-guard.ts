@@ -63,9 +63,9 @@ export function cleanQuote(q: string): string {
     .replace(/\s*\[(?:\d+(?:\s*[,–-]\s*\d+)*|source|citation needed)\]/gi, "")
     .replace(/\s*\((?:source|sources|citation)\)/gi, "")
     .trim();
-  const DOMAIN = String.raw`(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?`;
-  // Glued straight onto the sentence's full stop: "code.www.zite.com" (no space, so it can't be a real sentence).
-  out = out.replace(new RegExp(String.raw`([.!?])(?:${DOMAIN})$`, "i"), "$1");
+  // Glued straight onto the sentence's full stop: "code.www.zite.com". Only a "www." or "http(s)://" link counts: a
+  // plain hostname ("sign up at app.lovable.dev") is part of the quote, and its dots are not sentence ends.
+  out = out.replace(/([.!?])(?:https?:\/\/|www\.)\S+$/i, "$1");
   // A link left after the last sentence: "…code. www.zite.com" / "…code. https://zite.com/x".
   out = out.replace(new RegExp(String.raw`([.!?])\s+(?:https?:\/\/\S+|www\.\S+)$`, "i"), "$1");
   // Glued without punctuation: "exportable codewww.zite.com".

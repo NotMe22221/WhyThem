@@ -148,3 +148,58 @@ describe("stored reports (toView cleanup)", () => {
     expect(out.metrics.outreach).toBe(fresh.outreach);
   });
 });
+
+describe("an independent site's homepage never makes its articles competitor pages", () => {
+  const ih = [
+    { url: "https://www.indiehackers.com/", title: "Indie Hackers | Work together to build profitable online businesses", domain: "indiehackers.com" },
+    { url: "https://www.indiehackers.com/post/how-i-built-my-app-with-ai-abc123", title: "How I built my app with AI in a weekend", domain: "indiehackers.com" },
+    { url: "https://www.producthunt.com/", title: "Product Hunt | The place to discover your next favorite thing", domain: "producthunt.com" },
+    { url: "https://www.makerlog.com/", title: "Makerlog | Ship with your community", domain: "makerlog.com" },
+  ];
+  it("reads a self-titled homepage as a vendor only for that page, and never a platform's", () => {
+    expect(vendorBrand({ ...ih[0], type: "other" }, brands)).toBeNull(); // a community, listed as a platform
+    expect(vendorBrand({ ...ih[2], type: "review" }, brands)).toBeNull();
+    expect(vendorBrand({ ...ih[2] }, brands)).toBeNull();
+    // An untracked self-titled homepage: a vendor page for the outreach split, but not a known brand.
+    expect(vendorBrand({ ...ih[3], type: "other" }, brands)).toBe("Makerlog");
+    expect(vendorBrand({ ...ih[3], type: "other" }, brands, { knownOnly: true })).toBeNull();
+    expect(vendorBrand({ url: "https://www.makerlog.com/p/some-post", title: "Some post", type: "other" }, brands)).toBeNull();
+  });
+  it("types each cited URL on its own (homepage first, then the article)", () => {
+    const answer = (cits: { url: string; title: string; domain: string; type: "competitor" | "other" }[]) =>
+      ({ engine: "chatgpt_app", promptId: "p1", run: 0, ok: true, noResult: false, brandsInOrder: [], recommended: [], sentiment: {}, quotes: {}, targetCited: false, citations: cits }) as never;
+    const m = computeMetrics(
+      [answer([{ ...ih[3], type: "competitor" }]), answer([{ url: "https://www.makerlog.com/p/how-we-picked-an-ai-app-builder", title: "How we picked an AI app builder", domain: "makerlog.com", type: "other" }])],
+      ["chatgpt_app"],
+      [{ key: "target", name: "ProjectAAL", domain: "projectaal.com", isTarget: true }],
+      1,
+    );
+    const article = m.sources.topUrls.find((u) => u.url.includes("/p/"))!;
+    expect(article.type).toBe("other");
+    expect(m.sources.topDomains.find((d) => d.domain === "makerlog.com")!.type).toBe("other"); // tie: not "competitor"
+    const withArticle = { ...m, sources: { ...m.sources, topUrls: m.sources.topUrls } };
+    const outreach = outreachTargets(withArticle, {}, "target", brands);
+    expect(outreach.map((o) => o.url)).toContain(article.url);
+    expect(competitorPages(m.sources.topUrls, brands).map((c) => c.url)).not.toContain(article.url);
+  });
+  it("a stored 'competitor' type alone (older reports typed a whole domain) doesn't move an independent article", () => {
+    const stale = { url: ih[1].url, title: ih[1].title, type: "competitor" as const, domain: ih[1].domain, count: 5, engines: ["chatgpt_app"] };
+    expect(competitorPages([stale], brands)).toEqual([]);
+    const { outreach } = splitStoredOutreach([{ ...stale, citations: 5, competitorsMentioned: [], action: "Ask to be included" }], brands);
+    expect(outreach.map((o) => o.url)).toEqual([ih[1].url]);
+  });
+});
+
+describe("pitch drafts removed at view time", () => {
+  it("keeps the pitch to an independent list when a moved vendor homepage is titled 'Website'", () => {
+    const outreach = [
+      { url: "https://supabase.com/", title: "Website", type: "other", domain: "supabase.com", citations: 10, engines: ["chatgpt_app"], competitorsMentioned: [], action: "Ask to be included" },
+      { url: "https://www.websiteplanet.com/blog/best-no-code-app-builders/", title: "Best no-code app builders", type: "listicle", domain: "websiteplanet.com", citations: 8, engines: ["chatgpt_app"], competitorsMentioned: ["lovable"], action: "Pitch inclusion" },
+    ];
+    const stored = { ...metrics, outreach, factErrors: [], quotes: { aboutYou: [], insteadOfYou: [] }, site: { brandName: "ProjectAAL" } };
+    const fixkit = { pitchEmails: [{ to: "Website Planet: Best no-code app builders", subject: "s", body: "b" }, { to: "Supabase: Website", subject: "s", body: "b" }] };
+    const out = cleanStoredReport({ metrics: stored, fixes: [], fixkit, summary: { headline: "h", summary: "s" } });
+    expect(out.metrics.outreach.map((o) => o.domain)).toEqual(["websiteplanet.com"]);
+    expect(out.fixkit!.pitchEmails!.map((p) => p.to)).toEqual(["Website Planet: Best no-code app builders"]);
+  });
+});

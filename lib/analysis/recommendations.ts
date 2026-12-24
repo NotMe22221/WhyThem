@@ -78,7 +78,9 @@ export function vendorBrands(metrics: Pick<Metrics, "brands">, extra: VendorBran
 /** Classifies a cited page: an independent page to pitch, a competitor's own list (pitch, low odds) or a competitor page. */
 export function pageRole(u: { url: string; title?: string; type: string; domain: string }, brands: VendorBrand[]): { role: "outreach" | "vendor-list" | "competitor"; brand?: string } {
   if (u.type === "own") return { role: "outreach" };
-  const brand = vendorBrand(u, brands) ?? (u.type === "competitor" ? u.domain : null);
+  // Only the page's own evidence counts (its domain, its brand, its title): a stored "competitor" type alone never moves a
+  // page, since older reports typed every URL on a domain from that domain's first citation.
+  const brand = vendorBrand(u, brands);
   if (!brand) return { role: "outreach" };
   return isListStyle(u) ? { role: "vendor-list", brand } : { role: "competitor", brand };
 }

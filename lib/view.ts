@@ -37,10 +37,15 @@ export type StoredMetrics = Metrics & {
   competitorPages?: CompetitorPage[];
   /** Claims AI made that the site doesn't confirm or contradict ("state it on your site if true"), at most 8. */
   unconfirmedClaims?: UnconfirmedClaim[];
-  /** Pro fix kit couldn't be written at completion; the resume schedule is retrying it (cleared on success). */
+  /** Pro fix kit couldn't be written at completion; the resume schedule is retrying it (cleared on success or after the last retry). */
   fixkitPending?: boolean;
   /** Fix kit retries done so far (internal). */
   fixkitAttempts?: number;
+  /**
+   * Every automatic retry failed (fixkitPending is then cleared): the report says the kit couldn't be drafted and to ask
+   * for it; the owner was alerted with the step to queue it again.
+   */
+  fixkitFailed?: boolean;
 };
 
 export type { CompetitorPage, OutreachTarget, FactError, UnconfirmedClaim };

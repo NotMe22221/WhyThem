@@ -8,12 +8,14 @@ import { competitorPages, factsFix, listicleFix, pageRole, pitchableListicles, V
 import { cleanQuote, hasLeak, NOT_STATED_RE, stripLeaks, stripLeakText } from "./copy-guard";
 import type { VendorBrand } from "@/lib/domains";
 import type { Metrics } from "./scoring";
+import { templateSummary } from "./summary-template";
 
 type FactErrorLike = { claim: string; truth: string; engine: string; sourceUrl: string | null; siteQuote?: string; siteUrl?: string };
 type QuoteSetLike = { aboutYou: { quote: string }[]; insteadOfYou: { quote: string }[] };
 type FixKitLike = { faq?: { q: string; a: string }[]; pitchEmails?: { to: string; subject: string; body: string }[]; faqJsonLd?: string };
 
 export type StoredLike = Pick<Metrics, "brands" | "sources"> & {
+  overall?: Metrics["overall"];
   outreach: OutreachTarget[];
   factErrors: FactErrorLike[];
   quotes?: QuoteSetLike;
@@ -23,6 +25,18 @@ export type StoredLike = Pick<Metrics, "brands" | "sources"> & {
 };
 
 const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * True if a pitch draft is addressed to the page with this title. The writer sets `to` to the article title, sometimes as
+ * "Site: title", so only an exact title or a "…: title" suffix counts: a vendor homepage titled "Website" or "WeWeb"
+ * must not take the pitch to "Website Planet: Best no-code app builders" or "Best WeWeb alternatives" with it.
+ */
+export function pitchIsFor(to: string, title: string) {
+  const a = squash(to);
+  const b = squash(title);
+  return !!b && (a === b || a.endsWith(`: ${b}`));
+}
 
 /** The new pipeline's outreach split, applied to a stored outreach list: vendor pages out, a rival's own list flagged. */
 export function splitStoredOutreach(outreach: OutreachTarget[], brands: VendorBrand[]): { outreach: OutreachTarget[]; moved: OutreachTarget[] } {
@@ -54,50 +68,89 @@ const numRe = (n: number) => {
   return word ? `(?:${n}|${word})` : `${n}`;
 };
 
-/** Removes one clause and tidies the punctuation it leaves behind. */
-function dropClause(text: string, clause: RegExp) {
-  return text
-    .replace(clause, "")
-    .replace(/(^|[.!?]\s+)[.,;]\s*/g, "$1")
-    .replace(/\s+([.,;])/g, "$1")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
+type Counts = { facts?: [number, number]; lists?: [number, number]; pages?: [number, number] };
+type CountRule = { re: string; now: number; rewrite: (now: number, groups: string[]) => string };
 
-/**
- * Brings counts in a stored summary in line with the cleaned data: "the 11 “best of” lists" → the new count, and a
- * clause about wrong facts is rewritten (new count) or removed (none left).
- */
-export function reconcileSummary(text: string, c: { facts?: [number, number]; lists?: [number, number]; pages?: [number, number] }) {
-  let out = text;
+const lcFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** Sentence boundaries: a terminator, then space, then a capital, digit or opening quote ("Builder.io" never splits). */
+const SENTENCE_SPLIT = /(?<=[.!?]["”’)]?)\s+(?=["“A-Z0-9])/;
+
+function countRules(c: Counts): CountRule[] {
+  const rules: CountRule[] = [];
   if (c.pages && c.pages[0] !== c.pages[1]) {
-    const [was, now] = c.pages;
     // The template's "We found 20 frequently cited pages that mention competitors but not you."
-    out = out.replace(new RegExp(`\\b${numRe(was)} (frequently cited|outreach) (pages?|targets?)( that mentions?)?`, "gi"), (_m, adj: string, noun: string, that?: string) => {
-      const one = now === 1;
-      const n = noun.replace(/s$/, "") + (one ? "" : "s");
-      return `${now} ${adj} ${n}${that ? (one ? " that mentions" : " that mention") : ""}`;
+    rules.push({
+      re: `\\b${numRe(c.pages[0])} (frequently cited|outreach) (pages?|targets?)( that mentions?)?`,
+      now: c.pages[1],
+      rewrite: (now, [adj, noun, that]) => {
+        const one = now === 1;
+        return `${now} ${adj} ${noun.replace(/s$/, "") + (one ? "" : "s")}${that ? (one ? " that mentions" : " that mention") : ""}`;
+      },
     });
   }
   if (c.facts && c.facts[0] !== c.facts[1]) {
-    const [was, now] = c.facts;
-    if (now > 0) {
-      out = out.replace(new RegExp(`\\b${numRe(was)} (wrong|incorrect) facts?\\b`, "gi"), (_m, adj: string) => `${now} ${adj} fact${now === 1 ? "" : "s"}`);
-    } else {
-      const clause = new RegExp(`,?\\s*(?:and\\s+)?[^,.;:]*\\b${numRe(was)} (?:wrong|incorrect) facts?\\b[^,.;]*`, "i");
-      for (let i = 0; i < 5 && clause.test(out); i++) out = dropClause(out, clause);
-    }
+    rules.push({ re: `\\b${numRe(c.facts[0])} (wrong|incorrect) facts?\\b`, now: c.facts[1], rewrite: (now, [adj]) => `${now} ${adj} fact${now === 1 ? "" : "s"}` });
   }
   if (c.lists && c.lists[0] !== c.lists[1]) {
-    const [was, now] = c.lists;
-    if (now > 0) {
-      out = out.replace(new RegExp(`\\b${numRe(was)} (["“]best of["”]) lists?`, "gi"), (_m, q: string) => `${now} ${q} list${now === 1 ? "" : "s"}`);
-    } else {
-      const clause = new RegExp(`,?\\s*(?:and\\s+)?[^,.;:]*\\b${numRe(was)} ["“]best of["”] lists?[^,.;]*`, "i");
-      for (let i = 0; i < 5 && clause.test(out); i++) out = dropClause(out, clause);
-    }
+    rules.push({ re: `\\b${numRe(c.lists[0])} (["“]best of["”]) lists?`, now: c.lists[1], rewrite: (now, [q]) => `${now} ${q} list${now === 1 ? "" : "s"}` });
   }
-  return out;
+  return rules;
+}
+
+const recount = (text: string, rules: CountRule[]) =>
+  rules.reduce((t, r) => t.replace(new RegExp(r.re, "gi"), (...m: unknown[]) => r.rewrite(r.now, (m.slice(1, -2) as (string | undefined)[]).map((g) => g ?? ""))), text);
+
+/** A sentence that reads as one: capitalised, long enough, not ending in a dangling colon or comma. */
+const wellFormed = (s: string) => /^["“(]?[A-Z0-9]/.test(s) && s.length >= 12 && !/[:,;]\s*[.!?]?["”’)]?$/.test(s);
+
+/**
+ * The sentence without the list item or trailing clause that carries a count now zero ("…, and correct the 2 wrong
+ * facts."), or null when the count sits in the sentence's main clause (the whole sentence must go).
+ */
+function withoutClause(sentence: string, re: string): string | null {
+  const end = /[.!?]+["”’)]*$/.exec(sentence)?.[0] ?? "";
+  let body = sentence.slice(0, sentence.length - end.length);
+  const clause = new RegExp(`,\\s*(?:and\\s+|or\\s+)?[^,;:!?]*?${re}[^,;:!?]*?(?=,\\s+(?:and|or)\\s|$)`, "i");
+  for (let i = 0; i < 3 && new RegExp(re, "i").test(body); i++) {
+    const next = body.replace(clause, "");
+    if (next === body) return null;
+    body = next.replace(/\s{2,}/g, " ").trim();
+  }
+  const out = `${body}${end || "."}`;
+  return new RegExp(re, "i").test(body) || !wellFormed(out) ? null : out;
+}
+
+/** True when cleanup broke the text: empty, a dangling "Start with:.", a lower-case start, or most of it gone. */
+function broken(out: string, original: string) {
+  const o = original.trim();
+  return !out.trim() || (/:\s*[.!?]/.test(out) && !/:\s*[.!?]/.test(o)) || (/^[a-z]/.test(out) && !/^[a-z]/.test(o)) || (out.length < 40 && o.length >= 40);
+}
+
+/**
+ * Brings the counts in a stored summary in line with the cleaned data, sentence by sentence: a count that changed is
+ * rewritten ("the 11 “best of” lists" → "the 3 …"); a count now zero takes its list item or trailing clause with it, or
+ * the whole sentence when it is the main clause. The template's "Start with: <fix>." is rewritten from the cleaned first
+ * fix (`firstFix`) or dropped. If what's left doesn't read as a summary, `fallback` is used (else the original text with
+ * only the counts replaced).
+ */
+export function reconcileSummary(text: string, c: Counts, opts: { firstFix?: string | null; fallback?: string } = {}) {
+  const rules = countRules(c);
+  if (!rules.length || !text) return text;
+  const zero = rules.filter((r) => r.now === 0);
+  const sentences = text.trim().split(SENTENCE_SPLIT);
+  const kept: string[] = [];
+  for (const s0 of sentences) {
+    let s: string | null = s0;
+    for (const r of zero) {
+      if (s === null || !new RegExp(r.re, "i").test(s)) continue;
+      s = /^start with:/i.test(s) ? (opts.firstFix ? `Start with: ${lcFirst(opts.firstFix).replace(/[.!?]+$/, "")}.` : null) : withoutClause(s, r.re);
+    }
+    if (s !== null) kept.push(recount(s, rules));
+  }
+  const out = kept.join(" ").replace(/\s{2,}/g, " ").trim();
+  if (!broken(out, text)) return out;
+  if (opts.fallback) return opts.fallback;
+  return out && !/:\s*[.!?]/.test(out) ? out : recount(text, rules);
 }
 
 export type CleanInput<M extends StoredLike, K extends FixKitLike | null> = {
@@ -129,7 +182,8 @@ export function cleanStoredReport<M extends StoredLike, K extends FixKitLike | n
     const split = splitStoredOutreach(m0.outreach, brands);
     metrics.outreach = split.outreach;
     metrics.competitorPages = competitorPages(m0.sources.topUrls ?? [], brands);
-    movedTitles = [...split.moved, ...metrics.competitorPages].map((p) => p.title ?? "").filter((t) => compact(t).length >= 4);
+    // Only pages actually taken out of the outreach list: their pitch drafts go too (matched on the exact title below).
+    movedTitles = split.moved.map((p) => p.title ?? "").filter((t) => compact(t).length >= 4);
     // The count the stored copy used: the stored fix's title ("Get onto the 11 “best of” lists"), else the old rule.
     const stored = fixes.find((f) => f.id === "listicle-gap")?.title;
     const was = stored ? (/\b(\d+) “best of”/.exec(stored)?.[1] ? Number(/\b(\d+) “best of”/.exec(stored)![1]) : 1) : m0.outreach.filter((o) => o.type === "listicle").length;
@@ -170,15 +224,20 @@ export function cleanStoredReport<M extends StoredLike, K extends FixKitLike | n
       kit = cleaned.faq && input.faqJsonLd ? { ...cleaned, faqJsonLd: input.faqJsonLd(cleaned.faq) } : cleaned;
     }
     if (movedTitles.length && kit.pitchEmails?.length) {
-      const titles = movedTitles.map(compact);
-      kit = { ...kit, pitchEmails: kit.pitchEmails.filter((p) => !titles.some((t) => compact(p.to).includes(t))) };
+      kit = { ...kit, pitchEmails: kit.pitchEmails.filter((p) => !movedTitles.some((t) => pitchIsFor(p.to, t))) };
     }
     fixkit = kit;
   }
 
   // 5. Summary counts in line with the cleaned data, no pipeline wording.
   if (counts.facts || counts.lists || counts.pages || hasLeak(summary)) {
-    summary = stripLeaks({ headline: reconcileSummary(summary.headline, counts), summary: reconcileSummary(summary.summary, counts) });
+    // If a sentence can't be saved, fall back to the deterministic summary built from the cleaned data.
+    const template = metrics.overall ? templateSummary(m0.site?.brandName ?? m0.brands.find((b) => b.isTarget)?.name ?? "your brand", metrics as Pick<Metrics, "brands" | "overall">, fixes, metrics.outreach.length) : null;
+    const opts = (fallback?: string) => ({ firstFix: fixes[0]?.title ?? null, fallback });
+    summary = stripLeaks({
+      headline: reconcileSummary(summary.headline, counts, opts(template?.headline)),
+      summary: reconcileSummary(summary.summary, counts, opts(template?.summary)),
+    });
   }
   return { metrics, fixes, fixkit, summary };
 }
