@@ -40,3 +40,12 @@ describe("free-check native form post", () => {
     for (const m of [TEASER_ERRORS.rate_limited, TEASER_ERRORS.rate_limited_email]) expect(m).not.toMatch(/today's|tomorrow/i);
   });
 });
+
+describe("progress polling", () => {
+  it("polls every 2.5s, then backs off to 5s and 10s after failures", async () => {
+    const { pollDelay, POLL_TIMEOUT_MS, RECONNECT_AFTER_FAILURES } = await import("@/lib/poll");
+    expect([0, 1, 2, 3, 10].map(pollDelay)).toEqual([2500, 5000, 10000, 10000, 10000]);
+    expect(POLL_TIMEOUT_MS).toBe(8000);
+    expect(RECONNECT_AFTER_FAILURES).toBe(3);
+  });
+});

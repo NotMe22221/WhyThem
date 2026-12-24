@@ -43,3 +43,24 @@ describe("judges' export", () => {
     expect(toCsv(["x"], [["line\nbreak"]])).toBe('x\n"line\nbreak"\n');
   });
 });
+
+describe("one honest offer description", () => {
+  it("matches what the Pro and Snapshot runs really do", async () => {
+    const { OFFER } = await import("@/lib/offer-copy");
+    const { PRESETS, WEB_ANSWER_MAX_PROMPTS } = await import("@/lib/pipeline/presets");
+    const pro = PRESETS.pro.runs;
+    expect(OFFER.pro).toContain(`${PRESETS.pro.promptCount} questions`);
+    expect([pro.chatgpt_app, pro.gemini_app, pro.perplexity_api]).toEqual([3, 3, 3]);
+    expect(OFFER.pro).toContain("(ChatGPT, Gemini and Perplexity asked 3×)");
+    expect(pro.web_answer).toBe(1);
+    expect(OFFER.pro).toContain(`live web answers on your top ${WEB_ANSWER_MAX_PROMPTS}`);
+    for (const e of ["claude_api", "google_aio"] as const) expect(pro[e]).toBe(1);
+    const snap = PRESETS.snapshot.runs;
+    expect(OFFER.snapshot).toContain(`${PRESETS.snapshot.promptCount} questions`);
+    expect([snap.chatgpt_app, snap.gemini_app, snap.perplexity_api, snap.claude_api, snap.google_aio]).toEqual([2, 2, 1, 1, 1]);
+    expect(OFFER.snapshot).toContain("(ChatGPT and Gemini asked 2×)");
+    expect(OFFER.free).toContain(`${PRESETS.teaser.promptCount} buyer questions`);
+    // Not true until every number in the report links to its answers.
+    expect(Object.values(OFFER).join(" ")).not.toMatch(/every number links/i);
+  });
+});

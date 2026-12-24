@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OFFER } from "@/lib/offer-copy";
 import { Article } from "@/components/Article";
 import { JsonLd } from "@/components/JsonLd";
 import { env } from "@/lib/env";
@@ -43,7 +44,7 @@ export default function About() {
         <li>Ranks the fixes by the strength of the published evidence behind them, and drafts the pages and pitches on the Pro Report.</li>
       </ul>
       <p>
-        Every number links to the raw AI answers behind it. The full method, including how many times each engine is asked, is on the <Link href="/methodology">methodology page</Link>.
+        {OFFER.proof} The full method, including how many times each engine is asked, is on the <Link href="/methodology">methodology page</Link>.
       </p>
 
       <h2>How we make money</h2>
