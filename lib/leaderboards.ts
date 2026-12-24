@@ -1,5 +1,6 @@
 import "server-only";
 import { asc, desc, eq } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import type { StoredMetrics } from "@/lib/view";
 
@@ -59,6 +60,20 @@ export async function getLeaderboard(slug: string) {
   const [prev] = lb.prevReportId ? await db.select().from(schema.reports).where(eq(schema.reports.id, lb.prevReportId)) : [];
   const prompts = (await db.select({ text: schema.prompts.text }).from(schema.prompts).where(eq(schema.prompts.reportId, r.id)).orderBy(asc(schema.prompts.position))).map((p) => p.text);
   return { lb, report: r, prev: prev?.status === "complete" ? prev : null, prompts };
+}
+
+/** Published boards for the sitemap, llms.txt and links: cached, refreshed as soon as a board is saved in /admin. */
+export async function publishedBoards(): Promise<{ slug: string; category: string; updatedAt: string }[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("leaderboards");
+  try {
+    const rows = await listLeaderboards(true);
+    return rows.map((r) => ({ slug: r.slug, category: r.category, updatedAt: r.updatedAt.toISOString() }));
+  } catch (e) {
+    console.error("[leaderboards] list failed", e);
+    return [];
+  }
 }
 
 export async function listLeaderboards(onlyPublished = true) {

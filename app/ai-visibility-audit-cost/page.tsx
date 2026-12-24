@@ -29,7 +29,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "What does WhyThem's audit cost?",
-    "The free check is $0. Snapshot, Pro Report and done-for-you use early-buyer pricing: they start at $19, $49 and $199 and rise $30 after every 10 sales, up to $500 (current prices are on the pricing page). Snapshot and Pro reports have a 7-day money-back guarantee, and agencies can buy packs of 3, 10 or 25 reports.",
+    "The free check is $0. Snapshot, Pro Report and done-for-you use early-buyer pricing: they start at $9, $49 and $199 and rise $30 after every 10 sales, up to $500 (current prices are on the pricing page). Snapshot and Pro reports have a 7-day money-back guarantee, and agencies can buy packs of 3, 10 or 25 reports.",
   ],
 ];
 

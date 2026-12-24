@@ -6,14 +6,14 @@ Everything here is ready to paste. **[Brackets]** mark the bits only you can fil
 - Check every number against the live site. The facts below match it as of Dec 23 2026.
 - Never invent testimonials, user counts or results.
 - Name AI products in plain text only: no logos, nothing implying a partnership. Add "Not affiliated with any AI provider" where it fits.
-- Prices use early-buyer pricing: Snapshot from $19, Pro from $49, done-for-you from $199; each goes up $30 after every 10 real sales (max $500). The counter only moves on real paid orders. Never invent scarcity, and no countdown timers.
+- Prices use early-buyer pricing: Snapshot from $9, Pro from $49, done-for-you from $199; each goes up $30 after every 10 real sales (max $500). The counter only moves on real paid orders. Never invent scarcity, and no countdown timers.
 
 ## Product facts (single source of truth)
 
 | | |
 |---|---|
 | Free check | 5 buyer questions on ChatGPT + Perplexity, about 60 seconds, emailed copy, shareable result card |
-| Snapshot | From $19 (early-buyer pricing): 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan |
+| Snapshot | From $9 (early-buyer pricing): 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan |
 | Pro Report | **From $49** (early-buyer pricing, +$30 every 10 sales, max $500). 50 questions × 6 engines (adds a live web answer), 3 runs on the main engines. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
 | Every paid report | Action plan checklist (share on WhatsApp or LinkedIn; export to calendar, Notion, Trello or Asana), every raw AI answer with its sources, 7-day money-back guarantee |
 | Agencies | One free white-label trial report; $129 for 3, $399 for 10 ($39.90 each); $999 for 25 Snapshot + 5 Pro. Credits never expire. 30% referral commission on purchases made through your link |

@@ -1,6 +1,7 @@
 import { ARTICLES, PUBLIC_PAGES } from "@/lib/content-pages";
 import { dollars } from "@/lib/ladder";
 import { getSlots } from "@/lib/slots";
+import { publishedBoards } from "@/lib/leaderboards";
 import { TIERS } from "@/lib/pipeline/presets";
 import { INDEPENDENCE, ONE_LINER, SITE_URL } from "@/lib/seo";
 import { SUPPORT_EMAIL } from "@/lib/site";
@@ -11,6 +12,7 @@ import { SUPPORT_EMAIL } from "@/lib/site";
  */
 export async function GET() {
   const s = await getSlots();
+  const boards = await publishedBoards();
   const link = (p: { path: string; title: string; llms?: string; summary?: string }) => `- [${p.title}](${SITE_URL}${p.path === "/" ? "/" : p.path})${p.llms || p.summary ? `: ${p.llms ?? p.summary}` : ""}`;
   const body = `# WhyThem
 
@@ -32,6 +34,10 @@ ${SUPPORT_EMAIL ? `- Contact: ${SUPPORT_EMAIL}\n` : ""}- Coverage: questions are
 ## Pages
 
 ${PUBLIC_PAGES.filter((p) => p.llms).map(link).join("\n")}
-${ARTICLES.length ? `\n## Guides and research\n\n${ARTICLES.map(link).join("\n")}\n` : ""}`;
+${ARTICLES.length ? `\n## Guides and research\n\n${ARTICLES.map(link).join("\n")}\n` : ""}${
+    boards.length
+      ? `\n## AI leaderboards (original data: which brands AI assistants recommend, by category)\n\n${boards.map((b) => `- [${b.category}](${SITE_URL}/ai-leaderboard/${b.slug})`).join("\n")}\n`
+      : ""
+  }`;
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } });
 }

@@ -34,7 +34,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 
 **Description** (max 500; this is 471):
 
-> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and up to 3 times each, measures how often each brand is mentioned, maps the pages the engines cite, and turns the gaps into a ranked fix plan with a free re-run. Free check in 60 seconds; one-time reports from $19.
+> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google. WhyThem shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and up to 3 times each, measures how often each brand is mentioned, maps the pages the engines cite, and turns the gaps into a ranked fix plan with a free re-run. Free check in 60 seconds; one-time reports from $9.
 
 **Gallery** (upload in this order; each is 1270×760 at 2×, from the redesigned site, and labelled "Example data"):
 

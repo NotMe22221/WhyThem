@@ -7,7 +7,7 @@ export const LADDER = {
   STEP_CENTS: 3000,
   PER_SLOT: 10,
   MAX_CENTS: 50000,
-  start: { snapshot: 1900, pro: 4900, dfy: 19900 } as const,
+  start: { snapshot: 900, pro: 4900, dfy: 19900 } as const,
 };
 export type LadderTier = keyof typeof LADDER.start;
 

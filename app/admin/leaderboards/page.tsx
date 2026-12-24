@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { revalidatePath, io } from "next/cache";
+import { revalidatePath, io, updateTag } from "next/cache";
 import { eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { isAdmin } from "@/lib/session";
@@ -59,6 +59,7 @@ async function saveLeaderboard(fd: FormData) {
       updatedAt: new Date(),
     })
     .where(eq(schema.leaderboards.id, String(fd.get("id"))));
+  updateTag("leaderboards");
   revalidatePath("/admin/leaderboards");
 }
 
