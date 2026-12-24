@@ -4,6 +4,9 @@ import { cacheLife, cacheTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
 import { toView } from "@/lib/view-load";
 import type { ViewReport } from "@/lib/view";
+import { ensureShareToken } from "@/lib/reports";
+import { answerStats } from "@/lib/report-stats";
+import type { AnswerStats } from "@/lib/report-numbers";
 
 /**
  * The latest completed report created with source "sample", as a view. Cached (and prerendered into
@@ -28,4 +31,22 @@ export async function getSampleView(): Promise<ViewReport | null> {
     cacheLife("minutes");
     return null;
   }
+}
+
+/**
+ * What makes every number on /sample clickable: the sample's read-only share link to its raw answers (created on
+ * first use; the sample is public anyway) and the branded/unbranded tallies for the headline. Cached with the sample.
+ */
+export async function getSampleExtras(r: ViewReport): Promise<{ answersHref?: string; stats: AnswerStats | null }> {
+  "use cache";
+  cacheTag("sample");
+  cacheLife("days");
+  let answersHref: string | undefined;
+  try {
+    const share = await ensureShareToken({ id: r.id });
+    answersHref = `/r/${r.id}/answers?s=${encodeURIComponent(share)}`;
+  } catch (e) {
+    console.error("[sample] share link failed", e);
+  }
+  return { answersHref, stats: await answerStats(r) };
 }
