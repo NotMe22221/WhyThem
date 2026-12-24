@@ -202,15 +202,17 @@ export function recoveryEmail(
   // What they were quoted for the product itself (the re-run add-on is a fixed price on top).
   const held = a.amountCents - (a.addons?.includes("rerun") ? TIERS.rerun.priceCents : 0);
   const now = lt ? slots[lt].priceCents : 0;
+  // Agency packs and done-for-you have their own refund terms (/legal/refunds): never promise them the general guarantee.
+  const guarantee = a.tier.startsWith("agency") ? GUARANTEE.agency : a.tier === "dfy" ? GUARANTEE.dfy : GUARANTEE.long;
   const priceNote = lt && now > held ? `\n\nPrices have gone up since you started (${dollars(now)} for new orders), but your saved checkout keeps the ${dollars(held)} price you were quoted.` : "";
   if (step === 1)
     return {
       subject: `Your ${a.what} is saved`,
-      text: `Hi,\n\nYou started checkout for the ${a.what} but didn't finish. Everything you set up is saved. Pick up where you left off: ${a.url}${until}${priceNote}\n\nIf something went wrong or you had a question, just reply.\n\n${GUARANTEE.long}\n\n${sign}`,
+      text: `Hi,\n\nYou started checkout for the ${a.what} but didn't finish. Everything you set up is saved. Pick up where you left off: ${a.url}${until}${priceNote}\n\nIf something went wrong or you had a question, just reply.\n\n${guarantee}\n\n${sign}`,
     };
   return {
     subject: "Your saved WhyThem checkout is still here",
-    text: `Hi,\n\nOne last note from me, then I'll stop: your saved checkout for the ${a.what} is still here if you want it: ${a.url}${until}${priceNote}\n\nIf you decided against it, no problem. A one-line reply telling me why helps me a lot.\n\n${GUARANTEE.long}\n\n${sign}`,
+    text: `Hi,\n\nOne last note from me, then I'll stop: your saved checkout for the ${a.what} is still here if you want it: ${a.url}${until}${priceNote}\n\nIf you decided against it, no problem. A one-line reply telling me why helps me a lot.\n\n${guarantee}\n\n${sign}`,
   };
 }
 

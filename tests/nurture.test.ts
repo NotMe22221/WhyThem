@@ -50,6 +50,19 @@ describe("checkout recovery emails", () => {
     expect(up.text).toContain("Prices have gone up since you started ($79 for new orders), but your saved checkout keeps the $49 price you were quoted.");
   });
 
+  it("only promises the no-questions refund on orders it covers (not agency packs or done-for-you)", () => {
+    const flat = slotPrices({ snapshot: 0, pro: 0, dfy: 0 });
+    for (const step of [1, 2] as const) {
+      expect(recoveryEmail(step, base, flat).text).toContain("no questions asked");
+      const agency = recoveryEmail(step, { ...base, what: "agency pack", tier: "agency10", amountCents: 39900 }, flat).text;
+      expect(agency).not.toMatch(/no questions asked/);
+      expect(agency).toContain("Unused credits are refundable within 14 days of purchase.");
+      const dfy = recoveryEmail(step, { ...base, what: "done-for-you order", tier: "dfy", amountCents: 19900 }, flat).text;
+      expect(dfy).not.toMatch(/no questions asked/);
+      expect(dfy).toContain("full refund if we don't deliver everything within 7 days");
+    }
+  });
+
   it("ignores the re-run add-on and non-ladder orders when comparing prices", () => {
     const snap = recoveryEmail(1, { ...base, tier: "snapshot", amountCents: 900 + 3900, addons: ["rerun"] }, slotPrices({ snapshot: 0, pro: 0, dfy: 0 }));
     expect(snap.text).not.toMatch(/Prices have gone up/);
