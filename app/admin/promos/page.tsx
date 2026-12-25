@@ -21,8 +21,16 @@ async function createPromos() {
     try {
       const existing = await s.promotionCodes.list({ code: p.code, limit: 1 });
       if (existing.data[0]) {
-        if (!existing.data[0].active) await s.promotionCodes.update(existing.data[0].id, { active: true });
-        lines.push(`${p.code}: already exists${existing.data[0].active ? "" : " (re-activated)"}`);
+        const ex = existing.data[0];
+        // An expired code can't be re-activated (Stripe refuses): it stays as it is.
+        const expired = !!ex.expires_at && ex.expires_at * 1000 <= Date.now();
+        if (!ex.active && !expired) await s.promotionCodes.update(ex.id, { active: true });
+        const until = ex.expires_at ? `, expires ${utc(ex.expires_at * 1000)}` : "";
+        lines.push(`${p.code}: already exists${ex.active || expired ? "" : " (re-activated)"}${until}${expired ? " (expired)" : ""}`);
+        continue;
+      }
+      if (p.expiresAt && Date.parse(p.expiresAt) <= Date.now()) {
+        lines.push(`${p.code}: not created (its expiry ${utc(Date.parse(p.expiresAt))} has passed)`);
         continue;
       }
       const coupon = await s.coupons.create({
@@ -34,9 +42,11 @@ async function createPromos() {
         promotion: { type: "coupon", coupon: coupon.id },
         code: p.code,
         max_redemptions: p.maxRedemptions,
+        // A real deadline: Stripe stops accepting the code at this moment.
+        ...(p.expiresAt ? { expires_at: Math.floor(Date.parse(p.expiresAt) / 1000) } : {}),
         ...(p.minimumCents ? { restrictions: { minimum_amount: p.minimumCents, minimum_amount_currency: "usd" } } : {}),
       });
-      lines.push(`${p.code}: created (${promoLabel(p)}, max ${p.maxRedemptions} uses)`);
+      lines.push(`${p.code}: created (${promoLabel(p)}, max ${p.maxRedemptions} uses${p.expiresAt ? `, expires ${utc(Date.parse(p.expiresAt))}` : ""})`);
     } catch (err) {
       const e = describeStripeError(err);
       lines.push(`${p.code}: FAILED: ${e.detail ?? e.type}`);
@@ -60,6 +70,9 @@ async function createPromos() {
   redirect("/admin/promos?r=" + encodeURIComponent(lines.join("\n")));
 }
 
+/** "2027-01-01 08:00 UTC". */
+const utc = (ms: number) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
 async function PromosInner(props: PageProps<"/admin/promos">) {
   if (!(await isAdmin())) redirect("/admin");
   const r = (await props.searchParams).r;
@@ -75,15 +88,17 @@ async function PromosInner(props: PageProps<"/admin/promos">) {
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">Hidden promo codes</h1>
       <p className="mt-2 text-muted">
         Easter-egg discount codes hidden around the site. Buyers type them on Stripe&apos;s payment page (&ldquo;Add promotion code&rdquo;). Each has a usage cap so a leaked code
-        can&apos;t drain profit; change caps in lib/promos.ts.
+        can&apos;t drain profit; change caps in lib/promos.ts. A code with an expiry is created with Stripe&apos;s expires_at, so it stops working at that moment. Codes apply to any
+        order that accepts promotion codes (Checkout line items are created per order, so a code can&apos;t be limited to one product).
       </p>
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[560px] text-left text-sm">
+        <table className="w-full min-w-[680px] text-left text-sm">
           <thead>
             <tr className="border-b border-line">
               <th className="py-2 pr-4 font-medium">Code</th>
               <th className="py-2 pr-4 font-medium">Discount</th>
               <th className="py-2 pr-4 font-medium">Max uses</th>
+              <th className="py-2 pr-4 font-medium">Expires</th>
               <th className="py-2 font-medium">Hidden in</th>
             </tr>
           </thead>
@@ -96,6 +111,7 @@ async function PromosInner(props: PageProps<"/admin/promos">) {
                   {p.minimumCents ? ` (orders from $${p.minimumCents / 100})` : ""}
                 </td>
                 <td className="py-2 pr-4">{p.maxRedemptions}</td>
+                <td className="py-2 pr-4 whitespace-nowrap">{p.expiresAt ? utc(Date.parse(p.expiresAt)) : "never"}</td>
                 <td className="py-2">{p.hiddenIn}</td>
               </tr>
             ))}

@@ -6,8 +6,12 @@ import { toView } from "@/lib/view-load";
 import { pct } from "@/lib/view";
 import { ProgressView } from "@/components/ProgressView";
 import { ShareBar } from "@/components/ShareBar";
-import { dollars, slotLine } from "@/lib/ladder";
-import { getSlots } from "@/lib/slots";
+import { dollars, ladderView } from "@/lib/ladder";
+import { getLadder, getSlots } from "@/lib/slots";
+import { CHECK_HOLD, activeHold, ensureCheckHold, heldOrLive, holdUntilUtc, holdsOf } from "@/lib/price-hold";
+import { HoldNotice } from "@/components/HoldNotice";
+import { LadderLine } from "@/components/LadderTrack";
+import { nowMs } from "@/lib/time";
 import { appUrl } from "@/lib/env";
 import { INDEPENDENCE } from "@/lib/seo";
 import { lockedFixCount } from "@/lib/plan-free";
@@ -63,7 +67,22 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
 
   const v = toView(r);
   const m = v.metrics;
-  const slots = await getSlots();
+  const [slots, ladder] = await Promise.all([getSlots(), getLadder()]);
+  // The owner's 48-hour price hold (lib/price-hold). Normally created when the result email went out; created here only
+  // if that didn't happen for a check that finished in the last 48 hours. Never extended or reset by a reload.
+  const now = nowMs();
+  let config = r.config;
+  const recent = !!r.completedAt && now - new Date(r.completedAt).getTime() < 48 * 3600e3;
+  if (owner && !r.whiteLabel && r.email && recent && !holdsOf(config).some((h) => h.key === CHECK_HOLD)) {
+    const made = await ensureCheckHold(r, now).catch(() => null);
+    if (made) config = { ...((config as object | null) ?? {}), priceHolds: [...holdsOf(config), made] };
+  }
+  const active = owner && !r.whiteLabel ? activeHold(config, now) : null;
+  const hold = active
+    ? { expiresAt: active.expiresAt, cents: heldOrLive(active, { snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents }), untilUtc: holdUntilUtc(active.expiresAt) }
+    : null;
+  const proCents = hold?.cents.pro ?? slots.pro.priceCents;
+  const snapCents = hold?.cents.snapshot ?? slots.snapshot.priceCents;
   const brand = m.site.brandName;
   const rivals = m.brands.filter((b) => !b.isTarget).slice(0, 3);
   const me = m.brands.find((b) => b.isTarget);
@@ -239,17 +258,19 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
               </div>
               <div className="md:w-72">
                 <a href={proHref} className="btn-primary btn-lg w-full">
-                  Get my Pro Report · {dollars(slots.pro.priceCents)}
+                  Get my Pro Report · {dollars(proCents)}
                 </a>
-                <p className="mt-2 text-center text-xs leading-relaxed text-muted">
-                  {slotLine(slots.pro) ? `${slotLine(slots.pro)} · ` : ""}One-time · {GUARANTEE.short}
-                </p>
+                <p className="mt-2 text-center text-xs leading-relaxed text-muted">One-time · {GUARANTEE.short}</p>
                 <p className="mt-3 text-center text-xs leading-relaxed text-muted">Next: check your questions, pay securely with Stripe, report in about 10 minutes.</p>
               </div>
             </div>
+            <div className="space-y-3 border-t border-line px-6 py-4 sm:px-7">
+              {hold && <HoldNotice hold={hold} />}
+              <LadderLine v={ladderView(ladder.sold, "pro", ladder.history)} className="text-sm leading-relaxed text-muted" />
+            </div>
             <div className="flex flex-col gap-x-6 border-t border-line bg-surface-muted px-6 py-1 text-sm sm:flex-row sm:flex-wrap sm:px-7">
               <a href={snapHref} className="inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-foreground">
-                Or start with the {dollars(slots.snapshot.priceCents)} Snapshot (it counts toward Pro later)
+                Or start with the {dollars(snapCents)} Snapshot (it counts toward Pro later)
               </a>
               <a href={dfyHref} className="inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-foreground">
                 Rather we fix it for you? Done-for-you
@@ -396,7 +417,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
             </h2>
             <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">Every engine, every question, every cited page, and the exact fixes. Delivered in about 10 minutes.</p>
             <div className="mt-8">
-              <PricingCards domain={owner ? v.domain : undefined} teaser={owner ? { id: v.id, token: t! } : undefined} />
+              <PricingCards domain={owner ? v.domain : undefined} teaser={owner ? { id: v.id, token: t! } : undefined} held={hold?.cents} />
             </div>
           </section>
         )}

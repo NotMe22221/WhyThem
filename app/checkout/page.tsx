@@ -7,7 +7,11 @@ import { CheckoutFlow } from "@/components/CheckoutFlow";
 import { PRESETS } from "@/lib/pipeline/presets";
 import { liveSlots } from "@/lib/slots";
 import { priceToken } from "@/lib/price-token";
-import { slotLine } from "@/lib/ladder";
+import { ladderView, slotLine, type LadderTier } from "@/lib/ladder";
+import { getLadder } from "@/lib/slots";
+import { activeHold, heldOrLive, holdUntilUtc } from "@/lib/price-hold";
+import { PRICE_GRACE_MS } from "@/lib/money";
+import { nowMs } from "@/lib/time";
 import { getReport, tokenOk } from "@/lib/reports";
 import { getDb, schema } from "@/lib/db";
 import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
@@ -41,6 +45,7 @@ async function savedDraft(id: string, token: string) {
     draft: {
       id: r.id,
       token,
+      domain: r.domain,
       brandName: site?.brandName ?? brand?.name ?? r.domain,
       category: site?.profile?.category ?? profile?.category ?? "",
       logo: site?.logo,
@@ -54,13 +59,19 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
   await io();
   const sp = await props.searchParams;
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  // Prefill the email the visitor already gave in the free check.
+  const slots = await liveSlots();
+  // Prefill the email the visitor already gave in the free check, and show its 48-hour price hold (lib/price-hold; the
+  // server checks it again at payment).
   let initialEmail = "";
+  let hold: { domain: string; expiresAt: string; cents: { snapshot: number; pro: number }; untilUtc: string } | undefined;
   if (s("teaser") && s("tt")) {
     const t = await getReport(s("teaser"));
-    if (t && tokenOk(t.accessToken, s("tt"))) initialEmail = t.email ?? "";
+    if (t && tokenOk(t.accessToken, s("tt"))) {
+      initialEmail = t.email ?? "";
+      const h = t.kind === "teaser" && !t.agencyId && !t.whiteLabel ? activeHold(t.config, nowMs()) : null;
+      if (h) hold = { domain: t.domain, expiresAt: h.expiresAt, cents: heldOrLive(h, { snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents }), untilUtc: holdUntilUtc(h.expiresAt) };
+    }
   }
-  const slots = await liveSlots();
 
   // A $39 re-run of the newest run (linked from the report, the plan and emails), or a free one with a friend reward.
   if (s("tier") === "rerun") return rerunPage(s("rerunOf"), s("rt"), s("credit") === "1", slots.pro.priceCents);
@@ -97,6 +108,11 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
   const saved = up ? null : await savedDraft(s("draft"), s("dt"));
   const tier = saved ? saved.kind : s("tier") === "snapshot" && !s("upgrade") ? "snapshot" : "pro";
   const friendCode = (await cookies()).get(FRIEND_COOKIE)?.value ?? "";
+  // The ladder from the live counts (the same ones that price this page); earlier steps' prices from the cached replay.
+  const { history } = await getLadder();
+  const sold = { snapshot: slots.snapshot.sold, pro: slots.pro.sold, dfy: slots.dfy.sold };
+  const ladder = (t: LadderTier) => ladderView(sold, t, history);
+  const tokens = { snapshot: priceToken("snapshot", slots.snapshot.priceCents), pro: priceToken("pro", slots.pro.priceCents), dfy: priceToken("dfy", slots.dfy.priceCents) };
   return (
     <CheckoutFlow
       friendInvite={!up && friendReferralsOn() && FRIEND_RE.test(friendCode)}
@@ -110,8 +126,11 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
       teaserToken={s("tt") || undefined}
       maxPrompts={{ snapshot: PRESETS.snapshot.promptCount, pro: PRESETS.pro.promptCount }}
       prices={{ snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents, dfy: slots.dfy.priceCents }}
-      priceTokens={{ snapshot: priceToken("snapshot", slots.snapshot.priceCents), pro: priceToken("pro", slots.pro.priceCents), dfy: priceToken("dfy", slots.dfy.priceCents) }}
+      priceTokens={tokens}
       slotNotes={{ snapshot: slotLine(slots.snapshot), pro: slotLine(slots.pro), dfy: slotLine(slots.dfy) }}
+      hold={up ? undefined : hold}
+      ladders={{ snapshot: ladder("snapshot"), pro: ladder("pro"), dfy: ladder("dfy") }}
+      graceMinutes={tokens.pro ? PRICE_GRACE_MS / 60_000 : null}
     />
   );
 }

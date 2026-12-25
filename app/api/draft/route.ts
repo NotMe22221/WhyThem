@@ -74,6 +74,7 @@ export async function POST(req: NextRequest) {
     return Response.json({
       id: r.id,
       token: r.accessToken,
+      domain: r.domain,
       brandName: prep.site.brandName,
       category: prep.site.profile.category,
       logo: prep.site.logo,

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { TeaserForm } from "@/components/TeaserForm";
 import { PricingCards } from "@/components/PricingCards";
-import { Price, SlotBanner } from "@/components/SlotPrice";
+import { Price } from "@/components/SlotPrice";
+import { PriceLadder } from "@/components/PriceLadder";
+import { ActivityLine } from "@/components/ActivityLine";
 import { FOUNDER, whoAnswer } from "@/components/marketing/founder";
 import { JsonLd } from "@/components/JsonLd";
 import { PROOF } from "@/lib/offer-copy";
@@ -45,7 +47,8 @@ export default function Home() {
             <div className="card mt-6 p-4 sm:mt-8 sm:p-5">
               <TeaserForm />
             </div>
-            <SlotBanner className="mt-5 text-sm" />
+            <ActivityLine className="mt-4" />
+            <PriceLadder tiers={["pro"]} variant="line" className="mt-4 text-sm leading-relaxed text-muted" />
             <p className="mt-3 text-sm text-muted">
               Want to see what you get first?{" "}
               <Link href="/sample" className="btn-link">

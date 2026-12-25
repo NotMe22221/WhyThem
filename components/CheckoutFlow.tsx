@@ -5,13 +5,19 @@ import { GUARANTEE } from "@/lib/guarantee";
 import { IconCheck, IconChevron, IconClock, IconLock, IconPlus, IconX } from "@/components/app/icons";
 import { IntentTag, Spinner, Stepper } from "@/components/app/checkout-parts";
 import { OFFER } from "@/lib/offer-copy";
-import { dollars } from "@/lib/ladder";
+import { dollars, type LadderView } from "@/lib/ladder";
+import { LadderTrack } from "@/components/LadderTrack";
+import { HoldNotice, type HoldInfo } from "@/components/HoldNotice";
+import { DealBanner } from "@/components/PhDeal";
+import { useClock } from "@/components/Countdown";
 
 type Tier = "snapshot" | "pro";
 type Prompt = { text: string; intent: string };
 type Draft = {
   id: string;
   token: string;
+  /** The website the draft is for, as the server normalised it (a price hold applies only to its own website). */
+  domain?: string;
   brandName: string;
   category: string;
   logo?: string;
@@ -70,6 +76,12 @@ export function CheckoutFlow(props: {
   slotNotes?: { snapshot?: string | null; pro?: string | null; dfy?: string | null };
   /** The visitor opened a friend's invite link (wt_friend): step 2 asks the server whether the 20% applies. */
   friendInvite?: boolean;
+  /** The 48-hour price hold of the free check this checkout came from (verified again by the server at payment). */
+  hold?: HoldInfo & { domain: string };
+  /** The early-buyer price ladder per product (real counts). */
+  ladders?: Record<"snapshot" | "pro" | "dfy", LadderView>;
+  /** How long this page's prices are honoured if the price moves up (PRICE_GRACE_MS), when the page has price tokens. */
+  graceMinutes?: number | null;
 }) {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
@@ -91,6 +103,7 @@ export function CheckoutFlow(props: {
   // Coming from the free result with everything we need: skip step 1 and draft the questions straight away.
   const [auto, setAuto] = useState(() => !props.initialDraft && !props.upgrade && !!props.teaserId && !!props.teaserToken && !!props.initialDomain && !!props.initialEmail);
   const autoStarted = useRef(false);
+  const now = useClock();
   const draftCtrl = useRef<AbortController | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -139,7 +152,7 @@ export function CheckoutFlow(props: {
         method: "POST",
         headers: { "content-type": "application/json" },
         signal: ctrl.signal,
-        body: JSON.stringify({ email: email.trim(), domain, tier: quoteTier, dfy: quoteDfy, upgrade: false, priceToken: props.priceTokens[quoteTier] }),
+        body: JSON.stringify({ email: email.trim(), domain, tier: quoteTier, dfy: quoteDfy, upgrade: false, priceToken: props.priceTokens[quoteTier], teaserId: props.teaserId, teaserToken: props.teaserToken }),
       }).catch(() => null);
       const data = res?.ok ? await res.json().catch(() => null) : null;
       // A failed quote (network, rate limit) shows no discount; Pay re-checks on the server, and if the discount does
@@ -221,6 +234,9 @@ export function CheckoutFlow(props: {
           priceToken: withDfy ? props.priceTokens.dfy : props.priceTokens[tier],
           // The friend discount this page showed: the server refuses (409) if its own differs, so totals always match.
           friendCents,
+          // The free check this came from: its price hold is checked and applied by the server, never taken from here.
+          teaserId: props.teaserId,
+          teaserToken: props.teaserToken,
           prompts: prompts
             .filter((p) => p.text.trim().length >= 5)
             .slice(0, props.maxPrompts[tier])
@@ -257,12 +273,18 @@ export function CheckoutFlow(props: {
   }
 
   const max = props.maxPrompts[tier];
-  const PRICE: Record<Tier, number> = { snapshot: props.prices.snapshot / 100, pro: props.prices.pro / 100 };
+  // A price hold from the free check applies to that website only, until its stored expiry, and only when it's lower than
+  // today's price: the same rule the server applies at payment (lib/price-hold), so the total shown is the total charged.
+  const hold = props.hold && !props.upgrade && (now == null || now < Date.parse(props.hold.expiresAt)) ? props.hold : null;
+  const holdSite = !!hold && (draft ? draft.domain === hold.domain : domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") === hold.domain);
+  const heldFor = (t: Tier) => (hold && holdSite && hold.cents[t] < props.prices[t] ? hold.cents[t] : null);
+  const priceOf = (t: Tier) => heldFor(t) ?? props.prices[t];
+  const PRICE: Record<Tier, number> = { snapshot: priceOf("snapshot") / 100, pro: priceOf("pro") / 100 };
   const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
   const withDfy = dfy && tier === "pro" && !props.upgrade;
   const dfyPrice = props.prices.dfy / 100;
   const friendCents = !withDfy && !props.upgrade && friend?.key === quoteKey && friend.discountCents ? friend.discountCents : 0;
-  const totalCents = withDfy ? props.prices.dfy : props.prices[tier] - friendCents + (rerun && tier === "snapshot" ? 3900 : 0) - Math.round(credit * 100);
+  const totalCents = withDfy ? props.prices.dfy : priceOf(tier) - friendCents + (rerun && tier === "snapshot" ? 3900 : 0) - Math.round(credit * 100);
   const total = dollars(totalCents).slice(1);
   const product = withDfy ? "Done-for-you" : props.upgrade ? "Pro Report upgrade" : tier === "pro" ? "Pro Report" : "Snapshot";
   const canChooseTier = !props.upgrade && !withDfy;
@@ -406,6 +428,8 @@ export function CheckoutFlow(props: {
                 return note ? <p className="mt-0.5 text-xs font-medium text-accent">{note}. The price is set when you pay.</p> : null;
               })()}
               {withDfy && <p className="mt-0.5 text-sm text-muted">Pro Report included · delivered within 7 days</p>}
+              {hold && holdSite && !withDfy && <HoldNotice hold={hold} note={false} className="mt-3" />}
+              <DealBanner className="mt-3" />
               {props.friendInvite && !withDfy && !props.upgrade && (
                 <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-900">
                   You were invited by a friend: 20% off your first Snapshot or Pro Report, shown on the next step.
@@ -435,6 +459,24 @@ export function CheckoutFlow(props: {
   }
 
   /* ---------------- Step 2: review and pay ---------------- */
+  // The price right now: a held price (with its real expiry), or the early-buyer ladder with the real counts. When the
+  // last few slots at this price are going, say so, and say exactly how long this page's price is honoured
+  // (PRICE_GRACE_MS, see lib/money.ts and lib/price-token.ts).
+  const ladder = props.upgrade ? null : props.ladders?.[withDfy ? "dfy" : tier];
+  const fewLeft = !!ladder && ladder.left != null && ladder.left <= 3 && !!props.graceMinutes;
+  const priceNow = props.upgrade ? null : !withDfy && hold && holdSite ? (
+    <HoldNotice hold={hold} note={false} className="mt-4" />
+  ) : ladder ? (
+    <div className="mt-4 rounded-lg border border-line px-3 pt-2.5 pb-3">
+      <p className="text-xs font-medium text-muted">Early-buyer pricing</p>
+      <LadderTrack v={ladder} heading={false} />
+      {fewLeft && (
+        <p className="mt-2 text-[13px] leading-snug font-medium text-foreground">
+          Only {ladder.left} left at {dollars(ladder.priceCents)}. If they sell while you pay, you still get {dollars(ladder.priceCents)} for {props.graceMinutes} minutes after opening this page.
+        </p>
+      )}
+    </div>
+  ) : null;
   const active = prompts.slice(0, max);
   const visible = showAll ? active : active.slice(0, PREVIEW);
   const hidden = active.length - visible.length;
@@ -633,6 +675,7 @@ export function CheckoutFlow(props: {
             </h2>
 
             {canChooseTier && <div className="mt-4">{tierPicker(true)}</div>}
+            {priceNow}
 
             <div className="mt-4 space-y-3 text-sm">
               {tier === "snapshot" ? (
@@ -706,6 +749,7 @@ export function CheckoutFlow(props: {
               </div>
             </dl>
             {friendCents > 0 && <p className="mt-2 text-xs text-muted">Promo codes can&apos;t be combined with the friend discount.</p>}
+            <DealBanner className="mt-3" />
             {!friendCents && !quoting && friend?.key === quoteKey && friend.note && <p className="mt-2 text-xs text-muted">{friend.note}</p>}
 
             <div className="mt-5 space-y-4">

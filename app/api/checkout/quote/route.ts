@@ -7,6 +7,7 @@ import { shownPriceCents } from "@/lib/price-token";
 import { normalizeDomain } from "@/lib/domains";
 import { rateLimit } from "@/lib/reports";
 import { clientKey } from "@/lib/guards";
+import { heldPriceFor, verifiedHold } from "@/lib/price-hold";
 
 const Body = z.object({
   email: z.string().max(320),
@@ -15,6 +16,8 @@ const Body = z.object({
   dfy: z.boolean().optional(),
   upgrade: z.boolean().optional(),
   priceToken: z.string().max(300).optional(),
+  teaserId: z.string().max(64).optional(),
+  teaserToken: z.string().max(200).optional(),
 });
 
 /**
@@ -32,7 +35,10 @@ export async function POST(req: NextRequest) {
   const product = p.data.dfy && tier === "pro" ? "dfy" : tier;
   if (product !== "snapshot" && product !== "pro") return Response.json({ discountCents: null, reason: "tier", note: null });
   const [slots, recent] = await Promise.all([liveSlots(), recentSlots()]);
-  const baseCents = honouredPriceCents(shownPriceCents(p.data.priceToken, product), recent[product].priceCents, slots[product].priceCents);
+  const honoured = honouredPriceCents(shownPriceCents(p.data.priceToken, product), recent[product].priceCents, slots[product].priceCents);
+  // Same held price as POST /api/checkout (upgrades never quote here: their discount is the Snapshot credit).
+  const hold = p.data.upgrade ? null : await verifiedHold({ teaserId: p.data.teaserId, teaserToken: p.data.teaserToken, domain: normalizeDomain(p.data.domain) ?? p.data.domain });
+  const baseCents = heldPriceFor(hold, product, honoured) ?? honoured;
   const q = await friendQuote({ code, email: p.data.email, domain: normalizeDomain(p.data.domain) ?? p.data.domain, tier, dfy: !!p.data.dfy, upgrade: !!p.data.upgrade, baseCents });
   // Only the coarse reason leaves the server (see publicFriendReason): the precise one would tell anyone holding an
   // invite cookie whether an email has bought from us, or which sites the referrer checked.

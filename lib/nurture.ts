@@ -6,8 +6,9 @@ import { appUrl, env, isProd } from "@/lib/env";
 import { stripe } from "@/lib/stripe";
 import { track } from "@/lib/reports";
 import { isOptedOut, sendMarketing } from "@/lib/email";
-import { START_SLOTS, dollars, slotLine, type LadderTier, type Slots } from "@/lib/ladder";
-import { getSlots } from "@/lib/slots";
+import { LADDER, START_SLOTS, dollars, slotLine, type LadderTier, type Slots } from "@/lib/ladder";
+import { getSlots, slotsAt } from "@/lib/slots";
+import { addHold, holdPrices, holdUntilUtc, holdsOf, newHold, type HeldTier, type PriceHold } from "@/lib/price-hold";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { upgradeCreditCents } from "@/lib/upgrade";
 import { quotedProductCents } from "@/lib/money";
@@ -143,7 +144,10 @@ async function runLeads(now: number, budget: { left: number }, slots: Slots) {
     const ek = emailKey(r.email!);
     if (seen.has(ek)) continue; // newest free check per person only
     seen.add(ek);
-    const [step] = dueLeadSteps(r.createdAt.getTime(), now, await sentSteps(ek));
+    const log = await sentLog(ek);
+    // A price-rise email (runPriceRise) keeps the usual one-email-a-day gap before tips go out.
+    if ([...log].some(([k, t]) => k.startsWith("price_rise:") && now - t < PERSON_GAP_DAYS * D)) continue;
+    const [step] = dueLeadSteps(r.createdAt.getTime(), now, new Set(log.keys()));
     if (!step) continue;
     if (await hasPaid(r.email!)) continue;
     const e = leadEmail(step, r, now, slots);
@@ -738,11 +742,108 @@ async function runRecovery(now: number, budget: { left: number }, slots: Slots) 
   }
 }
 
-/** One cron run: at most `max` emails, recovery first (warmest), then leads, then buyers. */
+/* ------------------------------------------------------------------------------------------------------------------
+ * Price-rise emails. When a product's early-buyer price goes up past the price a free-check lead last saw (their price
+ * hold, or what it cost when their check finished), they get ONE email for that step: the old and new price, truthfully,
+ * and a fresh 48-hour hold at the old price on their free check (lib/price-hold), so the link in the email charges it.
+ * Opted-in leads only, within 14 days of their check, never after they've bought, and never within a day of another
+ * email to them (PERSON_GAP_DAYS).
+ * ---------------------------------------------------------------------------------------------------------------- */
+
+export const PRICE_RISE_DAYS = 14;
+const RISE_TIERS: HeldTier[] = ["pro", "snapshot"];
+const RISE_NAMES: Record<HeldTier, { short: string; long: string }> = { pro: { short: "Pro", long: "Pro Report" }, snapshot: { short: "Snapshot", long: "Snapshot" } };
+
+/** "price_rise:pro:1": the step is where the new price sits on the ladder (0 = the starting price). Pure. */
+export const priceRiseKey = (tier: HeldTier, priceCents: number) => `price_rise:${tier}:${Math.round((priceCents - LADDER.start[tier]) / LADDER.STEP_CENTS)}`;
+
+export type PriceRise = { tier: HeldTier; key: string; oldCents: number; newCents: number };
+
+/** Which price-rise email is due for this lead now (Pro first), or null. Pure, so every rule is unit-tested. */
+export function duePriceRise(seen: Record<HeldTier, number>, live: Record<HeldTier, number>, sent: SentLog, now: number, checkedAt: number): PriceRise | null {
+  if (now < checkedAt || now - checkedAt >= PRICE_RISE_DAYS * D) return null;
+  if (now - Math.max(0, ...sent.values()) < PERSON_GAP_DAYS * D) return null;
+  for (const tier of RISE_TIERS) {
+    if (!(live[tier] > seen[tier])) continue;
+    const key = priceRiseKey(tier, live[tier]);
+    if (!sent.has(key)) return { tier, key, oldCents: seen[tier], newCents: live[tier] };
+  }
+  return null;
+}
+
+/** The prices a lead last saw: their newest hold, or the prices when their check finished. Pure. */
+export function lastSeenPrices(config: unknown, atCheck: Record<HeldTier, number>): Record<HeldTier, number> {
+  const newest = holdsOf(config).sort((a, b) => Date.parse(b.heldAt) - Date.parse(a.heldAt))[0];
+  return newest ? { ...newest.cents } : atCheck;
+}
+
+/** The email. Pure: states the old and new price and the new hold's real expiry, nothing else. */
+export function priceRiseEmail(rise: PriceRise, hold: PriceHold, x: { domain: string; resultsUrl: string; checkoutUrl: string }) {
+  const n = RISE_NAMES[rise.tier];
+  return {
+    subject: `The ${n.short} price just went up (yours is held for 48 hours)`,
+    text: `Hi,\n\nWhen you ran your free check on ${x.domain}, the ${n.long} was ${dollars(rise.oldCents)}. It's now ${dollars(rise.newCents)} for new orders: the early-buyer price goes up $${LADDER.STEP_CENTS / 100} after every ${LADDER.PER_SLOT} paid orders, and that step sold out.\n\nYour price is held: ${holdPrices(hold.cents)} until ${holdUntilUtc(hold.expiresAt)}. Check out from this link and you pay the held price automatically:\n${x.checkoutUrl}\n\nYour free check: ${x.resultsUrl}\n\nIf it's not for you, just ignore this. You won't hear from me about this price again.\n\n${sign}`,
+  };
+}
+
+async function runPriceRise(now: number, budget: { left: number }, slots: Slots) {
+  const db = await getDb();
+  const R = schema.reports;
+  const leads = await db
+    .select({ id: R.id, email: R.email, domain: R.domain, accessToken: R.accessToken, config: R.config, createdAt: R.createdAt, completedAt: R.completedAt })
+    .from(R)
+    .where(
+      and(
+        eq(R.kind, "teaser"),
+        eq(R.status, "complete"),
+        eq(R.marketingConsent, true),
+        isNotNull(R.email),
+        isNull(R.agencyId),
+        isNull(R.whiteLabel),
+        gte(R.createdAt, new Date(now - PRICE_RISE_DAYS * D)),
+      ),
+    )
+    .orderBy(desc(R.createdAt))
+    .limit(500);
+  const live = { snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents };
+  const seen = new Set<string>();
+  for (const r of leads) {
+    if (budget.left <= 0) return;
+    const ek = emailKey(r.email!);
+    if (seen.has(ek)) continue; // newest free check per person only
+    seen.add(ek);
+    const checkedAt = (r.completedAt ?? r.createdAt).getTime();
+    // Cheap test first: has a price gone above what they last saw (their newest hold, else the price at their check)?
+    const stored = holdsOf(r.config).length ? lastSeenPrices(r.config, live) : null;
+    if (stored && live.pro <= stored.pro && live.snapshot <= stored.snapshot) continue;
+    let last = stored;
+    if (!last) {
+      const then = await slotsAt(new Date(checkedAt));
+      last = { snapshot: then.snapshot.priceCents, pro: then.pro.priceCents };
+    }
+    const rise = duePriceRise(last, live, await sentLog(ek), now, checkedAt);
+    if (!rise) continue;
+    if (await hasPaid(r.email!)) continue;
+    const hold = newHold(rise.key, { snapshot: Math.min(last.snapshot, live.snapshot), pro: Math.min(last.pro, live.pro) }, now);
+    const mail = priceRiseEmail(rise, hold, {
+      domain: r.domain,
+      resultsUrl: `${appUrl}/t/${r.id}?t=${r.accessToken}`,
+      checkoutUrl: `${appUrl}/checkout?${new URLSearchParams({ tier: rise.tier, domain: r.domain, teaser: r.id, tt: r.accessToken })}`,
+    });
+    if (await sendMarketing(r.email!, mail.subject, mail.text)) {
+      await addHold(r.id, hold);
+      await markSent(ek, rise.key, r.id, now);
+      budget.left--;
+    }
+  }
+}
+
+/** One cron run: at most `max` emails, recovery first (warmest), then price rises, leads, buyers. */
 export async function runNurture(now = Date.now(), max = 40) {
   const budget = { left: max };
   const slots = await getSlots();
   await runRecovery(now, budget, slots);
+  await runPriceRise(now, budget, slots);
   await runLeads(now, budget, slots);
   await runBuyers(now, budget, slots);
   return { sent: max - budget.left };

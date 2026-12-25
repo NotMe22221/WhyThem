@@ -323,6 +323,8 @@ html[data-app="checkout"] .nav-secure { display: inline-flex; }
 html:not([data-ph]) .ph-bar { display: none; }
 html:not([data-ph="today"]) .ph-today,
 html:not([data-ph="after"]) .ph-after { display: none; }
+/* The launch deal line in the bar: only while the head script marks <html data-deal> (inside the deal's real window). */
+html:not([data-deal]) .ph-deal { display: none; }
 
 @media (forced-colors: active) {
   .input:focus-visible {

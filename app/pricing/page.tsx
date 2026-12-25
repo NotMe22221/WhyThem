@@ -10,6 +10,9 @@ import { promo } from "@/lib/promos";
 import { getSlots } from "@/lib/slots";
 import { dollars, LADDER, slotLine, type Slots } from "@/lib/ladder";
 import { Price } from "@/components/SlotPrice";
+import { PriceLadder } from "@/components/PriceLadder";
+import { ActivityLine } from "@/components/ActivityLine";
+import { DealBanner } from "@/components/PhDeal";
 import { whoAnswer } from "@/components/marketing/founder";
 import { INDEPENDENCE, ONE_LINER, abs, breadcrumbLd, faqLd, offersLd, pageMeta, ORG_ID } from "@/lib/seo";
 
@@ -27,6 +30,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const PRICING_FAQ: [string, string][] = [
   ["Why do prices go up?", "Early-buyer pricing: each report starts low and goes up $30 after every 10 sales, up to $500. The counter only moves on real paid orders, and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
+  [
+    "How do price holds and launch codes work?",
+    "Prices rise $30 after every 10 real paid orders; a free check with your email holds that day's Snapshot and Pro prices for you for 48 hours (never extended, and if a price rises later we may email you one fresh 48-hour hold at the price you saw), and a launch code works only until the expiry shown with it, which Stripe enforces.",
+  ],
   ["Is there a subscription?", "No. Every report is a one-time payment. You keep the report, and the Pro Report includes one free re-run between day 7 and day 60 so you can see what changed."],
   ["What's the difference between the Snapshot and the Pro Report?", "The Snapshot asks 30 buyer questions across 5 AI engines and gives you competitor share of voice, the pages AI cites, technical checks and a 30/60/90-day plan. The Pro Report asks 50 questions, with ChatGPT, Gemini and Perplexity answering each one 3 times, adds live web-search answers, an outreach list of the pages to get onto with drafted pitches, a fact-check of what AI says about you, a fix kit and a free re-run."],
   ["Can I check again after my re-run?", "Yes. From 7 days after any paid report or re-run, you can run it again for $39: the same questions and competitors, compared with your newest run, with clear changes marked apart from normal variation. You can also get one free by giving a friend 20% off their first report."],
@@ -98,7 +105,13 @@ export default function Pricing() {
         </p>
       </header>
 
-      <div className="mt-12">
+      <div className="mt-10 space-y-4">
+        <ActivityLine />
+        <DealBanner />
+        <PriceLadder />
+      </div>
+
+      <div className="mt-8">
         <h2 className="sr-only">Plans</h2>
         <PricingCards />
       </div>

@@ -9,6 +9,7 @@ import { POSTAL_ADDRESS } from "@/lib/site";
 import { signFor, signingReady } from "@/lib/session";
 import { compareRuns, scopeLine, type RunLike } from "@/lib/compare";
 import { hasRerun, rerunWindow } from "@/lib/rerun";
+import { ensureCheckHold, heldOrLive, holdPrices, holdUntilUtc } from "@/lib/price-hold";
 
 async function logEmail(name: "email_sent" | "email_failed" | "email_skipped", to: string, subject: string, error?: string) {
   try {
@@ -114,6 +115,13 @@ export async function sendReportReady(reportId: string) {
       brands?: { name: string; mentionRate: number; isTarget?: boolean }[];
     } | null;
     const slots = await getSlots();
+    // The free check's 48-hour price hold (created once, here or on the result page; never extended).
+    const hold = await ensureCheckHold(r).catch((e) => {
+      console.error("[hold]", e);
+      return null;
+    });
+    const held = hold && Date.parse(hold.expiresAt) > Date.now() ? heldOrLive(hold, { snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents }) : null;
+    const holdLine = held && hold ? `\n\nYour price is held: ${holdPrices(held)} until ${holdUntilUtc(hold.expiresAt)}, even if the early-buyer price goes up meanwhile. The link below charges it automatically.` : "";
     const total = m?.overall?.answersTotal ?? 0;
     const mine = Math.round((m?.overall?.mentionRate ?? 0) * total);
     const rivals = (m?.brands ?? []).filter((b) => !b.isTarget).slice(0, 3);
@@ -127,7 +135,7 @@ export async function sendReportReady(reportId: string) {
     await send(
       r.email,
       subject,
-      `Hi,\n\nWe asked ChatGPT and Perplexity ${m?.overall?.promptsTotal ?? 5} questions your buyers ask. ${name} came up in ${mine} of ${total} answers.\n\n${lines ? `Who came up instead:\n${lines}\n\n` : ""}${fixes ? `Where we'd start:\n${fixes}\n\n` : ""}Your results: ${url}\n\nThis was a quick check. The full report asks 50 questions across ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude (the first three asked 3 times each), lists the exact pages AI reads before recommending ${top?.name ?? "your competitors"}, and gives you a ranked fix plan with ready-to-paste copy.\n\nGet it here (one-time ${dollars(slots.pro.priceCents)}${slotLine(slots.pro) ? `, early-buyer price: ${slotLine(slots.pro)}` : ""}, 7-day money-back guarantee): ${checkout}\n\nQuestions? Just reply.\n\n— ${env.FOUNDER_NAME}`,
+      `Hi,\n\nWe asked ChatGPT and Perplexity ${m?.overall?.promptsTotal ?? 5} questions your buyers ask. ${name} came up in ${mine} of ${total} answers.\n\n${lines ? `Who came up instead:\n${lines}\n\n` : ""}${fixes ? `Where we'd start:\n${fixes}\n\n` : ""}Your results: ${url}\n\nThis was a quick check. The full report asks 50 questions across ChatGPT, Gemini, Google AI Overviews, Perplexity and Claude (the first three asked 3 times each), lists the exact pages AI reads before recommending ${top?.name ?? "your competitors"}, and gives you a ranked fix plan with ready-to-paste copy.${holdLine}\n\nGet it here (one-time ${dollars(held?.pro ?? slots.pro.priceCents)}${!held && slotLine(slots.pro) ? `, early-buyer price: ${slotLine(slots.pro)}` : ""}, 7-day money-back guarantee): ${checkout}\n\nQuestions? Just reply.\n\n— ${env.FOUNDER_NAME}`,
     );
   } else if (r.source === "rerun" && r.parentReportId) {
     const [prev] = await db.select().from(schema.reports).where(eq(schema.reports.id, r.parentReportId));

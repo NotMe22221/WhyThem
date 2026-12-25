@@ -3,8 +3,9 @@ import { Price, SlotNote } from "@/components/SlotPrice";
 import { GUARANTEE } from "@/lib/guarantee";
 import { OFFER, PROOF } from "@/lib/offer-copy";
 import { ArrowRightIcon, CheckIcon, LockIcon } from "@/components/ui/icons";
+import { dollars } from "@/lib/ladder";
 
-export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { id: string; token: string } }) {
+export function PricingCards({ domain, teaser, held }: { domain?: string; teaser?: { id: string; token: string }; held?: { snapshot: number; pro: number } | null }) {
   const q = (tier: string, extra?: Record<string, string>) => {
     const p = new URLSearchParams({ tier, ...extra });
     if (domain) p.set("domain", domain);
@@ -19,8 +20,8 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
       <div className="grid gap-4 lg:grid-cols-3 lg:items-stretch">
         <Card
           name="Snapshot"
-          price={<Price tier="snapshot" />}
-          note={<SlotNote tier="snapshot" className="mt-1.5 text-[13px] font-medium text-accent" />}
+          price={held ? dollars(held.snapshot) : <Price tier="snapshot" />}
+          note={held ? <p className="mt-1.5 text-[13px] font-medium text-accent">Your held price</p> : <SlotNote tier="snapshot" className="mt-1.5 text-[13px] font-medium text-accent" />}
           tagline="Where you stand today."
           items={[OFFER.snapshot, "Competitor share of voice", "Map of the pages AI cites", "Technical checks", "30/60/90-day plan"]}
           href={q("snapshot")}
@@ -29,8 +30,8 @@ export function PricingCards({ domain, teaser }: { domain?: string; teaser?: { i
         <Card
           featured
           name="Pro Report"
-          price={<Price tier="pro" />}
-          note={<SlotNote tier="pro" className="mt-1.5 text-[13px] font-medium text-accent" />}
+          price={held ? dollars(held.pro) : <Price tier="pro" />}
+          note={held ? <p className="mt-1.5 text-[13px] font-medium text-accent">Your held price</p> : <SlotNote tier="pro" className="mt-1.5 text-[13px] font-medium text-accent" />}
           tagline="Everything you need to win the answer."
           items={[
             OFFER.pro,

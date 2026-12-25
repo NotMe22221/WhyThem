@@ -19,6 +19,7 @@ import { GUARANTEE } from "@/lib/guarantee";
 import { dfyBlockMessage, dfyUpgradeFor, dfyUpgradePriceCents, isDfyUpgrade } from "@/lib/dfy-upgrade";
 import { fulfilWithoutStripe, startDevDfyUpgrade } from "@/lib/fulfill";
 import { FRIEND_COOKIE, friendQuote } from "@/lib/friend-referral";
+import { heldPriceFor, verifiedHold } from "@/lib/price-hold";
 import { rerunCheckout } from "./rerun";
 
 const ReportBody = z.object({
@@ -36,6 +37,9 @@ const ReportBody = z.object({
   priceToken: z.string().max(300).optional(),
   /** The friend discount the page showed (0 for none). Must equal the server's, or the buyer is asked to review the total. */
   friendCents: z.number().int().min(0).max(1_000_000).optional(),
+  /** The free check this checkout started from: its 48-hour price hold applies (checked here, never trusted). */
+  teaserId: z.string().max(64).optional(),
+  teaserToken: z.string().max(200).optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
@@ -124,7 +128,12 @@ export async function POST(req: NextRequest) {
   const [slots, recent] = await Promise.all([liveSlots(), recentSlots()]);
   const dfy = !!p.data.dfy && p.data.tier === "pro" && !up;
   const product = dfy ? "dfy" : p.data.tier;
-  const baseCents = honouredPriceCents(shownPriceCents(p.data.priceToken, product), recent[product].priceCents, slots[product].priceCents);
+  const honoured = honouredPriceCents(shownPriceCents(p.data.priceToken, product), recent[product].priceCents, slots[product].priceCents);
+  // A personal 48-hour price hold from the buyer's free check (lib/price-hold): charged only when it's lower, unexpired,
+  // and the teaser's owner token and website match. Never for done-for-you or upgrades.
+  const hold = up || dfy ? null : await verifiedHold({ teaserId: p.data.teaserId, teaserToken: p.data.teaserToken, domain: r.domain });
+  const heldCents = heldPriceFor(hold, product, honoured);
+  const baseCents = heldCents ?? honoured;
   const credit = up ? await upgradeCreditCents(up, baseCents) : 0;
   // Friend referral (wt_friend): 20% off the base price of a first Snapshot or Pro Report, never on Done-for-you,
   // upgrades or the re-run add-on. The same function priced the quote the page showed, so the totals match.
@@ -174,6 +183,8 @@ export async function POST(req: NextRequest) {
         prompts: prompts.map((x) => ({ text: x.text.trim(), intent: x.intent })),
         competitors,
         ...(up ? { upgradeFrom: up.id, creditCents: credit } : {}),
+        // Charged a held price: what new orders cost at that moment is kept for the record (revenue is amountCents as always).
+        ...(heldCents != null ? { heldPrice: true, heldFrom: p.data.teaserId, liveCents: slots[product].priceCents } : {}),
         ...(friendCents ? { friendRef: friend.code, friendDiscountCents: friendCents } : {}),
         ...(agencyRef ? { ref: agencyRef } : {}),
       },
@@ -197,7 +208,7 @@ export async function POST(req: NextRequest) {
           lineItem(
             `WhyThem ${tier.name} — ${r.domain}`,
             baseCents - friendCents,
-            friendCents ? `One-time AI search visibility report, with your friend's 20% discount (−${dollars(friendCents)}). No subscription.` : "One-time AI search visibility report. No subscription.",
+            `One-time AI search visibility report${heldCents != null ? `, at the ${dollars(heldCents)} price held from your free check` : ""}${friendCents ? `, with your friend's 20% discount (−${dollars(friendCents)})` : ""}. No subscription.`,
           ),
         ];
   if (withRerun) items.push(lineItem("Re-run with before/after comparison (day 7–60)", TIERS.rerun.priceCents));
@@ -216,7 +227,7 @@ export async function POST(req: NextRequest) {
     ...(friendCents ? { after_expiration: { recovery: { enabled: true, allow_promotion_codes: false } } } : {}),
     success_url: `${appUrl}/r/${r.id}?t=${r.accessToken}&paid=1`,
     // Backing out of Stripe reopens the same draft (questions, competitors, email) on the pay step.
-    cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}&draft=${r.id}&dt=${encodeURIComponent(r.accessToken)}${dfy ? "&dfy=1" : ""}`,
+    cancel_url: `${appUrl}/checkout?tier=${p.data.tier}&domain=${encodeURIComponent(r.domain)}&draft=${r.id}&dt=${encodeURIComponent(r.accessToken)}${dfy ? "&dfy=1" : ""}${p.data.teaserId && p.data.teaserToken ? `&teaser=${encodeURIComponent(p.data.teaserId)}&tt=${encodeURIComponent(p.data.teaserToken)}` : ""}`,
     });
   } catch (err) {
     const e = describeStripeError(err);

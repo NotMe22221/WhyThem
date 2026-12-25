@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/lib/env";
+import { LAUNCH_DEAL, PROMOS } from "@/lib/promos";
 
 /** Public contact details (footer, legal pages, marketing emails). Set SUPPORT_EMAIL and POSTAL_ADDRESS in the environment. */
 const from = env.EMAIL_FROM.match(/<([^>]+)>/)?.[1] ?? env.EMAIL_FROM;
@@ -48,9 +49,13 @@ export const PH_DISMISS_KEY = "wt_ph_dismissed";
  * Head script: marks <html data-ph="today|after"> before first paint when the bar should show (inside the window, not
  * dismissed), so the bar takes its space from the start and shows the right line. Mirrors phPhase().
  */
-export function phHeadScript(w: PhWindow = PH_WINDOW): string {
+export function phHeadScript(w: PhWindow = PH_WINDOW, deal: { startsAt?: string; expiresAt?: string } | undefined = PROMOS.find((p) => p.code === LAUNCH_DEAL)): string {
   const a = Date.parse(w.start);
   const d = Date.parse(w.dayEnd);
   const b = Date.parse(w.end);
-  return `try{var n=Date.now();if(n>=${a}&&n<${b}&&!localStorage.getItem(${JSON.stringify(PH_DISMISS_KEY)}))document.documentElement.setAttribute("data-ph",n<${d}?"today":"after")}catch(e){}`;
+  // The launch deal line shows only inside the deal's own window (mirrors dealLive in lib/promos.ts).
+  const ds = deal?.startsAt ? Date.parse(deal.startsAt) : NaN;
+  const de = deal?.expiresAt ? Date.parse(deal.expiresAt) : NaN;
+  const dealPart = Number.isFinite(ds) && Number.isFinite(de) ? `if(n>=${ds}&&n<${de})h.setAttribute("data-deal","");` : "";
+  return `try{var n=Date.now(),h=document.documentElement;if(n>=${a}&&n<${b}&&!localStorage.getItem(${JSON.stringify(PH_DISMISS_KEY)})){h.setAttribute("data-ph",n<${d}?"today":"after");${dealPart}}}catch(e){}`;
 }

@@ -1,5 +1,6 @@
 "use client";
 import { CloseIcon } from "@/components/ui/icons";
+import { DealInBar } from "@/components/PhDeal";
 
 const DISMISS_KEY = "wt_ph_dismissed"; // = PH_DISMISS_KEY in lib/site.ts (server-only, so not imported here)
 
@@ -7,7 +8,8 @@ const DISMISS_KEY = "wt_ph_dismissed"; // = PH_DISMISS_KEY in lib/site.ts (serve
  * Launch bar. Rendered only when PRODUCT_HUNT_URL is set; hidden by CSS unless the head script marked
  * <html data-ph> (inside PH_WINDOW and not dismissed). data-ph="today" shows the launch-day line, "after" the dated one
  * (the launch day is over, so "live today" would no longer be true). It carries "site-chrome", so white-label pages
- * hide it too. No vote counts and no upvote ask: just where to find us and talk to us.
+ * hide it too. No vote counts and no upvote ask: just where to find us and talk to us. During the launch deal's real
+ * window (lib/promos.ts HUNTED) the head script also sets <html data-deal>, which shows the deal with its real expiry.
  */
 export function LaunchBar({ url }: { url: string }) {
   function dismiss() {
@@ -26,6 +28,7 @@ export function LaunchBar({ url }: { url: string }) {
           <a href={url} target="_blank" rel="noopener" className="font-medium text-foreground underline decoration-line-strong underline-offset-4 hover:decoration-foreground">
             Questions and feedback welcome there.
           </a>
+          <DealInBar />
         </p>
         <button type="button" onClick={dismiss} aria-label="Dismiss" className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-muted hover:bg-stone-100 hover:text-foreground">
           <CloseIcon size={16} />
