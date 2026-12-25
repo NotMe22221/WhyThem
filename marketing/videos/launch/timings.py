@@ -5,14 +5,16 @@ Reads audio/vo*.mp3 durations (ffprobe) and audio/words.json, applies a small te
 lays the lines out with short gaps, and writes:
   timings.json  (used by mix.sh and the SRT writer)
   timings.js    (window.TIMINGS for the film HTML)
-  whythem-launch-film[-evergreen].srt/.vtt, whythem-cut30[-evergreen].srt/.vtt, whythem-cut15.srt/.vtt
+  whythem-launch-film-evergreen.srt/.vtt, whythem-cut30-evergreen.srt/.vtt, whythem-cut15.srt/.vtt
       (sidecar captions for YouTube / LinkedIn / the homepage <video> <track>)
 Each timeline gets its own entry:
-  launch / evergreen          the full film (with / without the $99 line)
-  cut30_launch / cut30_evergreen   ~30 s cut-down: vo1, vo5, vo6, vo8a|vo8b, vo9
-  cut15                       ~16 s cut-down: vo1, vo5, vo8b, silent end card
+  evergreen                   the full film; the price beat is vo8c ("Early buyers pay less. The price goes up every
+                              ten sales… so start with a free check today."): it names no price, so it never goes stale
+  cut30_evergreen             ~31 s cut-down: vo1, vo5, vo6, vo8c, vo9
+  cut15                       ~16 s cut-down: vo1, vo5, vo8b ("Start with a free check. It takes 60 seconds."), end card
+(The old "launch" timelines quoted a dated launch price (vo8a) and were retired with the slot pricing.)
 Every timeline also carries "caps": short 2-6 word phrase chunks with word timings, for burned-in captions
-(the film's ?captions=1 mode). Re-running is deterministic: launch/evergreen come out exactly as before.
+(the film's ?captions=1 mode). Re-running is deterministic.
 """
 import json, os, subprocess
 
@@ -29,22 +31,20 @@ TEXT = {
     "vo5": "You see who AI recommends instead of you, how often, and the exact pages it reads before it decides.",
     "vo6": "Then you get a ranked fix plan, drafted pages and pitches… and a re-run to prove it worked.",
     "vo7": "Every number links to the raw answer behind it. One payment. No subscription.",
-    "vo8a": "Start with a free check in 60 seconds. The Pro Report is $99 until January 15.",
+    "vo8c": "Early buyers pay less. The price goes up every ten sales… so start with a free check today.",
     "vo8b": "Start with a free check. It takes 60 seconds.",
     "vo9": "WhyThem. See who AI recommends instead of you… and what to fix.",
 }
 VARIANTS = {
-    "launch": ["vo1", "vo2", "vo3", "vo4", "vo5", "vo6", "vo7", "vo8a", "vo9"],
-    "evergreen": ["vo1", "vo2", "vo3", "vo4", "vo5", "vo6", "vo7", "vo8b", "vo9"],
-    "cut30_launch": ["vo1", "vo5", "vo6", "vo8a", "vo9"],
-    "cut30_evergreen": ["vo1", "vo5", "vo6", "vo8b", "vo9"],
+    "evergreen": ["vo1", "vo2", "vo3", "vo4", "vo5", "vo6", "vo7", "vo8c", "vo9"],
+    "cut30_evergreen": ["vo1", "vo5", "vo6", "vo8c", "vo9"],
     "cut15": ["vo1", "vo5", "vo8b"],
 }
-# The 15 s cut has no sign-off line: the end card comes up over "It takes 60 seconds" and holds a beat.
-HOLD = {"cut15": 1.1}
+# The 15 s cut has no sign-off line: after the press the running check shows, then the end card comes up over
+# "It takes 60 seconds" and holds a beat.
+HOLD = {"cut15": 1.3}
 # Sidecar caption files (next to the videos), per timeline.
-SIDECAR = {"launch": "whythem-launch-film", "evergreen": "whythem-launch-film-evergreen",
-           "cut30_launch": "whythem-cut30", "cut30_evergreen": "whythem-cut30-evergreen", "cut15": "whythem-cut15"}
+SIDECAR = {"evergreen": "whythem-launch-film-evergreen", "cut30_evergreen": "whythem-cut30-evergreen", "cut15": "whythem-cut15"}
 
 
 def duration(path):
@@ -52,6 +52,8 @@ def duration(path):
 
 
 words = json.load(open(os.path.join(HERE, "audio", "words.json")))
+# vo8c came later, with its own word file ([{text, start, end}]); "sales..." is written with the ellipsis the rest use.
+words["vo8c"] = [[w["text"].replace("...", "…"), w["start"], w["end"]] for w in json.load(open(os.path.join(HERE, "audio", "vo8c.words.json")))]
 
 
 def build(ids, end_hold=END_HOLD):
@@ -61,7 +63,7 @@ def build(ids, end_hold=END_HOLD):
             t += GAP + (0.1 if vid == "vo9" else 0)  # a breath before the sign-off
         d = duration(os.path.join(HERE, "audio", f"{vid}.mp3")) / TEMPO
         ws = [[w, round(t + s / TEMPO, 3), round(t + e / TEMPO, 3)] for w, s, e in words[vid]]
-        # The scene for a line is keyed by its role, so vo8a/vo8b both drive the "offer" scene.
+        # The scene for a line is keyed by its role, so vo8b/vo8c both drive the "offer" scene.
         lines.append({"id": vid, "role": "vo8" if vid.startswith("vo8") else vid, "file": f"audio/{vid}.mp3", "start": round(t, 3), "end": round(t + d, 3), "words": ws, "text": TEXT[vid]})
         t += d
     return {"lines": lines, "duration": round(t + end_hold, 2)}
@@ -85,17 +87,22 @@ out = {"tempo": TEMPO}
 for name, ids in VARIANTS.items():
     tl = build(ids, HOLD.get(name, END_HOLD))
     L = {l["role"]: l for l in tl["lines"]}
-    # Moments shared by the picture and the sound (UI clicks): plan ticks and the free-check button press.
-    # The film reads the last click as the button press and the first three (when vo6 is in the cut) as the plan ticks.
-    tl["clicks"] = [
-        round(word_start(L["vo6"], "ranked"), 3),
-        round(word_start(L["vo6"], "plan"), 3),
-        round(word_start(L["vo6"], "drafted"), 3),
-    ] if "vo6" in L else []
-    if "vo9" in L:
-        tl["clicks"].append(round(word_start(L["vo8"], "seconds") + 0.25, 3))
-    else:  # no sign-off: press right after "free check." so the end card can follow during "It takes 60 seconds."
-        tl["clicks"].append(round(word_end(L["vo8"], "check") + 0.15, 3))
+    # Moments shared by the picture and the sound (UI clicks), by name for the film and as a list for the mixer:
+    # "Open in your plan" on "plan", two plan ticks on "drafted" and "pitches", the number in the report on "links",
+    # and the free-check button press.
+    m = {}
+    if "vo6" in L:
+        m["plan"] = round(word_start(L["vo6"], "plan"), 3)
+        m["tick1"] = round(word_start(L["vo6"], "drafted") + 0.05, 3)
+        m["tick2"] = round(word_start(L["vo6"], "pitches") + 0.05, 3)
+    if "vo7" in L:
+        m["num"] = round(word_start(L["vo7"], "links"), 3)
+    if L["vo8"]["id"] == "vo8c":  # "…so start with a free check today.": the press lands on "today"
+        m["press"] = round(word_start(L["vo8"], "today") + 0.1, 3)
+    else:  # vo8b, no sign-off: press right after "free check." so the end card can follow during "It takes 60 seconds."
+        m["press"] = round(word_end(L["vo8"], "check") + 0.15, 3)
+    tl["marks"] = m
+    tl["clicks"] = sorted(m.values())
     out[name] = tl
 
 # Words a caption line should not end on: function words, and the adjectives of this script ("a free | check").
@@ -215,4 +222,4 @@ for name in VARIANTS:
             f.write(f"{i}\n{ts(a, '.')} --> {ts(b, '.')}\n{text}\n\n")
 
 for name in VARIANTS:
-    print(name, "duration", out[name]["duration"], "lines", [(l["id"], l["start"], l["end"]) for l in out[name]["lines"]], "clicks", out[name]["clicks"])
+    print(name, "duration", out[name]["duration"], "lines", [(l["id"], l["start"], l["end"]) for l in out[name]["lines"]], "marks", out[name]["marks"])

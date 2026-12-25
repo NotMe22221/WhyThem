@@ -2,11 +2,11 @@
 """Mix the launch film soundtrack and mux it onto a rendered (silent) video.
 
   python3 mix.py <timeline> <silent.mp4> <out.mp4>
-  timeline: launch | evergreen | cut30_launch | cut30_evergreen | cut15   (keys of timings.json, from timings.py)
+  timeline: evergreen | cut30_evergreen | cut15   (keys of timings.json, from timings.py)
 
 - Voiceover lines placed at their timeline starts (same TEMPO as timings.py), so picture and words line up.
 - Music bed trimmed to the film, faded in/out, sitting ~19 dB under the voice and ducked further while she speaks.
-- Soft UI clicks on the plan ticks and the free-check button press (timeline "clicks").
+- Soft UI clicks on the on-screen clicks: "Open in your plan", the plan ticks, the number, the free-check button (timeline "clicks").
 - Measured, then one static gain to -14 LUFS integrated with a -1.5 dBFS peak limiter (YouTube/Instagram/TikTok/LinkedIn normalise near there).
 """
 import json, os, subprocess, sys

@@ -57,14 +57,11 @@
 /* ===================== engine ===================== */
 const qs = new URLSearchParams(location.search);
 const AR = qs.get('ar') || '16x9', TALL = AR === '9x16', SQ = AR === '1x1', TOUCH = TALL || SQ;
-// ?cut=30|15 plays a cut-down timeline (launch/timings.py); the 15 s cut is always the evergreen offer.
+// ?cut=30|15 plays a cut-down timeline (launch/timings.py). Every timeline is evergreen: no price amount is ever shown.
 const CUT = ['30', '15'].includes(qs.get('cut')) ? qs.get('cut') : null, FULL = !CUT;
-// Evergreen is the default. The 'launch' offer (vo8a: "$99 until January 15") is retired since the pricing change;
-// it stays reachable only with an explicit ?offer=launch for reference.
-const OFFER = CUT !== '15' && qs.get('offer') === 'launch' ? 'launch' : 'evergreen';
 const CAPS = qs.get('captions') === '1';   // burned-in captions
 const W = TALL || SQ ? 1080 : 1920, H = TALL ? 1920 : 1080;
-const TL = window.TIMINGS[CUT === '30' ? `cut30_${OFFER}` : CUT === '15' ? 'cut15' : OFFER];
+const TL = window.TIMINGS[CUT === '30' ? 'cut30_evergreen' : CUT === '15' ? 'cut15' : 'evergreen'];
 /** per-format value: 16:9, 9:16, 1:1 */
 const pick = (wide, tall, sq) => SQ ? sq : TALL ? tall : wide;
 const FILM = { duration: TL.duration, fps: 30, loop: false, W, H };
@@ -99,9 +96,7 @@ const wd = (r, word, which = 1, nth = 0) => {
   const w = hits[nth] ?? ws.filter(x => norm(x[0]).startsWith(k))[nth];
   if (!w) throw new Error(`word ${word} not in ${r}`); return w[which];
 };
-const CLICKS = TL.clicks;
-const PCL = HAS('vo6') ? CLICKS.slice(0, 3) : [FAR, FAR + 1, FAR + 2];   // plan ticks
-const BCL = CLICKS[CLICKS.length - 1];                                     // free-check button press
+const CLICKS = TL.clicks;   // every on-screen click (named in TL.marks)
 
 /* ===================== layout ===================== */
 const K = pick(1, 1.18, 1.08);
@@ -158,11 +153,14 @@ const chips = ENGINES.map(([t]) => el('div', 'chip', t, dom, `font-size:${pick(4
 const s4fine = el('div', 't', TOUCH ? 'Live answers with web search on<br>Independent tool, not affiliated with any AI provider' : 'Live answers with web search on · Independent tool, not affiliated with any AI provider', dom, `font:500 ${pick(19, 22, 19)}px var(--mono);color:var(--muted);white-space:nowrap;letter-spacing:.02em;text-align:center;line-height:1.5`);
 
 /* ===================== S5–S8: the real product ===================== */
+// Fresh captures of the live UI (launch/capture.cjs): every price, slot count and hold deadline is blurred and the
+// lines that quote a moving price are hidden, so the film never freezes a price that changes with real sales.
 const M = TOUCH ? window.META_M : window.META, PWC = M.pw;
 const U = (...rs) => { const x = Math.min(...rs.map(r => r.x)), y = Math.min(...rs.map(r => r.y)); return { x, y, w: Math.max(...rs.map(r => r.x + r.w)) - x, h: Math.max(...rs.map(r => r.y + r.h)) - y }; };
 const C = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const R = (x, y, w, h) => ({ x, y, w, h });
-const yr = (r, pad = 40) => R(0, r.y - pad, PWC, r.h + 2 * pad);
+const pad = (r, p) => R(r.x - p, r.y - p, r.w + 2 * p, r.h + 2 * p);
+const yr = (r, p = 40) => R(0, r.y - p, PWC, r.h + 2 * p);
 const WIN = pick({ x: 150, y: 176, w: 1620, h: 1000, bar: 56, r: 18 }, { x: 110, y: 470, w: 860, h: 1380, bar: 86, r: 56 }, { x: 190, y: 236, w: 700, h: 900, bar: 72, r: 44 });
 const VW = WIN.w, VH = Math.min(WIN.h - WIN.bar, H - WIN.y - WIN.bar);
 const ZMIN = TOUCH ? VW / PWC : 1.0, ZMAX = TOUCH ? VW / PWC : 2.0, DRIFT = 1.02;
@@ -182,7 +180,7 @@ const imgs = [];
 const PAGES = {};
 function page(key, a, b, u) { const p = el('div', 'page', '', view, `width:${PWC}px`); PAGES[key] = { el: p, a, b, url: u }; return p; }
 function img(p, shot) { return shot.parts.map(pt => { const i = el('img', '', null, p, `top:${pt.y}px;height:${pt.h}px;width:${PWC}px`); i.src = 'launch/' + pt.src; imgs.push(i); return i; }); }
-const fitW = r => ({ x: r.x, y: r.y, w: Math.min(r.w, PWC - r.x - 6), h: r.h });
+const fitW = r => ({ x: Math.max(2, r.x), y: r.y, w: Math.min(r.w, PWC - Math.max(2, r.x) - 4), h: r.h });
 function box(p, r, css) { return el('div', 'ov', '', p, `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;${css}`); }
 function outline(p, r, color, rx = 10, sw = 3) {
   r = fitW(r);
@@ -191,37 +189,61 @@ function outline(p, r, color, rx = 10, sw = 3) {
   s.innerHTML = `<svg class="ol" width="${r.w}" height="${r.h}" style="left:0;top:0"><rect x="0" y="0" width="${r.w}" height="${r.h}" rx="${rx}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-dasharray="${per} ${per}" stroke-dashoffset="${per}"/></svg>`;
   const rect = s.querySelector('rect'); rect.per = per; return rect;
 }
+const draw = (ol, t, a, d = 0.5) => { ol.style.strokeDashoffset = ol.per * (1 - E.inOutCubic(range(t, a, a + d))); };
 function ripple(p, pt) { return box(p, { x: pt.x - 30, y: pt.y - 30, w: 60, h: 60 }, 'border:3px solid var(--accent);border-radius:50%;opacity:0'); }
+const rip = (r, t, a, grow = .9) => { const q = range(t, a, a + .45); r.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; r.style.transform = `scale(${.2 + E.outCubic(q) * grow})`; };
 
-// A cut leaves scenes out: their times become FAR, so their pages and overlays never show.
+// Scene times, all keyed to words in the voiceover (launch/timings.py). A cut leaves scenes out: their times become
+// FAR, so their pages and overlays never show.
+const MK = TL.marks, V8C = LN.vo8.id === 'vo8c';   // vo8c: the early-buyer price line; vo8b (cut15): free check only
 const T5 = S('vo5'), T6 = HAS('vo6') ? S('vo6') : FAR, T7 = HAS('vo7') ? S('vo7') : FAR, T8 = S('vo8'), T9 = HAS('vo9') ? S('vo9') : FAR;
-const tExact = wd('vo5', 'exact', 1) - 0.15, tOne = HAS('vo7') ? wd('vo7', 'One', 1) - 0.15 : FAR;
-const REP_END = HAS('vo6') ? T6 : T8, PLAN_END = HAS('vo7') ? T7 : T8;   // where the report / plan scenes hand over
-const WIN_IN = FULL ? T5 - 0.6 : T5 - 0.25, WIN_OUT = HAS('vo9') ? T9 - 0.15 : BCL + 0.4;
+const tHow = wd('vo5', 'how', 1) - 0.06, tExact = wd('vo5', 'exact', 1) - 0.15;
+const CL_PLAN = MK.plan ?? FAR, CL_T1 = MK.tick1 ?? FAR, CL_T2 = MK.tick2 ?? FAR, CL_NUM = MK.num ?? FAR, BCL = MK.press;
+const tPlan = HAS('vo6') ? CL_PLAN + 0.3 : FAR, tRerun = HAS('vo6') ? wd('vo6', 'and', 1, 1) - 0.05 : FAR;
+const tRaw = HAS('vo7') ? CL_NUM + 0.4 : FAR, tOne = HAS('vo7') ? wd('vo7', 'One', 1) - 0.15 : FAR;
+const tThe = V8C ? wd('vo8', 'The', 1) - 0.1 : FAR, tSo = V8C ? wd('vo8', 'so', 1) - 0.2 : FAR;
+const REP_END = HAS('vo6') ? T6 : T8, PLAN_END = HAS('vo7') ? T7 : T8;
+const WIN_IN = FULL ? T5 - 0.6 : T5 - 0.25;
+const tHome = V8C ? tSo : T8, tRun = BCL + 0.22;
+// after the press: the check running, then (with the sign-off) the result with its 48-hour price hold
+const tHold = HAS('vo9') ? BCL + 1.0 : FAR, WIN_OUT = HAS('vo9') ? T9 + 1.0 : BCL + 0.95;
+const tPrice = HAS('vo7') ? tOne : V8C ? T8 : FAR;
+const LASTP = HAS('vo9') ? 'hold' : 'run';
 
 // check result: bars wipe in (real empty -> real filled capture), "you" outlined
-const pCheck = page('check', WIN_IN, tExact, 'whythem.dev/t/3f9c2a'); img(pCheck, M.check.empty);
+const pCheck = page('check', WIN_IN, tHow, 'whythem.dev/t/3f9c2a'); img(pCheck, M.check.empty);
 const barWipes = M.check.rows.map(r => ({ r, im: img(pCheck, M.check.shot)[0] }));
 const youCheck = M.check.rows.find(r => r.you).row;
 const olCheck = outline(pCheck, { x: youCheck.x - 12, y: youCheck.y - 8, w: youCheck.w + 24, h: youCheck.h + 16 }, '#C62828', 8);
+// report top: the scorecard's lead sentence (the questions that don't name you) and its numbers
+const pTop = page('rtop', tHow, tExact, 'whythem.dev/r/a539a0'); img(pTop, M.rtop.shot);
+const olLead = outline(pTop, pad(M.rtop.lead, 10), '#0F766E', 12);
 // report: the pages AI reads
-const pRep = page('report', tExact, REP_END, 'whythem.dev/r/a539a0'); img(pRep, M.report.shot);
-const srcMarks = M.report.srcRows.slice(0, 3).map(fitW).map(r => ({ tint: box(pRep, r, 'background:rgba(15,118,110,.08);opacity:0'), bar: box(pRep, { x: r.x, y: r.y + 8, w: 4, h: r.h - 16 }, 'background:var(--accent);border-radius:4px;transform-origin:50% 0') }));
-// plan: tick three tasks (real captures of each state)
-const pPlan = page('plan', T6, PLAN_END, 'whythem.dev/p/a539a0'); const planImgs = M.plan.states.map(st => img(pPlan, st));
-const ripChecks = M.plan.checks.slice(0, 3).map(c => ripple(pPlan, C(c)));
-// raw answers
-const pAns = page('answers', T7, tOne, 'whythem.dev/r/a539a0/answers'); img(pAns, M.answers.shot);
-// pricing
-// evergreen timelines use the captures with the dated launch-offer lines hidden (capture.cjs: home-eg, pricing-eg)
-const EG = OFFER === 'evergreen';
-const SHOT_PRICE = EG && M.pricing.shotEg ? M.pricing.shotEg : M.pricing.shot, CARDS = EG && M.pricing.cardsEg ? M.pricing.cardsEg : M.pricing.cards;
-const SHOT_HOME = EG && M.home.shotEg ? M.home.shotEg : M.home.shot;
-const pPrice = page('pricing', tOne, T8, 'whythem.dev/pricing'); img(pPrice, SHOT_PRICE);
-const proCard = CARDS.find(c => c.t.includes('Pro'));
+const pSrc = page('sources', tExact, REP_END, 'whythem.dev/r/a539a0#sources'); img(pSrc, M.sources.shot);
+const srcMarks = M.sources.rows.slice(0, 3).map(fitW).map(r => ({ tint: box(pSrc, r, 'background:rgba(15,118,110,.08);opacity:0'), bar: box(pSrc, { x: r.x, y: r.y + 8, w: 4, h: r.h - 16 }, 'background:var(--accent);border-radius:4px;transform-origin:50% 0') }));
+// Start here this week -> "Open in your plan"
+const pStart = page('start', T6, tPlan, 'whythem.dev/r/a539a0#start-here'); img(pStart, M.rtop.shot);
+const olStart = outline(pStart, pad(M.rtop.cards[0], 4), '#0F766E', 14);
+const ripOpen = ripple(pStart, C(M.rtop.open));
+// action plan: two tasks ticked (real captures of each state)
+const pPlan = page('plan', tPlan, tRerun, 'whythem.dev/p/a539a0'); const planImgs = M.plan.states.map(st => img(pPlan, st));
+const ripChecks = [1, 2].map(i => ripple(pPlan, C(M.plan.checks[i])));
+// the re-run: before -> after
+const pChg = page('changes', tRerun, PLAN_END, 'whythem.dev/r/47c80a'); img(pChg, M.changes.shot);
+const olChg = outline(pChg, pad(M.changes.kpis, 8), '#0F766E', 16);
+// a number in the report -> the raw answers behind it
+const pIns = page('instead', T7, tRaw, 'whythem.dev/r/a539a0#instead'); img(pIns, M.instead.shot);
+const olNum = outline(pIns, pad(M.instead.link, 6), '#0F766E', 8);
+const ripNum = ripple(pIns, C(M.instead.link));
+const pAns = page('answers', tRaw, tOne, 'whythem.dev/r/a539a0/answers'); img(pAns, M.answers.shot);
+const olShow = outline(pAns, pad(M.answers.showing, 6), '#0F766E', 10);
+// pricing: the cards ("One payment"), then the early-buyer ladder
+const pPrice = page('pricing', tPrice, V8C ? tSo : T8, 'whythem.dev/pricing'); img(pPrice, M.pricing.shot);
+const proCard = M.pricing.cards.find(c => c.t.includes('Pro'));
 const olPro = outline(pPrice, { x: proCard.x - 6, y: proCard.y - 6, w: proCard.w + 12, h: proCard.h + 12 }, '#0F766E', 20, 3.5);
+const olLadder = outline(pPrice, pad(M.pricing.ladder, 6), '#0F766E', 18, 3.5);
 // home: type a domain and run the free check
-const pHome = page('home', T8, WIN_OUT, 'whythem.dev'); img(pHome, SHOT_HOME);
+const pHome = page('home', tHome, tRun, 'whythem.dev'); img(pHome, M.home.shot);
 const dm = M.home.domain, btn = M.home.button;
 const cover = box(pHome, { x: dm.x + 2, y: dm.y + 2, w: dm.w - 4, h: dm.h - 4 }, 'background:#fff;border-radius:10px;opacity:0');
 const FPL = parseFloat(M.home.font?.pl) || 16, FSZ = parseFloat(M.home.font?.size) || 14;
@@ -231,25 +253,40 @@ const caret = box(pHome, { x: 0, y: dm.y + (dm.h - FSZ * 1.3) / 2, w: 1.5, h: FS
 const press = box(pHome, btn, 'background:rgba(0,0,0,.22);border-radius:10px;opacity:0');
 const ripBtn = ripple(pHome, C(btn));
 const DOMAIN = 'yourcompany.com';
+// the check running, then the result's price hold (real, stored 48-hour deadline; amounts and date blurred)
+const pRun = page('run', tRun, HAS('vo9') ? tHold : WIN_OUT, 'whythem.dev/t/8c41e7'); img(pRun, M.run.shot);
+const pHold = page('hold', tHold, WIN_OUT, 'whythem.dev/t/3f9c2a'); img(pHold, M.check.shot);
+const olHold = outline(pHold, pad(M.check.hold, 6), '#0F766E', 12);
 
-// camera keyframes per page (page CSS px); 9:16 shows the real mobile site at a fixed zoom
-const MC = M.check, MP = M.plan, MR = M.report;
+// camera keyframes per page (page CSS px); 9:16 and 1:1 show the real mobile site at a fixed zoom
+const MC = M.check, MT = M.rtop, MP = M.plan, MS = M.sources, MI = M.instead, MA = M.answers, MPR = M.pricing, MH = M.home, MG = M.changes, MRN = M.run;
+const TOP = SQ || CAPS ? 'top' : undefined;
 const CAM = TOUCH ? {
   check: [{ t: WIN_IN, r: yr(U(MC.dial, MC.card), 50), al: SQ || CAPS ? 'bottom' : undefined }],
-  report: [{ t: tExact, r: yr(U(...MR.srcRows.slice(0, 3))) }],
-  // with less room (1:1, or captions on) the camera follows the ticks: first two, then glide down to the third
-  plan: SQ || CAPS ? [{ t: T6, r: yr(U(MP.checks[0], MP.checks[1]), 50) }, { t: PCL[1] + 0.12, d: 0.6, r: yr(U(MP.checks[1], MP.checks[2]), 50) }]
-    : [{ t: T6, r: yr(U(MP.checks[0], MP.checks[2]), 60) }],
-  answers: [{ t: T7, r: R(0, 0, PWC, 700) }, { t: T7 + 0.8, d: 2.6, r: R(0, 500, PWC, 700) }],
-  pricing: [{ t: tOne, r: yr(proCard, 20), al: SQ || CAPS ? 'top' : undefined }],
-  home: [{ t: T8, r: yr(U(M.home.domain, M.home.button), 60) }],
+  rtop: [{ t: tHow, r: yr(U(MT.lead, MT.kpis), 24), al: 'top' }],
+  sources: [{ t: tExact, r: yr(U(...MS.rows.slice(0, 3))) }],
+  start: [{ t: T6, r: yr(MT.cards[0], 24), al: 'bottom' }],
+  plan: [{ t: tPlan, r: yr(U(MP.items[1], MP.items[2]), 30), al: 'top' }],
+  changes: [{ t: tRerun, r: yr(MG.kpis, 24), al: 'top' }],
+  instead: [{ t: T7, r: yr(MI.table, 24), al: 'top' }],
+  answers: [{ t: tRaw, r: R(0, MA.h1.y - 30, PWC, 560), al: 'top' }, { t: tRaw + 0.7, d: 1.8, r: R(0, MA.showing.y - 20, PWC, 560), al: 'top' }],
+  pricing: [...(HAS('vo7') ? [{ t: tOne, r: yr(proCard, 20), al: 'top' }] : []), ...(V8C ? [{ t: T8, d: 0.7, r: yr(MPR.ladder, 20), al: 'top' }] : [])],
+  home: [{ t: tHome, r: yr(SQ || CAPS ? U(MH.domain, MH.button) : U(MH.h1, MH.button), 40) }],
+  run: [{ t: tRun, r: yr(MRN.h1, 60), al: 'top' }],
+  hold: [{ t: tHold, r: yr(MC.hold, 110) }],
 } : {
   check: [{ t: WIN_IN, r: R(200, 120, 1040, U(MC.card, MC.h1).y + U(MC.card, MC.h1).h - 60), al: CAPS ? 'bottom' : undefined }],
-  report: [{ t: tExact, r: R(150, MR.srcRows[0].y - 90, 1140, MR.srcRows[2].y + MR.srcRows[2].h - MR.srcRows[0].y + 140) }],
-  plan: [{ t: T6, r: R(330, MP.checks[0].y - 150, 780, MP.checks[2].y + 110 - (MP.checks[0].y - 150)) }],
-  answers: [{ t: T7, r: R(220, 100, 1000, 640) }, { t: T7 + 0.8, d: 2.6, r: R(220, 420, 1000, 640) }],
-  pricing: [{ t: tOne, r: U(...CARDS.slice(0, 3).map(c => R(c.x - 20, c.y - 120, c.w + 40, Math.min(c.h, 520) + 140))) }],
-  home: [{ t: T8, r: R(150, dm.y - 60, 1140, 280) }],   // the form plus the hero's example-data illustration
+  rtop: [{ t: tHow, r: (r => R(r.x - 60, r.y - 30, r.w + 90, r.h + 60))(U(MT.dial, MT.lead, MT.kpis)) }],
+  sources: [{ t: tExact, r: R(150, MS.rows[0].y - 90, 1140, MS.rows[2].y + MS.rows[2].h - MS.rows[0].y + 140) }],
+  start: [{ t: T6, r: pad(U(...MT.cards), 26) }],
+  plan: [{ t: tPlan, r: R(330, MP.checks[1].y - 150, 780, MP.checks[3].y + 110 - (MP.checks[1].y - 150)) }],
+  changes: [{ t: tRerun, r: pad(U(MG.kpis, MG.table), 20) }],
+  instead: [{ t: T7, r: pad(MI.table, 20) }],
+  answers: [{ t: tRaw, r: R(MA.h1.x - 40, MA.h1.y - 40, 1000, 600) }, { t: tRaw + 0.7, d: 1.8, r: R(MA.h1.x - 40, MA.showing.y - 30, 1000, 600) }],
+  pricing: [...(HAS('vo7') ? [{ t: tOne, r: U(...MPR.cards.map(c => R(c.x - 20, c.y - 40, c.w + 40, Math.min(c.h, 520) + 60))) }] : []), ...(V8C ? [{ t: T8, d: 0.7, r: pad(MPR.ladder, 24) }] : [])],
+  home: [{ t: tHome, r: pad(U(MH.h1, MH.form), 30) }],
+  run: [{ t: tRun, r: R(PWC / 2 - 360, MRN.h1.y - 90, 720, 600) }],
+  hold: [{ t: tHold, r: pad(U(MC.cta, MC.hold), 16) }],
 };
 // Frame r in the view (in the part above the captions when they are on); al 'bottom' keeps the bottom of a target
 // that is too tall to fit ('top' its top), instead of its middle.
@@ -262,10 +299,11 @@ function fit(r, pg, al) {
   const cy = clamp(ty, y0 + hh, Math.max(y0 + hh, y0 + ph - hh));
   return { cx, cy, z };
 }
-const PGH = { check: M.check.empty, report: M.report.shot, plan: M.plan.shot, answers: M.answers.shot, pricing: SHOT_PRICE, home: SHOT_HOME };
+const PGH = { check: MC.empty, rtop: MT.shot, sources: MS.shot, start: MT.shot, plan: MP.shot, changes: MG.shot, instead: MI.shot, answers: MA.shot, pricing: MPR.shot, home: MH.shot, run: MRN.shot, hold: MC.shot };
 for (const k in CAM) CAM[k].forEach(f => f.S = fit(f.r, PGH[k], f.al));
 function cam(key, t) {
-  const ks = CAM[key]; let i = 0; while (i + 1 < ks.length && ks[i + 1].t <= t) i++;
+  const ks = CAM[key]; if (!ks.length) return { cx: PWC / 2, cy: 0, z: ZMIN };
+  let i = 0; while (i + 1 < ks.length && ks[i + 1].t <= t) i++;
   const k = ks[i]; let st;
   if (i > 0 && t < k.t + k.d) { const f = ks[i - 1].S, p = E.inOutCubic(range(t, k.t, k.t + k.d)); st = { cx: lerp(f.cx, k.S.cx, p), cy: lerp(f.cy, k.S.cy, p), z: lerp(f.z * DRIFT, k.S.z, p) }; }
   else st = { ...k.S };
@@ -275,32 +313,51 @@ function cam(key, t) {
 }
 const toStage = (key, pt, t) => { const c = cam(key, t); return { x: WIN.x + VW / 2 + (pt.x - c.cx) * c.z, y: WIN.y + WIN.bar + VH / 2 + (pt.y - c.cy) * c.z }; };
 
-// overlays during the plan scene: drafted assets, then the re-run result (example)
-const tDraft = HAS('vo6') ? wd('vo6', 'drafted', 1) : FAR, tRerun = HAS('vo6') ? wd('vo6', 're-run', 1) : FAR;
+// over the plan: the drafted assets (illustration cards, sketched lines only)
+const tDraft = HAS('vo6') ? wd('vo6', 'drafted', 1) : FAR;
 const docW = pick(440, 520, 470);
 function docCard(title, sub, lines) {
-  const d = el('div', 'doc', `<div class="mono" style="font-size:${13 * K}px;color:var(--accent)">${sub}</div><div style="font-size:${26 * K}px;font-weight:600;letter-spacing:-.01em;margin-top:${6 * K}px">${title}</div>${lines.map(w => `<div class="sk" style="width:${w}%"></div>`).join('')}`, dom, `width:${docW}px;padding:${24 * K}px ${26 * K}px ${28 * K}px`);
-  return d;
+  return el('div', 'doc', `<div class="mono" style="font-size:${13 * K}px;color:var(--accent)">${sub}</div><div style="font-size:${26 * K}px;font-weight:600;letter-spacing:-.01em;margin-top:${6 * K}px">${title}</div>${lines.map(w => `<div class="sk" style="width:${w}%"></div>`).join('')}`, dom, `width:${docW}px;padding:${24 * K}px ${26 * K}px ${28 * K}px`);
 }
 const docs = [docCard('Zenlead vs Northwind', 'Drafted · comparison page', [92, 80, 86, 60]), docCard('Pitch: "11 Best Tools for 2026"', 'Drafted · pitch email', [88, 94, 70])];
-const scoreCard = el('div', 'doc', `<div class="mono" style="font-size:${13 * K}px;color:var(--muted)">Re-run · same questions, same engines · example</div><div style="display:flex;align-items:baseline;gap:${18 * K}px;margin-top:${10 * K}px"><span style="font-size:${30 * K}px;font-weight:600">AI Visibility Score</span><span style="font-size:${54 * K}px;font-weight:600;letter-spacing:-.03em">18 <span style="color:var(--faint)">→</span> <span style="color:var(--accent)">41</span></span></div>`, dom, `padding:${24 * K}px ${30 * K}px;white-space:nowrap`);
 
-// cursor (16:9) / tap marker (9:16)
+/* ===================== S8b: the early-buyer ladder ===================== */
+// The shape of the real rule (lib/ladder.ts: +$30 after every 10 real paid sales), never a price amount: amounts move
+// with real sales, so a film that showed one would go stale.
+const LGW = pick(1180, 900, 900), LGH = pick(600, CAPS ? 760 : 820, CAPS ? 600 : 640), LG_Y = pick(560, CAPS ? 1010 : 1080, CAPS ? 560 : 590);
+const ladderG = el('div', 'panel', '', dom, `width:${LGW}px;height:${LGH}px`);
+el('div', 'mono', 'Early-buyer pricing', ladderG, `position:absolute;left:${40 * K}px;top:${34 * K}px;font-size:${pick(18, 20, 17)}px;color:var(--faint)`);
+el('div', 'mono', 'Real paid orders only', ladderG, `position:absolute;right:${40 * K}px;top:${34 * K}px;font-size:${pick(18, 20, 17)}px;color:var(--faint)`);
+const NSTEP = 5, chL = pick(80, 60, 60), chR = LGW - chL, chT = pick(150, 210, 160), chB = LGH - pick(140, 190, 150), stepW = (chR - chL) / NSTEP;
+const steps = Array.from({ length: NSTEP }, (_, i) => {
+  const hgt = (chB - chT) * (0.24 + 0.76 * i / (NSTEP - 1)), x = chL + i * stepW + stepW / 2;
+  const col = el('div', '', '', ladderG, `position:absolute;left:${chL + i * stepW + 7}px;top:${chB - hgt}px;width:${stepW - 14}px;height:${hgt}px;border-radius:${12 * K}px ${12 * K}px 4px 4px;background:${i ? `rgba(20,22,26,${0.07 + i * 0.035})` : 'var(--accent)'};transform-origin:50% 100%;transform:scaleY(0)`);
+  const tag = el('div', 'chip', i ? '+$30' : 'Early buyers', ladderG, `font-size:${pick(28, 30, 25)}px;padding:${pick('8px 18px', '8px 18px', '6px 14px')};${i ? '' : 'background:var(--accent);color:#fff;border-color:var(--accent);'}`);
+  const lab = el('div', 't', `sales ${i * 10 + 1}–${(i + 1) * 10}`, ladderG, `font:500 ${pick(18, 20, 17)}px var(--mono);color:var(--muted);white-space:nowrap`);
+  return { col, tag, lab, x, top: chB - hgt };
+});
+const lgBase = el('div', '', '', ladderG, `position:absolute;left:${chL}px;width:${chR - chL}px;top:${chB}px;height:2px;background:var(--line)`);
+const lgFoot = el('div', 't', 'Free check in 60 seconds · whythem.dev', ladderG, `font:600 ${pick(26, 30, 26)}px var(--font);letter-spacing:-.01em;color:var(--ink);white-space:nowrap`);
+const lgT = V8C ? [wd('vo8', 'The', 1) - 0.05, wd('vo8', 'goes', 1), wd('vo8', 'up', 1), wd('vo8', 'every', 1), wd('vo8', 'ten', 1)] : [];
+
+// cursor (16:9) / tap marker (9:16, 1:1)
 const CS = 42, TAP = pick(76, 76, 64);
 const cursor = el('div', '', TOUCH ? `<div style="width:${TAP}px;height:${TAP}px;border-radius:50%;background:rgba(20,22,26,.16);border:3px solid rgba(20,22,26,.45)"></div>` : `<svg width="${CS}" height="${CS}" viewBox="0 0 24 24"><path d="M4.5 2.5v17l4.6-4.2 3 6.6 2.7-1.2-3-6.5h6.3z" fill="#14161A" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>`); cursor.id = 'cursor';
 const OFF = { off: true };
 const P = (key, pt) => ({ key, pt });
-const chk = i => P('plan', C(M.plan.checks[i]));
-const tType0 = wd('vo8', 'free', 1), tType1 = wd('vo8', 'check', 2);
+const chk = i => P('plan', C(MP.checks[i]));
+const openPt = P('start', C(MT.open)), numPt = P('instead', C(MI.link));
+const homePt = P('home', { x: dm.x + 60, y: dm.y + dm.h / 2 }), btnPt = P('home', { x: btn.x + btn.w * .55, y: btn.y + btn.h * .6 });
+const tType0 = wd('vo8', 'start', 1) - 0.05, tType1 = BCL - 0.4;
 const MOVES = [
-  [PCL[0] - 0.55, PCL[0] - 0.05, OFF, chk(0)],
-  [PCL[0] + 0.12, PCL[1] - 0.05, chk(0), chk(1)],
-  [PCL[1] + 0.12, PCL[2] - 0.05, chk(1), chk(2)],
-  [T8 - 0.05, tType0 - 0.1, OFF, P('home', { x: dm.x + 60, y: dm.y + 23 })],
-  [tType1 + 0.15, BCL - 0.08, P('home', { x: dm.x + 60, y: dm.y + 23 }), P('home', { x: btn.x + btn.w * .55, y: btn.y + btn.h * .6 })],
-];
-// (new formats/cuts lift the tap marker once the last tick has landed, so it never sits on the re-run card)
-const VIS = [[PCL[0] - 0.55, SQ || CAPS || CUT ? Math.min(PLAN_END - 0.05, tRerun - 0.1) : PLAN_END - 0.05], [T8 - 0.05, WIN_OUT]];
+  [CL_PLAN - 0.7, CL_PLAN - 0.05, OFF, openPt],
+  [CL_PLAN + 0.15, CL_T1 - 0.05, openPt, chk(1)],
+  [CL_T1 + 0.12, CL_T2 - 0.05, chk(1), chk(2)],
+  [CL_NUM - 0.6, CL_NUM - 0.05, OFF, numPt],
+  [tHome - 0.05, tType0 - 0.1, OFF, homePt],
+  [tType1 + 0.05, BCL - 0.08, homePt, btnPt],
+].filter(m => m[0] < FAR / 2).sort((a, b) => a[0] - b[0]);
+const VIS = [[CL_PLAN - 0.7, CL_T2 + 0.4], [CL_NUM - 0.6, CL_NUM + 0.35], [tHome - 0.05, BCL + 0.2]].filter(v => v[0] < FAR / 2);
 const where = (w, t) => w.off ? { x: W + 80, y: H * pick(.9, .85, .85) } : toStage(w.key, w.pt, t);
 function cursorAt(t) {
   let m = null; for (const mv of MOVES) if (mv[0] <= t) m = mv;
@@ -315,18 +372,19 @@ function cursorAt(t) {
 const endLogo = el('div', 't', logo.innerHTML);
 const endLine = el('div', 'cap', TOUCH ? 'See who AI recommends<br><em>instead of you.</em>' : 'See who AI recommends <em>instead of you.</em>', dom, `font-size:${pick(68, 76, 66)}px;white-space:nowrap`);
 const endUrl = el('div', 't', 'whythem.dev', dom, `font:500 ${pick(46, 54, 46)}px var(--mono);background:#fff;border:2px solid var(--ink);border-radius:${16 * K}px;padding:${14 * K}px ${30 * K}px`);
-const endSub = el('div', 't', OFFER === 'launch' ? 'Free check in 60 seconds · Pro $99 until Jan 15, then $149' : 'Free check in 60 seconds · no sign-up', dom, `font:500 ${pick(28, 32, 28)}px var(--font);color:var(--muted);white-space:nowrap`);
+const endSub = el('div', 't', 'Free check in 60 seconds · no sign-up', dom, `font:500 ${pick(28, 32, 28)}px var(--font);color:var(--muted);white-space:nowrap`);
 const fine = el('div', 't', 'Example data. Independent tool, not affiliated with any AI provider.', dom, `font:500 ${pick(19, 22, 18)}px var(--mono);color:var(--faint);white-space:nowrap`);
 
 /* ===================== headlines over the product ===================== */
 const HEADS = [
-  [FULL ? T5 - 0.3 : T5 - 0.02, tExact, 'Who AI recommends|<b>instead of you.</b>'],
+  [FULL ? T5 - 0.3 : T5 - 0.02, tHow, 'Who AI recommends|<b>instead of you.</b>'],
+  [tHow, tExact, 'How often|<em>AI picks them over you.</em>'],
   [tExact, REP_END, 'And the exact pages|<em>it reads.</em>'],
-  ...(HAS('vo6') ? [[T6, tRerun - 0.1, 'A ranked fix plan,|<em>drafted for you.</em>'], [tRerun - 0.1, PLAN_END, 'Then a re-run|to <em>prove it worked.</em>']] : []),
+  ...(HAS('vo6') ? [[T6, tPlan, 'A ranked fix plan:|<em>start here this week.</em>'], [tPlan, tRerun, 'Pages and pitches,|<em>drafted for you.</em>'], [tRerun, PLAN_END, 'Then a re-run:|<em>before → after.</em>']] : []),
   ...(HAS('vo7') ? [[T7, tOne, 'Every number links|to <em>the raw answer.</em>'], [tOne, T8, 'One payment.|<em>No subscription.</em>']] : []),
-  ...(OFFER === 'launch'
-    ? [[T8, wd('vo8', 'Pro', 1) - 0.1, 'Free check in|<em>60 seconds.</em>'], [wd('vo8', 'Pro', 1) - 0.1, WIN_OUT, 'Pro Report <em>$99</em>|until Jan 15.']]
-    : [[T8, WIN_OUT, 'Free check in|<em>60 seconds.</em>']]),
+  ...(V8C ? [[T8, tThe, 'Early buyers|<em>pay less.</em>'], [tThe, tSo, 'The price goes up|<em>+$30 every 10 sales.</em>']] : []),
+  [tHome, HAS('vo9') ? tHold : WIN_OUT, 'Free check in|<em>60 seconds.</em>'],
+  ...(HAS('vo9') ? [[tHold, WIN_OUT, 'With your email,|<em>price held 48 hours.</em>']] : []),
 ];
 
 /* ===================== burned-in captions (?captions=1) ===================== */
@@ -438,16 +496,17 @@ function render(t) {
     [stat, s3cap, s3foot, logo, ...pills, ...chips, s4fine].forEach(e => put(e, { o: 0 }));
   }
 
-  // ---- S5–S8: product window
+  // ---- S5–S8: product window (dimmed behind the ladder graphic)
+  const lgL = V8C ? life(t, tThe, tSo + 0.05, .45, .3) : 0;
   const wi = E.outQuint(range(t, WIN_IN, WIN_IN + 0.8)), wo = range(t, WIN_OUT, WIN_OUT + 0.5);
-  win.style.transform = `translateY(${(1 - wi) * (H - WIN.y + 60) - E.inCubic(wo) * 50}px) scale(${lerp(.96, 1, wi) * (1 - E.inCubic(wo) * .06)})`;
-  win.style.opacity = t < WIN_IN - 0.05 ? 0 : 1 - E.inCubic(wo); win.style.filter = wo > 0 ? `blur(${wo * 8}px)` : '';
+  win.style.transform = `translateY(${(1 - wi) * (H - WIN.y + 60) - E.inCubic(wo) * 50}px) scale(${lerp(.96, 1, wi) * (1 - E.inCubic(wo) * .06) * (1 - lgL * .03)})`;
+  win.style.opacity = t < WIN_IN - 0.05 ? 0 : (1 - E.inCubic(wo)) * (1 - lgL * .6); const wblur = wo * 8 + lgL * 5; win.style.filter = wblur > .05 ? `blur(${wblur}px)` : '';
   win.style.visibility = t < WIN_IN - 0.05 || wo >= 1 ? 'hidden' : '';
   let top = null, topO = 0;
   for (const key in PAGES) {
     const pg = PAGES[key];
     const a = key === 'check' ? 1 : E.outCubic(range(t, pg.a - .05, pg.a + .25));
-    const b = key === 'home' ? 0 : E.inCubic(range(t, pg.b - .15, pg.b + .1));
+    const b = key === LASTP ? 0 : E.inCubic(range(t, pg.b - .15, pg.b + .1));
     const o = a * (1 - b);
     pg.el.style.display = o < .003 ? 'none' : ''; if (o < .003) continue;
     if (o > topO) { topO = o; top = key; }
@@ -463,28 +522,45 @@ function render(t) {
     const q = E.outCubic(stagger(t, tRec - 0.2, tRec + 1.0, i, barWipes.length, .45)), L = r.track.x - 4, R2 = r.row.x + r.row.w + 4;
     im.style.clipPath = `inset(${r.row.y - 6}px ${PWC - (L + q * (R2 - L))}px ${M.check.shot.h - (r.row.y + r.row.h + 6)}px ${L}px)`;
   });
-  olCheck.style.strokeDashoffset = olCheck.per * (1 - E.inOutCubic(range(t, wd('vo5', 'you', 1, 1), wd('vo5', 'you', 1, 1) + 0.5)));
+  draw(olCheck, t, wd('vo5', 'you', 1, 1), 0.35);
+  draw(olLead, t, tHow + 0.25, 0.5);
   srcMarks.forEach((m, i) => { const q = stagger(t, tExact + 0.3, tExact + 1.3, i, 3, .5); m.tint.style.opacity = E.outCubic(q); m.bar.style.transform = `scaleY(${spring(q)})`; });
-  planImgs.forEach((ims, k) => { const o = k === 0 ? 1 : E.outCubic(range(t, PCL[k - 1] + .02, PCL[k - 1] + .16)); ims.forEach(im => im.style.opacity = o); });
-  ripChecks.forEach((r, i) => { const q = range(t, PCL[i], PCL[i] + .45); r.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; r.style.transform = `scale(${.2 + E.outCubic(q) * .9})`; });
-  olPro.style.strokeDashoffset = olPro.per * (1 - E.inOutCubic(range(t, tOne + 0.3, tOne + 0.9)));
+  draw(olStart, t, T6 + 0.15, 0.5); rip(ripOpen, t, CL_PLAN);
+  planImgs.forEach((ims, k) => { const o = k === 0 ? 1 : E.outCubic(range(t, [CL_T1, CL_T2][k - 1] + .02, [CL_T1, CL_T2][k - 1] + .16)); ims.forEach(im => im.style.opacity = o); });
+  ripChecks.forEach((r, i) => rip(r, t, [CL_T1, CL_T2][i]));
+  draw(olChg, t, tRerun + 0.3, 0.6);
+  draw(olNum, t, CL_NUM - 0.35, 0.3); rip(ripNum, t, CL_NUM);
+  draw(olShow, t, tRaw + 0.25, 0.45);
+  draw(olPro, t, tOne + 0.3, 0.6);
+  draw(olLadder, t, T8 + 0.75, 0.6);
+  draw(olHold, t, tHold + 0.25, 0.5);
   // home: type + press
   const n = Math.round(DOMAIN.length * range(t, tType0, tType1));
   typed.textContent = DOMAIN.slice(0, n); cover.style.opacity = n > 0 ? 1 : 0;
   caret.style.left = (dm.x + FPL + typed.offsetWidth + 1) + 'px';
   caret.style.opacity = t > tType0 - 0.1 && t < BCL && (t < tType1 || Math.floor(t * 2.6) % 2 === 0) ? 1 : 0;
   press.style.opacity = bump(t, BCL - 0.02, .22);
-  { const q = range(t, BCL, BCL + .5); ripBtn.style.opacity = q > 0 && q < 1 ? (1 - q) * .9 : 0; ripBtn.style.transform = `scale(${.3 + E.outCubic(q) * 1.3})`; }
+  rip(ripBtn, t, BCL, 1.3);
 
-  // drafted docs + re-run score over the plan
+  // drafted docs over the plan
   docs.forEach((d, i) => {
     const q = life(t, tDraft + i * 0.35, tRerun - 0.05, .5, .3);
     const x = TOUCH ? W / 2 + (i ? 60 : -60) : W - 360 - i * 60, y = pick(470 + i * 230, CAPS ? 1080 + i * 230 : 1180 + i * 250, 560 + i * 195);
     put(d, { x: x + (1 - E.outQuint(range(t, tDraft + i * 0.35, tDraft + i * 0.35 + 0.5))) * 120, y, o: q, blur: (1 - q) * 6 });
     d.style.transform += ` rotate(${i ? 2 : -2}deg)`;
   });
-  const sq = life(t, tRerun - 0.05, PLAN_END - 0.05, .45, .3);
-  put(scoreCard, { x: W / 2 + pick(300, 0, 0), y: pick(560, CAPS ? 1320 : 1350, 700), o: sq, s: lerp(.9, 1, spring(range(t, tRerun - 0.05, tRerun + 0.6))), blur: (1 - sq) * 6 });
+
+  // the early-buyer ladder: each step rises on its word, "+$30" lands on top
+  if (V8C && lgL > 0.002) {
+    put(ladderG, { x: W / 2, y: LG_Y, o: lgL, s: lerp(.94, 1, E.outCubic(range(t, tThe, tThe + .5))), blur: (1 - lgL) * 6 });
+    steps.forEach((s, i) => {
+      const q = range(t, lgT[i] - 0.08, lgT[i] + 0.45), qt = range(t, lgT[i] + 0.12, lgT[i] + 0.5);
+      s.col.style.transform = `scaleY(${spring(q, .72, 9)})`;
+      put(s.tag, { x: s.x, y: s.top - pick(36, 40, 32), o: E.outCubic(qt), s: lerp(.7, 1, spring(qt)) });
+      put(s.lab, { x: s.x, y: chB + pick(30, 34, 28), o: E.outCubic(q) });
+    });
+    put(lgFoot, { x: LGW / 2, y: LGH - pick(52, 70, 54), o: E.outCubic(range(t, wd('vo8', 'sales', 1), wd('vo8', 'sales', 1) + 0.4)) });
+  } else put(ladderG, { o: 0 });
 
   // headline above the window
   const hi = HEADS.findIndex(([a, b]) => t >= a - .02 && t < b);
@@ -493,7 +569,7 @@ function render(t) {
   else put(head, { o: 0 });
 
   // cursor
-  const vis = Math.max(...VIS.map(([a, b]) => range(t, a, a + .01) * (1 - range(t, b - .15, b))));
+  const vis = Math.max(0, ...VIS.map(([a, b]) => range(t, a, a + .01) * (1 - range(t, b - .15, b))));
   const cp = cursorAt(t), pr = Math.max(...CLICKS.map(a => bump(t, a - .04, .18)));
   const ox = TOUCH ? TAP / 2 : CS * 4.5 / 24, oy = TOUCH ? TAP / 2 : CS * 2.5 / 24, pop = cp.pop ?? 1;
   cursor.style.transform = `translate(${cp.x - ox}px,${cp.y - oy}px) scale(${(1 - pr * (TOUCH ? .25 : .16)) * (TOUCH ? lerp(.6, 1, pop) : 1)})`;
@@ -501,8 +577,9 @@ function render(t) {
   const vo = vis * (TOUCH ? clamp(pop * 1.4) : 1); cursor.style.opacity = vo; cursor.style.visibility = vo < .01 ? 'hidden' : '';
 
   // ---- S9: end card (each element lands on its word)
-  // the 15 s cut has no sign-off line: the card builds right after the button press, during "It takes 60 seconds"
-  const eT = HAS('vo9') ? [wd('vo9', 'WhyThem', 1) - 0.05, wd('vo9', 'See', 1) - 0.05, wd('vo9', 'what', 1) - 0.1, wd('vo9', 'fix', 1), END('vo9') - 0.2]
+  // with the sign-off the logo lands as the window leaves (just after "WhyThem."), the line on "See"; the 15 s cut
+  // has no sign-off line: the card builds right after the running check, during "It takes 60 seconds"
+  const eT = HAS('vo9') ? [WIN_OUT + 0.1, wd('vo9', 'See', 1) - 0.05, wd('vo9', 'what', 1) - 0.1, wd('vo9', 'fix', 1), END('vo9') - 0.2]
     : [0, .14, .34, .5, .66].map(d => WIN_OUT + 0.2 + d);
   const ep = i => range(t, eT[i], eT[i] + .55);
   const cy = H / 2;
@@ -529,8 +606,18 @@ function loop(now) {
     render(cur); scrub.value = cur / FILM.duration * 1000; tc.textContent = cur.toFixed(2) + 's'; }
   requestAnimationFrame(loop);
 }
-// poster: the check result with "you" outlined under "Who AI recommends instead of you."
-window.__film = { ...FILM, poster: +(wd('vo5', 'you', 1, 1) + 0.9).toFixed(2), seek: t => { cur = t; render(t); } };
+// poster: the check result with "you" outlined under "Who AI recommends instead of you." (just before the cut)
+// scenes: one representative time per scene (late in it, once everything has landed), for contact sheets
+const SCENES = [
+  ['Opener', END('vo1') - 0.3],
+  ...(FULL ? [['51% stat', wd('vo2', 'So', 1) - 0.2], ['Answer list', wd('vo2', 'list', 1) + 0.4], ['A different list', END('vo3') - 0.2], ['WhyThem + engines', END('vo4') - 0.9]] : []),
+  ...HEADS.filter(([a]) => a < FAR / 2).map(([a, b, txt]) => [txt.replace(/<[^>]+>/g, '').replace('|', ' '), a + (b - a) * 0.75]),
+  ...(V8C ? [['Ladder: all steps', tSo - 0.15]] : []),
+  ...(HAS('vo6') ? [['Click: open in plan', CL_PLAN + 0.05]] : []), ...(HAS('vo7') ? [['Click: a number', CL_NUM + 0.05]] : []),
+  ['Typing the domain', BCL - 0.25],
+  ['End card', FILM.duration - 0.2],
+].map(([n, t]) => [n, +t.toFixed(2)]).sort((x, y) => x[1] - y[1]);
+window.__film = { ...FILM, scenes: SCENES, poster: +(tHow - 0.18).toFixed(2), seek: t => { cur = t; render(t); } };
 Promise.all([document.fonts.ready, ...imgs.map(i => i.decode().catch(() => {}))]).then(() => { window.__film.ready = true; render(0); requestAnimationFrame(loop); });
 </script>
 </body>

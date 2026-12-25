@@ -11,7 +11,8 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 
 - [x] **Launch scheduled** for Tue Dec 29, 12:01 AM PT.
 - [ ] Be a normal member until then: upvote and comment on a few launches you genuinely like each day.
-- [ ] **By Dec 26 — YouTube:** upload `videos/whythem-launch-film-evergreen-16x9.mp4` (public or unlisted) with captions from `videos/whythem-launch-film-evergreen.srt`. Paste the link into Product Hunt's video field.
+- [ ] **By Dec 26 — YouTube:** upload `videos/whythem-launch-film-evergreen-16x9.mp4` (1920×1080, about 65 s; public or unlisted) with captions from `videos/whythem-launch-film-evergreen.srt`. Paste the link into Product Hunt's video field. It never shows a price amount (prices move with real sales): the price beat is the early-buyer ladder, "+$30 every 10 sales", so it never goes stale.
+- [ ] **By Dec 27 — your own founder video:** record it from `FOUNDER_VIDEO.md` (script, shot list, and the ffmpeg line that joins it to the 15-second product cut).
 - [ ] **By Dec 26 — new sample report:** `/admin` → "Create the public sample report" (about $6). The current sample was run while two engines were down.
 - [ ] **By Dec 27 — 3–5 AI leaderboards published** (`/admin/leaderboards`, about $5 each), so the first comment can link real data. If none are published, delete the leaderboard line from the first comment.
 - [ ] **By Dec 27 — fill in the draft** on Product Hunt from the form below: tagline, description, the 6 gallery images in order, video link, and paste the first comment into a note so it's ready.
@@ -28,7 +29,7 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 | *Alternative taglines* | See who ChatGPT, Gemini and Claude recommend instead of you · Find out why AI recommends your competitors |
 | **Topics** | SEO · Marketing · Artificial Intelligence (add Analytics if a fourth is allowed) |
 | **Pricing** | Free options (free check; paid one-time reports) |
-| **Thumbnail** | `thumbnail-240.gif` (animated). Plain alternative: `logo-240.png` |
+| **Thumbnail** | `ph/thumbnail-240.gif` (the W? mark, animated, 18 KB). Plain alternative: `ph/thumbnail-240.png` |
 | **Makers** | You |
 | **Launch date** | Tue Dec 29, 12:01 AM PT |
 
@@ -36,16 +37,20 @@ Every file below is in `marketing/assets/` or `marketing/videos/`.
 
 > WhyThem is a free AI visibility checker. Enter your website and in about 60 seconds see who ChatGPT and Perplexity recommend instead of you, with no sign-up. The full version asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and up to 3 times each, measures how often each brand is mentioned, maps the pages the engines cite and ranks the fixes by evidence. Pay once from $9; no subscription.
 
-**Gallery** (upload in this order; each is 1270×760 at 2× (2540×1520), from the current site, and labelled "Example data"):
+**Gallery** (upload in this order; all in `marketing/assets/ph/`, 1270×760, with a 2× version `…@2x.png` at 2540×1520: upload the 2× ones). Every screen is the current UI with example data and a visible "Example data" label, and none shows a price amount, since prices move with real sales. Re-make them with `cd marketing/assets/ph && node make-gallery.cjs` (instructions at the top of the file).
 
-1. `01-home.png`: the free check (the tool) with an example result next to it. It shows no prices on purpose (prices move with real sales, and the gallery is permanent). If the homepage changes, re-capture it with `cd marketing/assets && NODE_PATH=$(npm root -g) node capture-home.cjs` (it removes the early-buyer line and the hero's "from $X", and refuses to save if a price or a bot-check page is on screen).
-2. `03-who-wins.png`: who gets recommended instead, per engine
-3. `04-sources.png`: the pages AI reads, with what to do about each
-4. `02-scorecard.png`: the scorecard
-5. `05-action-plan.png`: the action plan you can tick off and share
-6. `06-raw-answers.png`: every raw answer, so the numbers can be checked
+1. `01-see-who-ai-recommends@2x.png`: **See who AI recommends instead of you.** The free check's result, "you" outlined.
+2. `02-every-number-links@2x.png`: **Every number links to the raw answer.** A number in the report, and the filtered AI answers behind it.
+3. `03-start-here-this-week@2x.png`: **Start here this week.** The ranked fix plan's first three things to do.
+4. `04-before-after-rerun@2x.png`: **Re-run it: before → after.** The re-run comparison, honest about normal variation.
+5. `05-early-buyer-price-ladder@2x.png`: **Early buyers pay less.** The /pricing ladder (amounts blurred; done-for-you left out, since Product Hunt features tools, not services).
+6. `06-white-label-for-agencies@2x.png`: **White-label reports for agencies.** The sample white-label report (fictional agency).
 
-**Video:** the YouTube link to `whythem-launch-film-evergreen-16x9.mp4` (61 s, voiceover, captions; every price and slot count in it is blurred, since prices move with sales).
+(The older `marketing/assets/01-home.png` … `06-raw-answers.png` show the previous UI; don't use them.)
+
+**Video:** the YouTube link to `videos/whythem-launch-film-evergreen-16x9.mp4` (about 65 s, voiceover, captions). Its price line is "Early buyers pay less. The price goes up every ten sales… so start with a free check today." over the ladder shape: no price amount on screen, so it stays true whatever the price is that day. Shorter cuts for social: `videos/whythem-cut30-evergreen-*` (about 32 s) and `videos/whythem-cut15-*` (about 16 s), each 16:9, 9:16 and 1:1 with captions.
+
+**The price-ladder line** (description, replies, posts): "Early-buyer pricing: every report starts low and goes up $30 after every 10 real paid sales. The price you see is the price you pay, and a free check holds it for 48 hours." Quote today's amount only after checking /pricing.
 
 ## First comment (post it the moment the launch goes live)
 
@@ -61,7 +66,9 @@ Edit this into your own voice. People will reply to you, so it has to sound like
 >
 > - Paid reports are one-time: no monthly subscription. Every number links to the raw AI answer behind it.
 > - It's independent: not affiliated with any AI provider.
-> - Early-buyer pricing: the Pro Report is [current price, e.g. $49] right now and goes up $30 after every 10 sales. [Check whythem.dev/pricing the night before and use the real number.]
+> - Early-buyer pricing: the Pro Report is [today's price from whythem.dev/pricing, e.g. $49] right now and goes up $30 after every 10 real sales. Add your email to the free check and that price is held for 48 hours.
+> - Launch deal for Product Hunt: **code HUNTED takes 25% off** at checkout, for the first 100 uses, until Thursday Dec 31 at midnight Pacific (Stripe stops accepting it then; the site shows how long is left).
+>   [Before posting, open whythem.dev?ref=producthunt and check the bar shows the deal. If it doesn't, Stripe isn't accepting the code yet: leave this line out until it does.]
 > - [Only if published:] Free public leaderboards of who AI recommends per category: whythem.dev/ai-leaderboard
 >
 > I'd love your feedback, especially on whether the buyer questions it writes match how *your* customers actually search. Ask me anything about the method.

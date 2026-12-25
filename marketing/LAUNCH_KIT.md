@@ -201,7 +201,7 @@ See `DOGFOODING.md`: the specific lists, how to reach each, and the pitch.
 
 ## 8. Which video goes where
 
-All files are in `marketing/videos/`. Snapshot, Pro and done-for-you prices move with real sales, so the launch film, the cut-downs and the homepage explainer show the site with every price and slot count blurred (re-rendered Dec 24 from captures made by `videos/launch/recapture-eg.cjs`; an older download that shows "$19 / $49 / $199" is out of date, don't post it). The promo shows no prices; the agency videos quote the fixed agency pack prices ($39.90 a report in a 10-pack; $129 / $399 / $999), which don't move with sales.
+All files are in `marketing/videos/`. Snapshot, Pro and done-for-you prices move with real sales, so the launch film, the cut-downs and the homepage explainer never show a price amount: the screens have every price, slot count and hold deadline blurred, and the price beat is the early-buyer ladder shape, "+$30 every 10 sales" (re-rendered Dec 25 from fresh captures of the new UI made by `videos/launch/capture.cjs`; an older download that shows "$19 / $49 / $199" or a dated launch price is out of date, don't post it). Your own founder video: `FOUNDER_VIDEO.md`. The promo shows no prices; the agency videos quote the fixed agency pack prices ($39.90 a report in a 10-pack; $129 / $399 / $999), which don't move with sales.
 
 | Video | Length, sound | Best for |
 |---|---|---|

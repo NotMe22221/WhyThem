@@ -6,13 +6,15 @@
 #   ONLY="cut15 explainer" ./render-all.sh            # just some groups: full | cut30 | cut15 | explainer
 #
 # Needs: node + playwright (global), ffmpeg/ffprobe, python3. Audio is reused from launch/audio (no new generations).
+# Captures come from launch/capture.cjs (run it against a local dev server first when the UI changes).
 #
-# Outputs (marketing/videos/):
-#   (evergreen offer only: the launch-offer versions quoted "$99 until January 15" and were retired with the pricing change)
-#   whythem-launch-film-evergreen-16x9.mp4                full film, clean
+# Outputs (marketing/videos/). Every film is evergreen: no price amount on screen (prices move with real sales); the
+# price beat is the early-buyer ladder shape ("+$30 every 10 sales", vo8c). The old launch-offer versions (a dated
+# launch price, vo8a) are retired.
+#   whythem-launch-film-evergreen-16x9.mp4                full film, clean (Product Hunt / YouTube)
 #   whythem-launch-film-evergreen-{9x16,1x1}-captioned.mp4   full film, burned-in captions
-#   whythem-cut30-evergreen-16x9.mp4 / -{9x16,1x1}-captioned.mp4   ~29 s cut
-#   whythem-cut15-16x9.mp4 / whythem-cut15-{9x16,1x1}-captioned.mp4  ~16 s cut (evergreen offer)
+#   whythem-cut30-evergreen-16x9.mp4 / -{9x16,1x1}-captioned.mp4   ~32 s cut
+#   whythem-cut15-16x9.mp4 / whythem-cut15-{9x16,1x1}-captioned.mp4  ~16 s cut (free-check line, no price)
 #   whythem-explainer.mp4 (+ -poster.jpg, .vtt)           homepage explainer: evergreen 16:9, no burned captions,
 #                                                         1280x720 H.264 crf 24 faststart; also copied to public/video/
 #   *.srt / *.vtt                                         sidecar captions per timeline (written by launch/timings.py)
@@ -32,20 +34,14 @@ python3 launch/timings.py >/dev/null
 JOBLIST="$TMP/jobs.txt"; : > "$JOBLIST"
 job() { echo "$*" >> "$JOBLIST"; }
 if want full; then
-  for o in evergreen; do   # launch offer retired (vo8a quotes the old $99-until-Jan-15 price)
-    sfx="-evergreen"
-    job "$o whythem-launch-film$sfx-16x9.mp4 --ar 16x9 --offer $o"
-    job "$o whythem-launch-film$sfx-9x16-captioned.mp4 --ar 9x16 --offer $o --captions"
-    job "$o whythem-launch-film$sfx-1x1-captioned.mp4 --ar 1x1 --offer $o --captions"
-  done
+  job "evergreen whythem-launch-film-evergreen-16x9.mp4 --ar 16x9"
+  job "evergreen whythem-launch-film-evergreen-9x16-captioned.mp4 --ar 9x16 --captions"
+  job "evergreen whythem-launch-film-evergreen-1x1-captioned.mp4 --ar 1x1 --captions"
 fi
 if want cut30; then
-  for o in evergreen; do   # launch offer retired
-    sfx="-evergreen"
-    job "cut30_$o whythem-cut30$sfx-16x9.mp4 --ar 16x9 --cut 30 --offer $o"
-    job "cut30_$o whythem-cut30$sfx-9x16-captioned.mp4 --ar 9x16 --cut 30 --offer $o --captions"
-    job "cut30_$o whythem-cut30$sfx-1x1-captioned.mp4 --ar 1x1 --cut 30 --offer $o --captions"
-  done
+  job "cut30_evergreen whythem-cut30-evergreen-16x9.mp4 --ar 16x9 --cut 30"
+  job "cut30_evergreen whythem-cut30-evergreen-9x16-captioned.mp4 --ar 9x16 --cut 30 --captions"
+  job "cut30_evergreen whythem-cut30-evergreen-1x1-captioned.mp4 --ar 1x1 --cut 30 --captions"
 fi
 if want cut15; then
   job "cut15 whythem-cut15-16x9.mp4 --ar 16x9 --cut 15"
@@ -56,7 +52,7 @@ fi
 EXPLAINER_MASTER="$TMP/explainer-master.mp4"
 if want explainer; then
   if want full; then EXPLAINER_MASTER=whythem-launch-film-evergreen-16x9.mp4
-  else job "evergreen $EXPLAINER_MASTER --ar 16x9 --offer evergreen"; fi
+  else job "evergreen $EXPLAINER_MASTER --ar 16x9"; fi
 fi
 
 run_one() {
@@ -78,7 +74,7 @@ if want explainer; then
     -vf "scale=1280:720:flags=lanczos,format=yuv420p" -c:v libx264 -preset slow -crf 24 -profile:v high -level 4.0 \
     -maxrate 1200k -bufsize 2400k -g 60 -c:a aac -b:a 128k -ac 2 -movflags +faststart whythem-explainer.mp4
   # Poster: the check result with "you" outlined (window.__film.poster), straight from the film, at 1280x720.
-  node render.cjs "$FILM" "$TMP/poster.jpg" --ar 16x9 --offer evergreen --poster
+  node render.cjs "$FILM" "$TMP/poster.jpg" --ar 16x9 --poster
   ffmpeg -y -loglevel error -i "$TMP/poster.jpg" -vf scale=1280:720:flags=lanczos -q:v 3 whythem-explainer-poster.jpg
   cp whythem-launch-film-evergreen.vtt whythem-explainer.vtt
   mkdir -p ../../public/video
