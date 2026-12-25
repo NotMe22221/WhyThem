@@ -18,7 +18,8 @@ export async function PriceLadder({ tiers = ["snapshot", "pro", "dfy"], variant 
         Early-buyer pricing
       </h2>
       <p className="mt-1 text-sm leading-relaxed text-muted">
-        The price goes up ${LADDER.STEP_CENTS / 100} every {LADDER.PER_SLOT} sales, up to ${LADDER.MAX_CENTS / 100}. Counts are real paid orders.
+        The price goes up ${LADDER.STEP_CENTS / 100} every {LADDER.PER_SLOT} sales, up to ${LADDER.MAX_CENTS / 100}. Counts are real paid orders (including ones at a held price or with a code), and
+        each filled step shows its list price.
       </p>
       <div className={`mt-5 grid gap-6 ${tiers.length > 1 ? "md:grid-cols-3 md:gap-8" : ""}`}>
         {tiers.map((t) => (

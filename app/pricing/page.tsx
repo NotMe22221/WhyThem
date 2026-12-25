@@ -6,7 +6,7 @@ import { CheckIcon, ChevronDownIcon, RefreshIcon, ShieldIcon, WrenchIcon } from 
 import { GUARANTEE } from "@/lib/guarantee";
 import { OFFER } from "@/lib/offer-copy";
 import { JsonLd } from "@/components/JsonLd";
-import { promo } from "@/lib/promos";
+import { getLaunchDeal, promo } from "@/lib/promos";
 import { getSlots } from "@/lib/slots";
 import { dollars, LADDER, slotLine, type Slots } from "@/lib/ladder";
 import { Price } from "@/components/SlotPrice";
@@ -29,10 +29,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PRICING_FAQ: [string, string][] = [
-  ["Why do prices go up?", "Early-buyer pricing: each report starts low and goes up $30 after every 10 sales, up to $500. The counter only moves on real paid orders, and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
+  ["Why do prices go up?", "Early-buyer pricing: each report starts low and goes up $30 after every 10 sales, up to $500. The counter only moves on real paid orders (every one counts, including orders at a held price or with a code), and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
   [
     "How do price holds and launch codes work?",
-    "Prices rise $30 after every 10 real paid orders; a free check with your email holds that day's Snapshot and Pro prices for you for 48 hours (never extended, and if a price rises later we may email you one fresh 48-hour hold at the price you saw), and a launch code works only until the expiry shown with it, which Stripe enforces.",
+    "Prices rise $30 after every 10 real paid orders; a free check with your email holds that day's Snapshot and Pro prices for you for 48 hours (never extended; if a price rises after it runs out, we may email you once, within two days of the rise, with one more 48-hour hold at the prices from just before it), and a launch code works only until the expiry shown with it and while its uses last, both enforced by Stripe.",
   ],
   ["Is there a subscription?", "No. Every report is a one-time payment. You keep the report, and the Pro Report includes one free re-run between day 7 and day 60 so you can see what changed."],
   ["What's the difference between the Snapshot and the Pro Report?", "The Snapshot asks 30 buyer questions across 5 AI engines and gives you competitor share of voice, the pages AI cites, technical checks and a 30/60/90-day plan. The Pro Report asks 50 questions, with ChatGPT, Gemini and Perplexity answering each one 3 times, adds live web-search answers, an outreach list of the pages to get onto with drafted pitches, a fact-check of what AI says about you, a fix kit and a free re-run."],
@@ -64,6 +64,11 @@ async function PricingJsonLd() {
       ]}
     />
   );
+}
+
+/** The launch deal for visitors from Product Hunt, only while Stripe accepts the code (components/PhDeal). */
+async function PricingDeal() {
+  return <DealBanner deal={await getLaunchDeal()} />;
 }
 
 async function AnswerFirst() {
@@ -107,7 +112,7 @@ export default function Pricing() {
 
       <div className="mt-10 space-y-4">
         <ActivityLine />
-        <DealBanner />
+        <PricingDeal />
         <PriceLadder />
       </div>
 

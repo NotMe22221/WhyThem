@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/session";
 import { stripe, describeStripeError, lineItem } from "@/lib/stripe";
 import { appUrl } from "@/lib/env";
-import { PROMOS, promoLabel } from "@/lib/promos";
+import { ACTIVATE_EARLY_MS, PROMOS, promoLabel, type Promo } from "@/lib/promos";
 import { PageLoading } from "@/components/PageLoading";
 
 export const metadata: Metadata = { title: "Promo codes", robots: { index: false } };
@@ -22,11 +22,15 @@ async function createPromos() {
       const existing = await s.promotionCodes.list({ code: p.code, limit: 1 });
       if (existing.data[0]) {
         const ex = existing.data[0];
-        // An expired code can't be re-activated (Stripe refuses): it stays as it is.
+        // An expired code can't be re-activated (Stripe refuses): it stays as it is. A dated code whose start hasn't
+        // come stays off: the hourly /api/cron/promos switches it on at its start (lib/promos.ts activatePromos).
         const expired = !!ex.expires_at && ex.expires_at * 1000 <= Date.now();
-        if (!ex.active && !expired) await s.promotionCodes.update(ex.id, { active: true });
+        const early = notStarted(p);
+        const reactivate = !ex.active && !expired && !early;
+        if (reactivate) await s.promotionCodes.update(ex.id, { active: true, ...(p.startsAt ? { metadata: { ...(ex.metadata ?? {}), activated: new Date().toISOString() } } : {}) });
         const until = ex.expires_at ? `, expires ${utc(ex.expires_at * 1000)}` : "";
-        lines.push(`${p.code}: already exists${ex.active || expired ? "" : " (re-activated)"}${until}${expired ? " (expired)" : ""}`);
+        const state = expired ? " (expired)" : reactivate ? " (re-activated)" : !ex.active && early ? ` (off until ${utc(Date.parse(p.startsAt!))}, switched on automatically)` : "";
+        lines.push(`${p.code}: already exists${state}${until}`);
         continue;
       }
       if (p.expiresAt && Date.parse(p.expiresAt) <= Date.now()) {
@@ -42,11 +46,14 @@ async function createPromos() {
         promotion: { type: "coupon", coupon: coupon.id },
         code: p.code,
         max_redemptions: p.maxRedemptions,
+        // A dated code is created switched off, so it can't be used before its start; the cron switches it on then.
+        ...(notStarted(p) ? { active: false, metadata: { starts_at: p.startsAt! } } : {}),
         // A real deadline: Stripe stops accepting the code at this moment.
         ...(p.expiresAt ? { expires_at: Math.floor(Date.parse(p.expiresAt) / 1000) } : {}),
         ...(p.minimumCents ? { restrictions: { minimum_amount: p.minimumCents, minimum_amount_currency: "usd" } } : {}),
       });
-      lines.push(`${p.code}: created (${promoLabel(p)}, max ${p.maxRedemptions} uses${p.expiresAt ? `, expires ${utc(Date.parse(p.expiresAt))}` : ""})`);
+      const off = notStarted(p) ? `, off until ${utc(Date.parse(p.startsAt!))} (switched on automatically)` : "";
+      lines.push(`${p.code}: created (${promoLabel(p)}, max ${p.maxRedemptions} uses${off}${p.expiresAt ? `, expires ${utc(Date.parse(p.expiresAt))}` : ""})`);
     } catch (err) {
       const e = describeStripeError(err);
       lines.push(`${p.code}: FAILED: ${e.detail ?? e.type}`);
@@ -70,6 +77,9 @@ async function createPromos() {
   redirect("/admin/promos?r=" + encodeURIComponent(lines.join("\n")));
 }
 
+/** A dated code whose start (less the couple of minutes the cron may run early) hasn't come yet. */
+const notStarted = (p: Promo) => !!p.startsAt && Date.now() < Date.parse(p.startsAt) - ACTIVATE_EARLY_MS;
+
 /** "2027-01-01 08:00 UTC". */
 const utc = (ms: number) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
@@ -88,7 +98,8 @@ async function PromosInner(props: PageProps<"/admin/promos">) {
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">Hidden promo codes</h1>
       <p className="mt-2 text-muted">
         Easter-egg discount codes hidden around the site. Buyers type them on Stripe&apos;s payment page (&ldquo;Add promotion code&rdquo;). Each has a usage cap so a leaked code
-        can&apos;t drain profit; change caps in lib/promos.ts. A code with an expiry is created with Stripe&apos;s expires_at, so it stops working at that moment. Codes apply to any
+        can&apos;t drain profit; change caps in lib/promos.ts. A code with an expiry is created with Stripe&apos;s expires_at, so it stops working at that moment. A code with a start
+        is created switched off and the hourly cron (/api/cron/promos) switches it on at its start, so create it any time before. Codes apply to any
         order that accepts promotion codes (Checkout line items are created per order, so a code can&apos;t be limited to one product).
       </p>
       <div className="mt-6 overflow-x-auto">
@@ -98,7 +109,7 @@ async function PromosInner(props: PageProps<"/admin/promos">) {
               <th className="py-2 pr-4 font-medium">Code</th>
               <th className="py-2 pr-4 font-medium">Discount</th>
               <th className="py-2 pr-4 font-medium">Max uses</th>
-              <th className="py-2 pr-4 font-medium">Expires</th>
+              <th className="py-2 pr-4 font-medium">Works</th>
               <th className="py-2 font-medium">Hidden in</th>
             </tr>
           </thead>
@@ -111,7 +122,11 @@ async function PromosInner(props: PageProps<"/admin/promos">) {
                   {p.minimumCents ? ` (orders from $${p.minimumCents / 100})` : ""}
                 </td>
                 <td className="py-2 pr-4">{p.maxRedemptions}</td>
-                <td className="py-2 pr-4 whitespace-nowrap">{p.expiresAt ? utc(Date.parse(p.expiresAt)) : "never"}</td>
+                <td className="py-2 pr-4 whitespace-nowrap">
+                  {p.startsAt ? `from ${utc(Date.parse(p.startsAt))}` : "now"}
+                  <br />
+                  {p.expiresAt ? `until ${utc(Date.parse(p.expiresAt))}` : "no expiry"}
+                </td>
                 <td className="py-2">{p.hiddenIn}</td>
               </tr>
             ))}

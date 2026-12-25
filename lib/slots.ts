@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { getDb, schema } from "@/lib/db";
-import { EMPTY_HISTORY, START_SLOTS, replayHistory, slotPrices, type LadderHistory, type LadderTier, type Slots } from "@/lib/ladder";
+import { EMPTY_HISTORY, START_SLOTS, replayHistory, replayRises, slotPrices, type LadderHistory, type LadderTier, type PriceRiseEvent, type Slots } from "@/lib/ladder";
 import { PRICE_GRACE_MS } from "@/lib/money";
 
 /**
@@ -76,6 +76,18 @@ export async function getLadder(): Promise<Ladder> {
     console.error("[slots] ladder falling back to starting prices", e);
     return { sold: { snapshot: 0, pro: 0, dfy: 0 }, history: EMPTY_HISTORY };
   }
+}
+
+/**
+ * The price rises since `since`, with when and why each happened, replayed from the counted orders (every one, oldest
+ * first, so the guard rails apply as they did then). Not cached: for the hourly nurture run (price-rise emails).
+ */
+export async function recentRises(since: Date): Promise<PriceRiseEvent[]> {
+  const db = await getDb();
+  const O = schema.orders;
+  const rows = await db.select({ tier: O.tier, paidAt: O.paidAt, createdAt: O.createdAt }).from(O).where(counted()).orderBy(O.paidAt, O.createdAt);
+  const rises = replayRises(rows.map((r) => ({ tier: r.tier, at: new Date(r.paidAt ?? r.createdAt).getTime() })));
+  return rises.filter((e) => e.at >= since.getTime());
 }
 
 /** Call after a payment or refund so every page shows the new price at once. */

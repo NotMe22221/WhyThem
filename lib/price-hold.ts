@@ -7,14 +7,14 @@ import { dollars } from "@/lib/ladder";
 
 /*
  * Personal price holds. When a free check finishes for someone who gave us their email (or when they add it), today's
- * Snapshot and Pro prices are held for them for 48 hours. A price-rise email (lib/nurture) can add one fresh hold at the
- * price they last saw. Holds live on the free check's report row (reports.config.priceHolds), each created once under
- * its key and never extended or reset. Checkout (app/api/checkout) charges a held price only after checking the teaser's
- * owner token and the hold's expiry on the server.
+ * Snapshot and Pro prices are held for them for 48 hours. A price-rise email (lib/nurture) can add one more hold per free
+ * check (key "price_rise_hold"), at the prices from just before a rise. Holds live on the free check's report row
+ * (reports.config.priceHolds), each created once under its key and never extended or reset. Checkout (app/api/checkout)
+ * charges a held price only after checking the teaser's owner token and the hold's expiry on the server.
  */
 
 export const HOLD_MS = 48 * 3600e3;
-/** The key of the hold every free check with an email gets. Price-rise holds use their email's key (price_rise:<tier>:<step>). */
+/** The key of the hold every free check with an email gets. The one price-rise hold uses PRICE_RISE_HOLD (lib/nurture). */
 export const CHECK_HOLD = "check";
 export type HeldTier = "snapshot" | "pro";
 export type PriceHold = { key: string; heldAt: string; expiresAt: string; cents: Record<HeldTier, number> };

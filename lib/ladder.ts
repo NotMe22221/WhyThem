@@ -60,13 +60,17 @@ export function slotLine(s: TierSlots) {
   return `${s.left} left at ${dollars(s.priceCents)}, then ${dollars(s.nextCents)}`;
 }
 
-/** The prices each earlier step of a product really sold at (by step index; lo = hi unless a guard rail moved it mid-step). */
+/**
+ * The list price each earlier step of a product had (by step index; lo = hi unless a guard rail moved it mid-step). A
+ * step counts every real paid order, including ones at a held price (lib/price-hold) or with a promotion code, so this
+ * is the step's price, not what every buyer in it paid.
+ */
 export type StepPrices = { lo: number; hi: number }[];
 export type LadderHistory = Record<LadderTier, StepPrices>;
 export const EMPTY_HISTORY: LadderHistory = { snapshot: [], pro: [], dfy: [] };
 
 /**
- * Replay real paid orders, oldest first, to find the price every step of every product sold at. Uses slotPrices on the
+ * Replay real paid orders, oldest first, to find the list price every step of every product had. Uses slotPrices on the
  * counts before each sale, so the guard rails apply exactly as they did then. Upgrades count as Pro sales (as in
  * lib/slots). Other tiers (agency packs, re-runs) are ignored. Pure.
  */
@@ -74,7 +78,7 @@ export function replayHistory(orders: readonly { tier: string }[]): LadderHistor
   const counts: Record<LadderTier, number> = { snapshot: 0, pro: 0, dfy: 0 };
   const h: LadderHistory = { snapshot: [], pro: [], dfy: [] };
   for (const o of orders) {
-    const t: LadderTier | null = o.tier === "upgrade" ? "pro" : o.tier === "snapshot" || o.tier === "pro" || o.tier === "dfy" ? o.tier : null;
+    const t = ladderTier(o.tier);
     if (!t) continue;
     const price = slotPrices(counts)[t].priceCents;
     const i = Math.floor(counts[t] / LADDER.PER_SLOT);
@@ -85,6 +89,43 @@ export function replayHistory(orders: readonly { tier: string }[]): LadderHistor
   return h;
 }
 
+/** A moment a product's price went up, replayed from real paid orders (lib/slots recentRises). */
+export type PriceRiseEvent = {
+  tier: LadderTier;
+  /** When the order that moved it was paid (ms). */
+  at: number;
+  fromCents: number;
+  toCents: number;
+  /**
+   * "step": this product's step filled (every PER_SLOT paid orders); "guard": another product's sale moved it, i.e. the
+   * Pro Report went up and the Snapshot (kept $30+ below it) or done-for-you (kept $100+ above it) followed.
+   */
+  reason: "step" | "guard";
+  /** Every product's price just before the rise. */
+  before: Record<LadderTier, number>;
+};
+
+const ladderTier = (tier: string): LadderTier | null => (tier === "upgrade" ? "pro" : tier === "snapshot" || tier === "pro" || tier === "dfy" ? tier : null);
+
+/** Every price rise, oldest first: the same replay as replayHistory, with when and why each price moved. Pure. */
+export function replayRises(orders: readonly { tier: string; at: number }[]): PriceRiseEvent[] {
+  const counts: Record<LadderTier, number> = { snapshot: 0, pro: 0, dfy: 0 };
+  const out: PriceRiseEvent[] = [];
+  let prev = slotPrices(counts);
+  for (const o of orders) {
+    const t = ladderTier(o.tier);
+    if (!t) continue;
+    counts[t]++;
+    const next = slotPrices(counts);
+    const before = { snapshot: prev.snapshot.priceCents, pro: prev.pro.priceCents, dfy: prev.dfy.priceCents };
+    for (const k of ["snapshot", "pro", "dfy"] as const) {
+      if (next[k].priceCents > prev[k].priceCents) out.push({ tier: k, at: o.at, fromCents: prev[k].priceCents, toCents: next[k].priceCents, reason: k === t ? "step" : "guard", before });
+    }
+    prev = next;
+  }
+  return out;
+}
+
 export type LadderView = {
   tier: LadderTier;
   priceCents: number;
@@ -93,7 +134,7 @@ export type LadderView = {
   left: number | null;
   /** The next one or two prices, exactly as slotPrices would set them after the next 10 and 20 sales of this product. */
   next: number[];
-  /** The last (up to) two finished steps, with the price(s) they really sold at. */
+  /** The last (up to) two finished (filled) steps, with their list price(s). */
   earlier: { index: number; lo: number; hi: number }[];
   /** Finished steps before those two. */
   moreEarlier: number;
@@ -101,9 +142,10 @@ export type LadderView = {
 };
 
 /**
- * What the price ladder shows for one product. Every number is real: the sold count and left come from paid orders,
- * earlier prices from replayHistory, and the next prices from slotPrices itself (so the guard rails that keep the
- * Snapshot $30+ below Pro and done-for-you $100+ above it are respected). Pure.
+ * What the price ladder shows for one product. Every number is real: the sold count and left come from paid orders
+ * (every real paid order, held-price and code-discounted ones included), earlier steps' list prices from replayHistory,
+ * and the next prices from slotPrices itself (so the guard rails that keep the Snapshot $30+ below Pro and done-for-you
+ * $100+ above it are respected). Pure.
  */
 export function ladderView(sold: Record<LadderTier, number>, tier: LadderTier, history: LadderHistory = EMPTY_HISTORY): LadderView {
   const cur = slotPrices(sold)[tier];
@@ -132,7 +174,7 @@ export function ladderView(sold: Record<LadderTier, number>, tier: LadderTier, h
   };
 }
 
-/** "$49" or "$19–$39" for a step that sold at more than one price. */
+/** "$49" or "$19–$39" for a step whose list price changed while it filled. */
 export const stepPrice = (s: { lo: number; hi: number }) => (s.lo === s.hi ? dollars(s.lo) : `${dollars(s.lo)}–${dollars(s.hi)}`);
 
 /** "7 of 10 left at $49, then $79, then $109", or null when there's nothing honest to say. */

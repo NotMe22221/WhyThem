@@ -11,6 +11,7 @@ import "./globals.css";
 import { appUrl } from "@/lib/env";
 import { PRODUCT_HUNT_URL, phHeadScript } from "@/lib/site";
 import { LaunchBar } from "@/components/marketing/LaunchBar";
+import { getLaunchDeal, promo } from "@/lib/promos";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 // Mono is only used for small data labels, so it is not preloaded on every page.
@@ -52,6 +53,11 @@ const PRIVATE_SHELL_CSS = `html[data-priv] body:has(main template[id^="B:"]) .si
  */
 const APP_CHROME_SCRIPT = `(function(){var m=location.pathname.match(/^\\/(r|p|checkout|refer|reports)(\\/|$)/);if(m)document.documentElement.setAttribute("data-app",m[1]==="checkout"?"checkout":m[1]==="refer"||((m[1]==="r"||m[1]==="p")&&/[?&]t=/.test(location.search))?"owner":"guest")})()`;
 
+/** The launch bar, with the launch deal only while Stripe really accepts the code (cached for a few minutes). */
+async function LaunchBarWithDeal({ url }: { url: string }) {
+  return <LaunchBar url={url} deal={await getLaunchDeal()} />;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: the head script may add data-priv to <html> before React hydrates.
@@ -66,7 +72,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#main" className="skip-link no-print">
           Skip to content
         </a>
-        {PRODUCT_HUNT_URL && <LaunchBar url={PRODUCT_HUNT_URL} />}
+        {PRODUCT_HUNT_URL && <LaunchBarWithDeal url={PRODUCT_HUNT_URL} />}
         <header className="site-chrome site-header no-print sticky top-0 z-30 border-b border-line/80 bg-background/85 backdrop-blur-md">
           <div className="site-header-bar relative mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-4 px-5">
             <Link href="/" aria-label="WhyThem home" className="-ml-1 inline-flex min-h-11 items-center gap-2 rounded-md px-1 font-semibold tracking-tight">
@@ -80,7 +86,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <RefCapture />
-        <ConsoleHello />
+        <ConsoleHello code={promo("FOUNDTHEM10").code} />
         {/* No Suspense here: static page content must be in the HTML itself, so crawlers that don't run JavaScript can read it.
             Pages that read request-time data wrap that part in their own Suspense. */}
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">

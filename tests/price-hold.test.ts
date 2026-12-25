@@ -2,7 +2,7 @@
  * Personal price holds and price-rise emails, against a real embedded Postgres (PGlite): a hold is created once per free
  * check, expires after 48 hours, is enforced by POST /api/checkout on the server only (wrong token, another site, an
  * expired hold or done-for-you all get the live price), a held-price order still counts as one real sale, and the
- * price-rise email goes once per step with a fresh hold at the old price.
+ * price-rise email goes at most once per person, with one hold (stored first) at the prices from just before the rise.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -41,7 +41,8 @@ import { CHECK_HOLD, HOLD_MS, activeHold, addHold, ensureCheckHold, holdsOf, new
 import { POST as checkoutPOST } from "@/app/api/checkout/route";
 import { onCheckoutCompleted } from "@/lib/fulfill";
 import { liveSlots } from "@/lib/slots";
-import { runNurture } from "@/lib/nurture";
+import { PRICE_RISE_HOLD, runNurture } from "@/lib/nurture";
+import { sendMarketing } from "@/lib/email";
 
 type DB = Awaited<ReturnType<typeof getDb>>;
 let db: DB;
@@ -239,45 +240,71 @@ describe("checkout with a price hold (server-side only)", () => {
 });
 
 describe("price-rise email", () => {
-  it("goes once per step to a consenting lead, with a fresh 48-hour hold at the old price", async () => {
-    // A lead whose hold (at the price they saw) has run out; the live Pro price has since gone up a step.
+  /** Real paid Pro sales up to the next step, paid now, so the Pro price really rises now. Returns the price before. */
+  async function proRisesNow() {
     const live = await liveSlots();
-    const t = await teaser({ consent: true, completedAt: new Date(Date.now() - 3 * 3600e3) });
-    const old = live.pro.priceCents - 3000;
-    await addHold(t.id, newHold(CHECK_HOLD, { snapshot: live.snapshot.priceCents, pro: old }, Date.now() - 49 * 3600e3));
+    await paidPro(10 - (live.pro.sold % 10));
+    const after = await liveSlots();
+    expect(after.pro.priceCents).toBe(live.pro.priceCents + 3000);
+    return { before: live, after };
+  }
+  /** A consenting lead who checked `daysAgo` days ago, whose check hold (at `pro`) has run out. */
+  async function lead(pro: number, snapshot: number, daysAgo = 3, o: Parameters<typeof teaser>[0] = {}) {
+    const t = await teaser({ consent: true, completedAt: new Date(Date.now() - daysAgo * 24 * 3600e3), ...o });
+    await addHold(t.id, newHold(CHECK_HOLD, { snapshot, pro }, Date.now() - daysAgo * 24 * 3600e3));
+    return t;
+  }
+  const riseMails = (to: string | null) => mocks.marketing.filter((m) => m.to === to && m.subject.includes("price went up"));
+
+  it("goes once, ever: a 48-hour hold at the prices from just before the rise, stored before it's sent", async () => {
+    const start = await liveSlots();
+    const t = await lead(start.pro.priceCents, start.snapshot.priceCents);
+    const { before, after } = await proRisesNow();
     const now = Date.now();
     await runNurture(now);
-    const mine = mocks.marketing.filter((m) => m.to === t.email);
+    const mine = riseMails(t.email);
     expect(mine).toHaveLength(1);
-    expect(mine[0].subject).toBe("The Pro price just went up (yours is held for 48 hours)");
-    expect(mine[0].text).toContain(`the Pro Report was $${old / 100}. It's now $${live.pro.priceCents / 100} for new orders`);
+    expect(mine[0].subject).toBe(`The Pro Report price went up to $${after.pro.priceCents / 100} (yours is held for 48 hours)`);
+    expect(mine[0].text).toContain(`The Pro Report went from $${before.pro.priceCents / 100} to $${after.pro.priceCents / 100} for new orders on `);
     expect(mine[0].text).toContain(`/checkout?tier=pro&domain=${t.domain}&teaser=${t.id}&tt=${t.accessToken}`);
-    // The fresh hold is real: stored on the free check, at the old price, and checkout honours it.
+    // The hold is real: stored on the free check under the one price-rise key, and checkout honours it.
     const h = activeHold((await reload(t.id)).config, now + 1000);
-    expect(h).toMatchObject({ key: "price_rise:pro:1", cents: { pro: old } });
+    expect(h).toMatchObject({ key: PRICE_RISE_HOLD, cents: { pro: before.pro.priceCents, snapshot: before.snapshot.priceCents } });
     expect(await verifiedHold({ teaserId: t.id, teaserToken: t.accessToken, domain: t.domain })).toEqual(h);
-    // Next hourly run (and the one after the 1-day gap): nothing more for this step.
+    // Another real rise, then the next hourly run and one after the gap: no second email, no second hold.
     mocks.marketing.length = 0;
+    await proRisesNow();
     await runNurture(now + 3600e3);
-    await runNurture(now + 2 * 24 * 3600e3);
-    expect(mocks.marketing.filter((m) => m.to === t.email && m.subject.includes("price just went up"))).toHaveLength(0);
+    await runNurture(now + 30 * 3600e3);
+    expect(riseMails(t.email)).toHaveLength(0);
+    expect(holdsOf((await reload(t.id)).config).filter((x) => x.key !== CHECK_HOLD)).toHaveLength(1);
   });
 
-  it("never to leads without consent, who bought, or whose check is over 14 days old", async () => {
-    const live = await liveSlots();
-    const setup = async (o: Parameters<typeof teaser>[0]) => {
-      const t = await teaser(o);
-      await addHold(t.id, newHold(CHECK_HOLD, { snapshot: live.snapshot.priceCents, pro: live.pro.priceCents - 3000 }, Date.now() - 49 * 3600e3));
-      return t;
-    };
-    const noConsent = await setup({ consent: false });
-    const old = await setup({ consent: true, completedAt: new Date(Date.now() - 15 * 24 * 3600e3) });
-    const bought = await setup({ consent: true });
-    await db.insert(schema.orders).values({ tier: "snapshot", amountCents: 900, status: "paid", livemode: true, paidAt: new Date(), metadata: { email: bought.email } });
+  it("if the send fails, the hold is already there and nothing is sent again", async () => {
+    const start = await liveSlots();
+    const t = await lead(start.pro.priceCents, start.snapshot.priceCents);
+    await proRisesNow();
+    vi.mocked(sendMarketing).mockImplementationOnce(async () => false);
+    const now = Date.now();
+    await runNurture(now);
+    expect(holdsOf((await reload(t.id)).config).map((x) => x.key)).toContain(PRICE_RISE_HOLD);
+    await runNurture(now + 3600e3);
+    expect(riseMails(t.email)).toHaveLength(0);
+  });
+
+  it("never within a day of the check, to leads without consent, who bought, or whose check is over 14 days old", async () => {
+    const start = await liveSlots();
+    const p = start.pro.priceCents;
+    const s = start.snapshot.priceCents;
+    const ok = await lead(p, s);
+    const fresh = await teaser({ consent: true, completedAt: new Date(Date.now() - 3 * 3600e3) });
+    const noConsent = await lead(p, s, 3, { consent: false });
+    const old = await lead(p, s, 15);
+    const bought = await lead(p, s);
+    await db.insert(schema.orders).values({ tier: "snapshot", amountCents: 900, status: "paid", livemode: false, paidAt: new Date(), metadata: { email: bought.email } });
+    await proRisesNow();
     await runNurture(Date.now());
-    const to = new Set(mocks.marketing.filter((m) => m.subject.includes("price just went up")).map((m) => m.to));
-    expect(to.has(noConsent.email!)).toBe(false);
-    expect(to.has(old.email!)).toBe(false);
-    expect(to.has(bought.email!)).toBe(false);
+    expect(riseMails(ok.email)).toHaveLength(1);
+    for (const t of [fresh, noConsent, old, bought]) expect(riseMails(t.email)).toHaveLength(0);
   });
 });

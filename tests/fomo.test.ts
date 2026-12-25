@@ -6,13 +6,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {}, revalidateTag: () => {} }));
 
-import { LADDER, ladderLine, ladderView, replayHistory, slotPrices } from "@/lib/ladder";
+import { LADDER, ladderLine, ladderView, replayHistory, replayRises, slotPrices } from "@/lib/ladder";
 import { leftText, shortWhen } from "@/lib/countdown";
-import { LAUNCH_DEAL, PROMOS, dealLive, promo } from "@/lib/promos";
+import { DEAL_LEFT_SHOWN_AT, LAUNCH_DEAL, PROMOS, dealLive, dueToActivate, launchDealView, promo } from "@/lib/promos";
 import { phHeadScript } from "@/lib/site";
 import { activeHold, heldOrLive, heldPriceFor, holdUntilUtc, holdsOf, newHold } from "@/lib/price-hold";
-import { duePriceRise, lastSeenPrices, priceRiseEmail, priceRiseKey } from "@/lib/nurture";
-import { DEAL_LINE } from "@/components/PhDeal";
+import { PRICE_RISE_HOLD, duePriceRise, priceRiseEmail, priceRiseHold, priceRiseKey } from "@/lib/nurture";
+import { dealLeft, dealLine } from "@/components/PhDeal";
 import { PRICE_GRACE_MS } from "@/lib/money";
 
 const D = 864e5;
@@ -24,7 +24,7 @@ describe("price ladder", () => {
     expect(ladderLine(v)).toBe("10 of 10 left at $49, then $79, then $109");
   });
 
-  it("earlier steps show the prices they really sold at (replayed with the guard rails of the time)", () => {
+  it("earlier steps show the list price each step had (replayed with the guard rails of the time)", () => {
     // 10 Snapshots sold while Pro had no sales: the Snapshot's second batch was held at $19 (Pro $49 - $30), not $39.
     const orders = [...Array(10).fill({ tier: "snapshot" }), ...Array(5).fill({ tier: "snapshot" }), ...Array(10).fill({ tier: "pro" }), ...Array(5).fill({ tier: "snapshot" })];
     const h = replayHistory(orders);
@@ -101,19 +101,61 @@ describe("countdowns", () => {
 
 describe("Product Hunt launch deal", () => {
   const deal = promo(LAUNCH_DEAL);
-  it("is HUNTED, 25% off, 100 uses, expiring at Jan 1 12am PT", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const onInStripe = { active: true, expires_at: Date.parse("2027-01-01T08:00:00Z") / 1000, max_redemptions: 100, times_redeemed: 0 };
+  it("is HUNTED, 25% off, 100 uses, from launch until Jan 1 12am PT", () => {
     expect(deal).toMatchObject({ code: "HUNTED", percentOff: 25, maxRedemptions: 100, expiresAt: "2027-01-01T08:00:00Z", startsAt: "2026-12-29T08:01:00Z" });
-    expect(DEAL_LINE).toBe("Product Hunt launch deal: 25% off with code HUNTED until Fri Jan 1, 12am PT");
+    expect(dealLine(launchDealView(deal, onInStripe, at("2026-12-29T09:00:00Z"))!)).toBe("Product Hunt launch deal: 25% off with code HUNTED until Fri Jan 1, 12am PT");
   });
   it("shows only inside its real window", () => {
-    expect(dealLive(deal, Date.parse("2026-12-25T12:00:00Z"))).toBe(false);
-    expect(dealLive(deal, Date.parse("2026-12-29T08:00:59Z"))).toBe(false);
-    expect(dealLive(deal, Date.parse("2026-12-29T08:01:00Z"))).toBe(true);
-    expect(dealLive(deal, Date.parse("2026-12-31T23:59:59Z"))).toBe(true);
-    expect(dealLive(deal, Date.parse("2027-01-01T07:59:59Z"))).toBe(true);
-    expect(dealLive(deal, Date.parse("2027-01-01T08:00:00Z"))).toBe(false);
+    expect(dealLive(deal, at("2026-12-25T12:00:00Z"))).toBe(false);
+    expect(dealLive(deal, at("2026-12-29T08:00:59Z"))).toBe(false);
+    expect(dealLive(deal, at("2026-12-29T08:01:00Z"))).toBe(true);
+    expect(dealLive(deal, at("2026-12-31T23:59:59Z"))).toBe(true);
+    expect(dealLive(deal, at("2027-01-01T07:59:59Z"))).toBe(true);
+    expect(dealLive(deal, at("2027-01-01T08:00:00Z"))).toBe(false);
     // Undated codes are never "live deals".
-    expect(PROMOS.filter((p) => p.code !== LAUNCH_DEAL).some((p) => dealLive(p, Date.parse("2026-12-30T00:00:00Z")))).toBe(false);
+    expect(PROMOS.filter((p) => p.code !== LAUNCH_DEAL).some((p) => dealLive(p, at("2026-12-30T00:00:00Z")))).toBe(false);
+  });
+  it("the server passes it to pages only while Stripe really accepts the code", () => {
+    const t = at("2026-12-30T12:00:00Z");
+    expect(launchDealView(deal, onInStripe, t)).toEqual({ code: "HUNTED", percentOff: 25, startsAt: deal.startsAt, expiresAt: deal.expiresAt, left: null });
+    // Not in any page before launch (not even the code), nor after expiry.
+    expect(launchDealView(deal, onInStripe, at("2026-12-28T12:00:00Z"))).toBeNull();
+    expect(launchDealView(deal, onInStripe, at("2026-12-29T07:58:00Z"))).toBeNull();
+    expect(launchDealView(deal, onInStripe, at("2027-01-01T08:00:00Z"))).toBeNull();
+    // Stripe hasn't got it, it's switched off, or it has expired there: nothing.
+    expect(launchDealView(deal, null, t)).toBeNull();
+    expect(launchDealView(deal, { ...onInStripe, active: false }, t)).toBeNull();
+    expect(launchDealView(deal, { ...onInStripe, expires_at: t / 1000 - 60 }, t)).toBeNull();
+    // Every use gone: the deal disappears from the bar, /pricing and checkout.
+    expect(launchDealView(deal, { ...onInStripe, times_redeemed: 100 }, t)).toBeNull();
+    expect(launchDealView(deal, { ...onInStripe, times_redeemed: 103 }, t)).toBeNull();
+    // The real number left is shown only when it's low.
+    expect(launchDealView(deal, { ...onInStripe, times_redeemed: 100 - DEAL_LEFT_SHOWN_AT - 1 }, t)?.left).toBeNull();
+    expect(launchDealView(deal, { ...onInStripe, times_redeemed: 100 - DEAL_LEFT_SHOWN_AT }, t)?.left).toBe(DEAL_LEFT_SHOWN_AT);
+    expect(launchDealView(deal, { ...onInStripe, times_redeemed: 99 }, t)?.left).toBe(1);
+    const one = launchDealView(deal, { ...onInStripe, times_redeemed: 99 }, t)!;
+    expect(dealLeft(one)).toBe("1 use left");
+    expect(dealLeft({ ...one, left: 12 })).toBe("12 uses left");
+    expect(dealLeft({ ...one, left: null })).toBeNull();
+    // Local demo without Stripe: shown in its window, with no count.
+    expect(launchDealView(deal, "no-stripe", t)?.left).toBeNull();
+  });
+  it("is switched on in Stripe once, at its start, never early or after expiry", () => {
+    const off = { id: "promo_1", active: false, expires_at: Date.parse(deal.expiresAt!) / 1000, max_redemptions: 100, times_redeemed: 0, metadata: { starts_at: deal.startsAt! } };
+    expect(dueToActivate(deal, off, at("2026-12-28T08:00:00Z"))).toBe(false);
+    expect(dueToActivate(deal, off, at("2026-12-29T07:58:00Z"))).toBe(false);
+    // The 08:00 run (a minute before the 08:01 start) switches it on, so it works from the moment the bar shows it.
+    expect(dueToActivate(deal, off, at("2026-12-29T08:00:00Z"))).toBe(true);
+    expect(dueToActivate(deal, off, at("2026-12-29T09:00:00Z"))).toBe(true);
+    expect(dueToActivate(deal, { ...off, active: true }, at("2026-12-29T09:00:00Z"))).toBe(false);
+    // Switched off by hand after it was switched on: stays off.
+    expect(dueToActivate(deal, { ...off, metadata: { activated: "2026-12-29T08:00:00Z" } }, at("2026-12-29T10:00:00Z"))).toBe(false);
+    expect(dueToActivate(deal, off, at("2027-01-01T08:00:00Z"))).toBe(false);
+    expect(dueToActivate(deal, null, at("2026-12-29T09:00:00Z"))).toBe(false);
+    // Undated codes are never touched by the cron.
+    expect(dueToActivate(promo("LOST404"), { ...off, metadata: {} }, at("2026-12-29T09:00:00Z"))).toBe(false);
   });
   it("the head script marks <html data-deal> only inside the deal window (and only with the bar)", () => {
     const run = (now: string, dismissed = false) => {
@@ -160,42 +202,119 @@ describe("price holds (pure)", () => {
 });
 
 describe("price-rise emails (pure)", () => {
-  const now = Date.parse("2026-12-30T12:00:00Z");
-  const checked = now - 2 * D;
+  const H = 3600e3;
+  const checked = Date.parse("2026-12-29T09:00:00Z");
   const seen = { snapshot: 900, pro: 4900 };
-  it("due once per step when a live price is above what the lead saw, Pro first", () => {
-    expect(duePriceRise(seen, { snapshot: 900, pro: 4900 }, new Map(), now, checked)).toBeNull();
-    expect(duePriceRise(seen, { snapshot: 900, pro: 7900 }, new Map(), now, checked)).toEqual({ tier: "pro", key: "price_rise:pro:1", oldCents: 4900, newCents: 7900 });
-    expect(duePriceRise(seen, { snapshot: 3900, pro: 7900 }, new Map(), now, checked)?.tier).toBe("pro");
-    const sentPro = new Map([["price_rise:pro:1", now - 2 * D]]);
-    expect(duePriceRise(seen, { snapshot: 3900, pro: 7900 }, sentPro, now, checked)).toMatchObject({ tier: "snapshot", key: "price_rise:snapshot:1" });
-    expect(duePriceRise(seen, { snapshot: 900, pro: 7900 }, sentPro, now, checked)).toBeNull();
-    // The next step is a new email.
-    expect(duePriceRise(seen, { snapshot: 900, pro: 10900 }, sentPro, now, checked)?.key).toBe("price_rise:pro:2");
+  const before = (pro: number, snapshot = 900) => ({ snapshot, pro, dfy: Math.max(19900, pro + 10000) });
+  const rise = (at: number, from: number, to: number, tier: "pro" | "snapshot" = "pro", reason: "step" | "guard" = "step") =>
+    ({ tier, at, fromCents: from, toCents: to, reason, before: tier === "pro" ? before(from) : before(4900 + 3000, from) }) as const;
+  const due = (rises: ReturnType<typeof rise>[], now: number, o: { sent?: Map<string, number>; config?: unknown; seen?: typeof seen; checkedAt?: number } = {}) =>
+    duePriceRise({ rises, seen: o.seen ?? seen, checkedAt: o.checkedAt ?? checked, config: o.config ?? null, sent: o.sent ?? new Map(), now });
+
+  it("replays when and why each price rose, from real paid orders", () => {
+    const t0 = Date.parse("2026-12-29T10:00:00Z");
+    // 10 Snapshots while Pro had no sales: its step fills, but the guard rail (Pro − $30) caps it at $19. Then 10 Pro
+    // sales: Pro $49 → $79 (its step), and the Snapshot follows to $39 (the guard rail, not a Snapshot step).
+    const orders = [...Array(10).fill("snapshot"), ...Array(10).fill("pro")].map((tier, i) => ({ tier, at: t0 + i * H }));
+    const r = replayRises(orders);
+    expect(r.filter((e) => e.tier !== "dfy")).toEqual([
+      { tier: "snapshot", at: t0 + 9 * H, fromCents: 900, toCents: 1900, reason: "step", before: { snapshot: 900, pro: 4900, dfy: 19900 } },
+      { tier: "snapshot", at: t0 + 19 * H, fromCents: 1900, toCents: 3900, reason: "guard", before: { snapshot: 1900, pro: 4900, dfy: 19900 } },
+      { tier: "pro", at: t0 + 19 * H, fromCents: 4900, toCents: 7900, reason: "step", before: { snapshot: 1900, pro: 4900, dfy: 19900 } },
+    ]);
   });
-  it("keeps the one-email-a-day gap and the 14-day window", () => {
-    expect(duePriceRise(seen, { snapshot: 900, pro: 7900 }, new Map([["tips1", now - 3600e3]]), now, checked)).toBeNull();
-    expect(duePriceRise(seen, { snapshot: 900, pro: 7900 }, new Map([["tips1", now - D]]), now, checked)).not.toBeNull();
-    expect(duePriceRise(seen, { snapshot: 900, pro: 7900 }, new Map(), now, now - 14 * D)).toBeNull();
-    expect(duePriceRise(seen, { snapshot: 900, pro: 7900 }, new Map(), now, now - 13.9 * D)).not.toBeNull();
+
+  it("goes for a fresh rise after the check, at the price from just before it", () => {
+    const now = checked + 3 * 24 * H;
+    const r = rise(now - 5 * H, 7900, 10900);
+    expect(due([r], now)).toEqual({ rise: r, key: "price_rise:pro:2", seenCents: 4900 });
+    expect(priceRiseHold(due([r], now)!, null, now)).toMatchObject({ key: PRICE_RISE_HOLD, cents: { pro: 7900, snapshot: 900 } });
   });
+
+  it("one email and one hold per lead, ever: no chain of holds at the original price", () => {
+    // Reproduces the review's chain: Pro rises every 36 hours after a $49 check.
+    const steps = [7900, 10900, 13900, 16900].map((to, i) => rise(checked + (i + 1) * 36 * H, to - 3000, to));
+    let config: unknown = { priceHolds: [newHold("check", seen, checked)] };
+    const sent = new Map<string, number>();
+    const holds: number[] = [];
+    for (let now = checked; now < checked + 14 * 24 * H; now += H) {
+      const d = due(
+        steps.filter((s) => s.at <= now),
+        now,
+        { sent, config },
+      );
+      if (!d) continue;
+      const h = priceRiseHold(d, config, now);
+      config = { priceHolds: [...holdsOf(config), h] };
+      sent.set(d.key, now);
+      holds.push(h.cents.pro);
+    }
+    // Day 1.5 ($49 → $79) is covered by the check's own hold until day 2, so nothing; day 3 ($79 → $109): one hold at $79.
+    expect(holds).toEqual([7900]);
+  });
+
+  it("never while an existing hold already covers the price before the rise", () => {
+    const config = { priceHolds: [newHold("check", seen, checked)] };
+    const during = rise(checked + 29 * H, 4900, 7900);
+    expect(due([during], checked + 30 * H, { config })).toBeNull();
+    // A rise while the hold was running is never emailed later, when it has run out (that would just extend it).
+    expect(due([during], checked + 50 * H, { config })).toBeNull();
+    // A rise after it ran out is.
+    expect(due([rise(checked + 49 * H, 4900, 7900)], checked + 50 * H, { config })).not.toBeNull();
+  });
+
+  it("only for rises within the last 48 hours, after the check, and above what the check showed", () => {
+    const now = checked + 5 * 24 * H;
+    expect(due([rise(now - 47 * H, 4900, 7900)], now)).not.toBeNull();
+    expect(due([rise(now - 49 * H, 4900, 7900)], now)).toBeNull();
+    // A rise before the check: the check already showed the new price.
+    expect(due([rise(checked - H, 4900, 7900)], now, { checkedAt: checked })).toBeNull();
+    expect(due([rise(now - H, 4900, 7900)], now, { seen: { snapshot: 900, pro: 7900 } })).toBeNull();
+  });
+
+  it("never within a day of the check (the result email) or another email, nor after 14 days", () => {
+    const r = (now: number) => [rise(now - H, 4900, 7900)];
+    expect(due(r(checked + 20 * H), checked + 20 * H)).toBeNull();
+    expect(due(r(checked + 25 * H), checked + 25 * H)).not.toBeNull();
+    const now = checked + 3 * 24 * H;
+    expect(due(r(now), now, { sent: new Map([["tips1", now - H]]) })).toBeNull();
+    expect(due(r(now), now, { sent: new Map([["tips1", now - 24 * H]]) })).not.toBeNull();
+    expect(due(r(checked + 14 * 24 * H), checked + 14 * 24 * H)).toBeNull();
+    // Any earlier price-rise email (any product, any step) or price-rise hold: never another.
+    expect(due(r(now), now, { sent: new Map([["price_rise:snapshot:1", now - 5 * 24 * H]]) })).toBeNull();
+    expect(due(r(now), now, { config: { priceHolds: [newHold(PRICE_RISE_HOLD, seen, now - 10 * 24 * H)] } })).toBeNull();
+  });
+
+  it("Pro first; the Snapshot's own rise is explained by its real reason", () => {
+    const now = checked + 3 * 24 * H;
+    const pro = rise(now - 2 * H, 4900, 7900);
+    const snap = rise(now - 2 * H, 1900, 3900, "snapshot", "guard");
+    expect(due([snap, pro], now)?.rise.tier).toBe("pro");
+    const d = due([snap], now, { seen: { snapshot: 1900, pro: 7900 } })!;
+    const e = priceRiseEmail(d, priceRiseHold(d, null, now), { domain: "acme.com", resultsUrl: "https://r", checkoutUrl: "https://c" });
+    expect(e.subject).toBe("The Snapshot price went up to $39 (yours is held for 48 hours)");
+    expect(e.text).toContain("held at $19; the Pro Report's price went up, so the Snapshot's did too.");
+    expect(e.text).not.toContain("step had filled");
+  });
+
   it("keys by where the new price sits on the ladder", () => {
     expect(priceRiseKey("pro", 4900)).toBe("price_rise:pro:0");
     expect(priceRiseKey("pro", 10900)).toBe("price_rise:pro:2");
     expect(priceRiseKey("snapshot", 3900)).toBe("price_rise:snapshot:1");
   });
-  it("the lead's last-seen price is their newest hold", () => {
-    const a = newHold("check", { snapshot: 900, pro: 4900 }, now - 5 * D);
-    const b = newHold("price_rise:pro:1", { snapshot: 900, pro: 4900 }, now - D);
-    expect(lastSeenPrices({ priceHolds: [b, a] }, { snapshot: 1, pro: 1 })).toEqual({ snapshot: 900, pro: 4900 });
-    expect(lastSeenPrices(null, { snapshot: 900, pro: 7900 })).toEqual({ snapshot: 900, pro: 7900 });
-  });
-  it("states the old and new price and the hold's real expiry", () => {
-    const hold = newHold("price_rise:pro:1", { snapshot: 900, pro: 4900 }, now);
-    const e = priceRiseEmail({ tier: "pro", key: "price_rise:pro:1", oldCents: 4900, newCents: 7900 }, hold, { domain: "acme.com", resultsUrl: "https://r", checkoutUrl: "https://c" });
-    expect(e.subject).toBe("The Pro price just went up (yours is held for 48 hours)");
-    expect(e.text).toContain("When you ran your free check on acme.com, the Pro Report was $49. It's now $79 for new orders");
-    expect(e.text).toContain("Your price is held: Pro Report $49 · Snapshot $9 until Friday, January 1 at 12:00pm UTC.");
+
+  it("states the real old and new price, when it moved, why, and the stored hold's real expiry", () => {
+    const now = Date.parse("2026-12-30T12:00:00Z");
+    const r = rise(Date.parse("2026-12-30T09:12:00Z"), 7900, 10900);
+    const d = due([r], now, { checkedAt: Date.parse("2026-12-27T12:00:00Z") })!;
+    const hold = priceRiseHold(d, null, now);
+    const e = priceRiseEmail(d, hold, { domain: "acme.com", resultsUrl: "https://r", checkoutUrl: "https://c" });
+    expect(e.subject).toBe("The Pro Report price went up to $109 (yours is held for 48 hours)");
+    expect(e.text).not.toContain("just went up");
+    expect(e.text).toContain("The Pro Report went from $79 to $109 for new orders on Wednesday, December 30 at 9:12am UTC. Every 10 real paid orders move a price up one step, and the $79 step had filled.");
+    expect(e.text).toContain("(Your free check on acme.com showed $49.)");
+    expect(e.text).toContain("I've held the prices from just before that rise for you: Pro Report $79 · Snapshot $9 until Friday, January 1 at 12:00pm UTC.");
+    expect(e.text).toContain("This is the only price email you'll get from me.");
     expect(e.text).toContain("https://c");
   });
 });

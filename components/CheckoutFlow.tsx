@@ -9,6 +9,7 @@ import { dollars, type LadderView } from "@/lib/ladder";
 import { LadderTrack } from "@/components/LadderTrack";
 import { HoldNotice, type HoldInfo } from "@/components/HoldNotice";
 import { DealBanner } from "@/components/PhDeal";
+import type { LaunchDeal } from "@/lib/promos";
 import { useClock } from "@/components/Countdown";
 
 type Tier = "snapshot" | "pro";
@@ -82,6 +83,8 @@ export function CheckoutFlow(props: {
   ladders?: Record<"snapshot" | "pro" | "dfy", LadderView>;
   /** How long this page's prices are honoured if the price moves up (PRICE_GRACE_MS), when the page has price tokens. */
   graceMinutes?: number | null;
+  /** The Product Hunt launch deal, only while Stripe accepts the code (lib/promos.ts getLaunchDeal). */
+  deal?: LaunchDeal | null;
 }) {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
@@ -429,7 +432,7 @@ export function CheckoutFlow(props: {
               })()}
               {withDfy && <p className="mt-0.5 text-sm text-muted">Pro Report included · delivered within 7 days</p>}
               {hold && holdSite && !withDfy && <HoldNotice hold={hold} note={false} className="mt-3" />}
-              <DealBanner className="mt-3" />
+              <DealBanner deal={props.deal ?? null} className="mt-3" />
               {props.friendInvite && !withDfy && !props.upgrade && (
                 <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-900">
                   You were invited by a friend: 20% off your first Snapshot or Pro Report, shown on the next step.
@@ -749,7 +752,7 @@ export function CheckoutFlow(props: {
               </div>
             </dl>
             {friendCents > 0 && <p className="mt-2 text-xs text-muted">Promo codes can&apos;t be combined with the friend discount.</p>}
-            <DealBanner className="mt-3" />
+            <DealBanner deal={props.deal ?? null} className="mt-3" />
             {!friendCents && !quoting && friend?.key === quoteKey && friend.note && <p className="mt-2 text-xs text-muted">{friend.note}</p>}
 
             <div className="mt-5 space-y-4">

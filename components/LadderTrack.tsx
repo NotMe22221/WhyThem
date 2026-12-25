@@ -3,7 +3,7 @@ import { LADDER, dollars, ladderLine, stepPrice, type LadderTier, type LadderVie
 /*
  * The early-buyer price ladder, drawn from a LadderView (lib/ladder.ts). Plain components with no hooks or server-only
  * imports, so server pages (components/PriceLadder) and the client checkout can both render them. Every state is
- * written out in text (sold out, now, next), never shown by colour alone.
+ * written out in text (filled, now, next), never shown by colour alone.
  */
 
 export const TIER_NAMES: Record<LadderTier, string> = { snapshot: "Snapshot", pro: "Pro Report", dfy: "Done-for-you" };
@@ -28,7 +28,10 @@ function Slots({ left }: { left: number }) {
   );
 }
 
-/** One product's stepped track: earlier steps (sold out, at the price they sold at), the current step, the next two. */
+/**
+ * One product's stepped track: earlier steps (filled, at their list price: a step counts every real paid order,
+ * including held-price and code-discounted ones, so it doesn't claim everyone paid it), the current step, the next two.
+ */
 export function LadderTrack({ v, heading = true }: { v: LadderView; heading?: boolean }) {
   const name = TIER_NAMES[v.tier];
   const line = ladderLine(v);
@@ -47,14 +50,16 @@ export function LadderTrack({ v, heading = true }: { v: LadderView; heading?: bo
           <li className="flex w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface-muted text-xs text-muted">
             <span aria-hidden="true">…</span>
             <span className="sr-only">
-              {v.moreEarlier} earlier {v.moreEarlier === 1 ? "step" : "steps"} sold out
+              {v.moreEarlier} earlier {v.moreEarlier === 1 ? "step" : "steps"} filled
             </span>
           </li>
         )}
         {v.earlier.map((s) => (
           <li key={s.index} className="min-w-0 flex-1 rounded-md border border-line bg-surface-muted px-1 py-1.5 text-center">
             <span className="block text-[13px] font-medium tabular-nums text-muted">{stepPrice(s)}</span>
-            <span className="block text-[11px] leading-4 text-muted">sold out</span>
+            <span className="block text-[11px] leading-4 text-muted">
+              <span className="sr-only">list price, step </span>filled
+            </span>
           </li>
         ))}
         <li aria-current="step" className="min-w-0 flex-[1.4] rounded-md border border-foreground bg-white px-1 py-1.5 text-center ring-1 ring-foreground">

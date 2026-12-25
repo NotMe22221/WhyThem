@@ -9,6 +9,7 @@ import { liveSlots } from "@/lib/slots";
 import { priceToken } from "@/lib/price-token";
 import { ladderView, slotLine, type LadderTier } from "@/lib/ladder";
 import { getLadder } from "@/lib/slots";
+import { getLaunchDeal } from "@/lib/promos";
 import { activeHold, heldOrLive, holdUntilUtc } from "@/lib/price-hold";
 import { PRICE_GRACE_MS } from "@/lib/money";
 import { nowMs } from "@/lib/time";
@@ -131,6 +132,7 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
       hold={up ? undefined : hold}
       ladders={{ snapshot: ladder("snapshot"), pro: ladder("pro"), dfy: ladder("dfy") }}
       graceMinutes={tokens.pro ? PRICE_GRACE_MS / 60_000 : null}
+      deal={await getLaunchDeal()}
     />
   );
 }
