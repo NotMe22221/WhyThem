@@ -5,7 +5,7 @@
  */
 import type { Fix } from "@/lib/analysis/recommendations";
 import { firstPlanFix } from "@/lib/analysis/summary-template";
-import { engineName, pitchFor, sortEngines } from "@/lib/report-numbers";
+import { engineName, pitchFor, sortEngines, engineCountLabel } from "@/lib/report-numbers";
 import type { ViewReport } from "@/lib/view";
 
 export { firstPlanFix };
@@ -57,7 +57,7 @@ export function firstSentence(text: string): string {
 /** Engines that cite a page, in report order: "ChatGPT, Perplexity and Claude", or "5 AI engines" past three. */
 function engineList(engines: string[]) {
   const names = [...new Set(sortEngines(engines).map(engineName))];
-  if (names.length > 3) return `${names.length} AI engines`;
+  if (names.length > 3) return engineCountLabel(engines);
   return names.length <= 1 ? (names[0] ?? "AI") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 

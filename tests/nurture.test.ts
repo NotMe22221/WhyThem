@@ -147,7 +147,7 @@ describe("re-run finished email", () => {
     const now = { prompts: Array.from({ length: 10 }, (_, i) => q(`Q${i}`, 2)) };
     const m = rerunReadyEmail({ name: "Acme", url: "https://x/r/2?t=b", before, now });
     expect(m.subject).toBe("Your re-run for Acme: clear gains on Perplexity");
-    expect(m.text).toContain("Compared on the 10 questions and 1 engine both runs answered.");
+    expect(m.text).toContain("Compared on the 10 questions both runs answered, on 1 engine.");
     expect(m.subject + m.text).not.toMatch(/Score \d+ → \d+/);
   });
   it("says 'no clear change yet' when moves are within noise", () => {

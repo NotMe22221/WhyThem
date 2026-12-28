@@ -21,6 +21,7 @@ import {
   type AnswerStats,
   type AnswersFilter,
   type OutreachRow,
+  engineCountLabel,
 } from "@/lib/report-numbers";
 import { Bar, Cell, Light, ScoreDial, Section, TableRegion, cellColor, engineLabel, engineShort } from "./parts";
 import { ReportNav } from "@/components/app/ReportNav";
@@ -181,7 +182,7 @@ export function FullReport({
               {r.domain} · {m.site.category} · {new Date(r.completedAt ?? r.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
             </p>
             <p className="mt-1 text-sm tabular-nums text-muted">
-              {engines.length} AI engines · {m.overall.promptsTotal} buyer questions · {totalAnswers} AI answers analysed
+              {engineCountLabel(engines)} · {m.overall.promptsTotal} buyer questions · {totalAnswers} AI answers analysed
             </p>
           </div>
           {(planHref || pdfHref) && (
@@ -288,7 +289,7 @@ export function FullReport({
                   value={pct(m.overall.mentionRate)}
                   sub={
                     <>
-                      of AI answers. Average of the {h.raw.engines} engine rates (engines weighted equally). Raw:{" "}
+                      of AI answers. Average of the per-engine rates (each engine weighted equally). Raw:{" "}
                       {ans({ brand: "target" }) ? (
                         <a href={ans({ brand: "target" })} className="underline underline-offset-2">
                           {h.raw.mentioned} of {h.raw.answers} answers

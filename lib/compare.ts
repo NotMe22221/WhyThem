@@ -8,6 +8,7 @@
  */
 import { ENGINE_LABELS, type EngineId } from "@/lib/engines/types";
 import { wilson } from "@/lib/analysis/scoring";
+import { engineCountLabel } from "@/lib/report-numbers";
 
 type PerEngine = Record<string, { mentioned: number; total: number; noResult?: number }>;
 /** The slice of a stored report this needs (works for old reports too: every field it reads has always been stored). */
@@ -202,8 +203,7 @@ export function compareRuns(before: RunLike, now: RunLike, label: (engine: strin
 /** "Compared on the 28 questions and 6 engines both runs answered." */
 export function scopeLine(c: Pick<Comparison, "questions" | "engines">) {
   const q = `${c.questions} question${c.questions === 1 ? "" : "s"}`;
-  const e = `${c.engines.length} engine${c.engines.length === 1 ? "" : "s"}`;
-  return `Compared on the ${q} and ${e} both runs answered.`;
+  return `Compared on the ${q} both runs answered, on ${engineCountLabel(c.engines, "engines")}.`;
 }
 
 /* ---------------------------------------------------------------- wording shared by the web report and the PDF */
@@ -231,7 +231,7 @@ export function changesCopy(before: RunMeta, now: Pick<RunMeta, "kind">, c: Pick
   const date = shortDate(before.completedAt ?? before.createdAt);
   if (before.kind === "snapshot" && now.kind === "pro") {
     const q = `${c.questions} question${c.questions === 1 ? "" : "s"}`;
-    const e = `${c.engines.length} engine${c.engines.length === 1 ? "" : "s"}`;
+    const e = engineCountLabel(c.engines, "engines");
     return {
       variant: "snapshot",
       eyebrow: "Since your Snapshot",

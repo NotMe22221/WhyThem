@@ -1,6 +1,7 @@
 import { ScoreDial } from "@/components/report/parts";
 import { getSampleView } from "@/app/sample/sample-data";
 import { EXAMPLE_AGENCY } from "@/app/sample/example-agency";
+import { engineCountLabel } from "@/lib/report-numbers";
 
 const WEB = "/sample?view=agency";
 const PDF = "/sample/white-label.pdf";
@@ -61,7 +62,7 @@ export async function WhiteLabelSample() {
                   <ScoreDial score={r.score} grade={m.grade} size={96} />
                 </div>
                 <p className="min-w-0 text-[15px] leading-snug text-ink-soft">
-                  {m.usableEngines.length} AI engines · {m.overall.promptsTotal} buyer questions · {m.overall.answersTotal} AI answers, with the outreach list, fix kit and
+                  {engineCountLabel(m.usableEngines)} · {m.overall.promptsTotal} buyer questions · {m.overall.answersTotal} AI answers, with the outreach list, fix kit and
                   a 30/60/90-day plan.
                 </p>
               </div>

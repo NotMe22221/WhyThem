@@ -40,7 +40,7 @@ describe("compareRuns", () => {
     expect(c.engines).toEqual(["chatgpt_app", "perplexity_api"]); // claude only before, gemini only now
     expect(c.overall.before).toEqual({ k: 1, n: 6 });
     expect(c.overall.now).toEqual({ k: 3, n: 6 });
-    expect(scopeLine(c)).toBe("Compared on the 1 question and 2 engines both runs answered.");
+    expect(scopeLine(c)).toBe("Compared on the 1 question both runs answered, on 2 engines.");
   });
 
   it("matches questions despite case, curly quotes and trailing punctuation", () => {

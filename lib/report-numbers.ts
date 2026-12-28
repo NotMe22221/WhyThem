@@ -476,3 +476,14 @@ export function factCheckCopy(rows: { siteQuote?: string }[]): { intro: string; 
     paraphraseLabel: "What we found on your site",
   };
 }
+
+/** Live web answers are a source of answers, not an AI engine: "5 AI engines plus live web answers". */
+export function engineCountLabel(engines: readonly string[], noun: "AI engines" | "engines" = "AI engines") {
+  const web = engines.includes("web_answer");
+  const family = (e: string) => e.replace(/_(app|api)$/, "");
+  const n = new Set(engines.filter((e) => e !== "web_answer").map(family)).size;
+  const one = noun === "AI engines" ? "AI engine" : "engine";
+  const base = n ? `${n} ${n === 1 ? one : noun}` : "";
+  if (!web) return base || `0 ${noun}`;
+  return base ? `${base} plus live web answers` : "live web answers";
+}

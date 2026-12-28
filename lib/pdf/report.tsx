@@ -12,7 +12,7 @@ import { safeFetch } from "@/lib/http";
 import { fullReportLabel } from "@/lib/plan-free";
 import { changesCopy, compareRuns, type Change } from "@/lib/compare";
 import { startHere, type StartAction } from "@/lib/start-here";
-import { brandedSentence, engineName, engineShortName, factCheckCopy, headlineNumbers, headlineSentence, pts, reportExtras, scoreParts, sortEngines, type AnswerStats } from "@/lib/report-numbers";
+import { brandedSentence, engineName, engineShortName, factCheckCopy, headlineNumbers, headlineSentence, pts, reportExtras, scoreParts, sortEngines, type AnswerStats, engineCountLabel } from "@/lib/report-numbers";
 
 /* A real, paper-first PDF of the report, built from the stored report data (no headless browser).
    Fonts are bundled (see next.config outputFileTracingIncludes), so it renders the same everywhere. */
@@ -176,7 +176,7 @@ function ReportDoc({ r, links, previous, agencyLogo, stats }: { r: ViewReport; l
           {r.domain} · {clean(m.site.category)} · {fmtDate(when)}
         </Text>
         <Text style={[s.small, { marginTop: 2 }]}>
-          {engines.length} AI engines · {m.overall.promptsTotal} buyer questions · {m.overall.answersTotal} AI answers analysed{wl ? "" : ` · ${isPro ? "Pro Report" : "Snapshot"}`}
+          {engineCountLabel(engines)} · {m.overall.promptsTotal} buyer questions · {m.overall.answersTotal} AI answers analysed{wl ? "" : ` · ${isPro ? "Pro Report" : "Snapshot"}`}
         </Text>
         {r.demo ? (
           <Text style={{ marginTop: 8, backgroundColor: "#FEF3C7", color: "#78350F", padding: 6, borderRadius: 4, fontSize: 8 }}>
@@ -224,7 +224,7 @@ function ReportDoc({ r, links, previous, agencyLogo, stats }: { r: ViewReport; l
               )}
               <View style={[s.row, { gap: 6, marginTop: 9 }]}>
                 {[
-                  ["Mentioned in", pct(m.overall.mentionRate), `of AI answers (average of ${h.raw.engines} engine rates). Raw: ${h.raw.mentioned} of ${h.raw.answers}.`],
+                  ["Mentioned in", pct(m.overall.mentionRate), `of AI answers (average of the per-engine rates). Raw: ${h.raw.mentioned} of ${h.raw.answers}.`],
                   ["Share of voice", pct(m.overall.sov), `vs ${clean(rivals[0]?.name ?? "leader")} ${pct(rivals[0]?.sov)}`],
                   h.unbranded && h.branded
                     ? ["Questions won", `${h.unbranded.won}/${h.unbranded.questions}`, `that don't name you. Plus ${h.branded.won} of ${h.branded.questions} that do.`]
