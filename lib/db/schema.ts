@@ -279,7 +279,7 @@ export const referralRewards = pgTable(
 
 /**
  * Report-credit licenses (lib/licenses): one payment for N reports of one tier, redeemable any time on any website
- * with a key (WTL-XXXX-XXXX-XXXX). Only the key's SHA-256 and its last 4 characters are stored; the full key is shown
+ * with a key (WTL-XXXX-XXXX-XXXX-XXXX). Only the key's SHA-256 and its last 4 characters are stored; the full key is shown
  * once and emailed. `order_id` is the purchase (unique, so a repeated webhook issues one license). status: active | void.
  * `removed` = unused reports taken back by partial refunds (a delta target, so repeated refund events never take twice).
  */

@@ -3,7 +3,8 @@ import { Price, SlotNote } from "@/components/SlotPrice";
 import { GUARANTEE } from "@/lib/guarantee";
 import { LICENSE_COPY, OFFER, PROOF } from "@/lib/offer-copy";
 import { getSlots } from "@/lib/slots";
-import { LICENSE_IDS, licenseQuote } from "@/lib/pipeline/presets";
+import { LICENSE_IDS } from "@/lib/pipeline/presets";
+import { licenseQuote } from "@/lib/license-pricing";
 import { ArrowRightIcon, CheckIcon, LockIcon } from "@/components/ui/icons";
 import { LADDER, dollars } from "@/lib/ladder";
 

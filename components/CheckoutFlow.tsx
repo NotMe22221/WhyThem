@@ -876,7 +876,7 @@ export function CheckoutFlow(props: {
                             void applyLicense(licKey);
                           }
                         }}
-                        placeholder="WTL-XXXX-XXXX-XXXX"
+                        placeholder="WTL-XXXX-XXXX-XXXX-XXXX"
                         autoComplete="off"
                         autoCapitalize="characters"
                         spellCheck={false}

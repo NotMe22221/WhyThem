@@ -1,24 +1,26 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { appUrl, has, isProd } from "@/lib/env";
 import { liveSlots, recentSlots } from "@/lib/slots";
 import { honouredPriceCents } from "@/lib/money";
 import { shownPriceCents } from "@/lib/price-token";
 import { createCheckout, describeStripeError, lineItem, sessionExtras, stripe } from "@/lib/stripe";
-import { LICENSES, PRESETS, licenseQuote, type LicenseId } from "@/lib/pipeline/presets";
+import { LICENSES, PRESETS, type LicenseId } from "@/lib/pipeline/presets";
+import { licenseQuote } from "@/lib/license-pricing";
 import { LICENSE_COPY } from "@/lib/offer-copy";
 import { dollars } from "@/lib/ladder";
 import { track } from "@/lib/reports";
-import { LICENSE_ERRORS, claimCredit, dropRedemption, licenseByKey, licenseRateOk, newRevealToken, normalizeLicenseKey, recordRedemption, restoreCredit } from "@/lib/licenses";
+import { LICENSE_ERRORS, adoptStaleRedemption, claimCreditFor, dropRedemption, licenseByKey, licenseRateOk, newRevealToken, normalizeLicenseKey, restoreCredit } from "@/lib/licenses";
 import { LICENSE_RUN_TIER, fulfilWithoutStripe } from "@/lib/fulfill";
 
 /**
  * POST /api/checkout { tier: lic_pro5 | lic_pro20 | lic_snap10, email, priceToken? }: buy a report-credit license.
  * Priced from the live early-buyer ladder (the tier's price this page showed is honoured for PRICE_GRACE_MS, exactly as
- * for single reports), and never discounted: no promotion codes, no friend discount, no price hold. The key is created
+ * for single reports), and never discounted: no promotion codes, no friend discount, no price hold, no agency referral
+ * commission. The key is created
  * by the webhook (lib/fulfill deliverLicense), emailed, and revealed once on /license/new.
  */
-export async function licenseCheckout(body: { tier: LicenseId; email: string; priceToken?: string }, ref: string | undefined) {
+export async function licenseCheckout(body: { tier: LicenseId; email: string; priceToken?: string }) {
   const db = await getDb();
   const product = LICENSES[body.tier];
   const [slots, recent] = await Promise.all([liveSlots(), recentSlots()]);
@@ -40,7 +42,7 @@ export async function licenseCheckout(body: { tier: LicenseId; email: string; pr
         tierPriceCents: tierCents,
         perReportCents: q.perReportCents,
         licenseRevealHash: reveal.hash,
-        ...(ref ? { ref } : {}),
+        // No agency referral `ref`: licenses earn no commission (terms), so the per-report floor holds on what we keep.
       },
     })
     .returning();
@@ -97,10 +99,12 @@ type RunInput = {
 };
 
 /**
- * Run the report on this checkout with one license credit instead of a payment. The credit is spent with one atomic
- * UPDATE (lib/licenses claimCredit), the report records which license paid for it (one credit per report, even with
- * parallel clicks), and a $0 test-mode order (tier license_run: never revenue, never a ladder sale) queues it exactly
- * like a paid one. If anything fails before the report is queued, the credit is given back.
+ * Run the report on this checkout with one license credit instead of a payment. The credit is spent and the
+ * redemption recorded in ONE statement (lib/licenses claimCreditFor: one credit per report, even with parallel clicks),
+ * BEFORE the report is touched; the report is then only changed while it is still waiting for payment, and a $0
+ * test-mode order (tier license_run: never revenue, never a ladder sale) queues it exactly like a paid one. On any
+ * failure after the claim the credit is given back (finally). If the request dies outright (a timeout), the next try
+ * for the same report takes over its redemption instead of spending a second credit (adoptStaleRedemption).
  */
 export async function runWithLicense(r: Report, input: RunInput, ip: string): Promise<Response> {
   const key = normalizeLicenseKey(input.key);
@@ -109,32 +113,46 @@ export async function runWithLicense(r: Report, input: RunInput, ip: string): Pr
   const lic = await licenseByKey(key);
   if (!lic) return Response.json({ error: LICENSE_ERRORS.unknown, code: "license_unknown" }, { status: 404 });
   if (lic.status !== "active") return Response.json({ error: LICENSE_ERRORS.void, code: "license_void" }, { status: 409 });
-  if (lic.remaining <= 0) return Response.json({ error: LICENSE_ERRORS.used, code: "license_used" }, { status: 409 });
 
   const db = await getDb();
   const R = schema.reports;
+  const LR = schema.licenseRedemptions;
   // The license decides the report: a Pro license runs a Pro Report (with its included re-run), a Snapshot one a Snapshot.
   const kind = lic.tier === "snapshot" ? "snapshot" : "pro";
   const prompts = input.prompts.slice(0, PRESETS[kind].promptCount).map((x, i) => ({ reportId: r.id, text: x.text.trim(), intent: x.intent, position: i, userEdited: true }));
   const done = Response.json({ url: `${appUrl}/r/${r.id}?t=${r.accessToken}`, license: true });
 
-  // Another tab already ran this report with a credit: send this one to it, without spending anything.
-  const [already] = await db.select({ id: schema.licenseRedemptions.id }).from(schema.licenseRedemptions).where(eq(schema.licenseRedemptions.reportId, r.id));
-  if (already) return done;
-
-  await db.delete(schema.prompts).where(eq(schema.prompts.reportId, r.id));
-  await db.insert(schema.prompts).values(prompts);
-  await db.update(R).set({ kind, email: input.email, competitors: input.competitors, status: "awaiting_payment" }).where(eq(R.id, r.id));
-
-  const claim = await claimCredit(key);
-  if (!claim) return Response.json({ error: LICENSE_ERRORS.used, code: "license_used" }, { status: 409 });
-  if (!(await recordRedemption(claim.id, r.id, input.email))) {
-    // A parallel click ran this report with a credit first: give this one back.
-    await restoreCredit(claim.id);
-    return done;
+  // This report already has a credit: another tab or click is running it (send this one to it, spending nothing), or
+  // an earlier try died before the report started (take its credit over, once).
+  const [already] = await db.select({ licenseId: LR.licenseId }).from(LR).where(eq(LR.reportId, r.id));
+  let claimed: { id: string; tier: string; remaining: number } | null = null;
+  if (already) {
+    if (already.licenseId !== lic.id || !(await adoptStaleRedemption(lic.id, r.id))) return done;
+    claimed = { id: lic.id, tier: lic.tier, remaining: lic.remaining };
+  } else {
+    if (lic.remaining <= 0) return Response.json({ error: LICENSE_ERRORS.used, code: "license_used" }, { status: 409 });
+    const c = await claimCreditFor(key, r.id, input.email);
+    if (c === "already") return done;
+    if (!c) return Response.json({ error: LICENSE_ERRORS.used, code: "license_used" }, { status: 409 });
+    claimed = c;
   }
+
   let orderId: string | null = null;
+  let started = false;
+  let notWaiting = false;
   try {
+    // Only a report still waiting for payment is changed: never one another tab has already queued or paid for.
+    const moved = await db
+      .update(R)
+      .set({ kind, email: input.email, competitors: input.competitors, status: "awaiting_payment" })
+      .where(and(eq(R.id, r.id), inArray(R.status, ["draft", "awaiting_payment"]), isNull(R.orderId)))
+      .returning({ id: R.id });
+    if (!moved.length) {
+      notWaiting = true;
+      return done;
+    }
+    await db.delete(schema.prompts).where(eq(schema.prompts.reportId, r.id));
+    await db.insert(schema.prompts).values(prompts);
     const [order] = await db
       .insert(schema.orders)
       .values({
@@ -150,7 +168,7 @@ export async function runWithLicense(r: Report, input: RunInput, ip: string): Pr
           domain: r.domain,
           consent: !!input.consent,
           kind,
-          licenseId: claim.id,
+          licenseId: claimed.id,
           listCents: 0,
           prompts: prompts.map((x) => ({ text: x.text, intent: x.intent })),
           competitors: input.competitors,
@@ -158,18 +176,28 @@ export async function runWithLicense(r: Report, input: RunInput, ip: string): Pr
       })
       .returning();
     orderId = order.id;
-    await fulfilWithoutStripe(order.id, input.email);
+    try {
+      await fulfilWithoutStripe(order.id, input.email);
+    } catch (e) {
+      console.error("[license] run failed", e);
+    }
+    // Queued under this order = the credit paid for it (even if starting the run threw: the resume job picks it up).
+    const [now] = await db.select({ orderId: R.orderId }).from(R).where(eq(R.id, r.id));
+    started = now?.orderId === orderId;
   } catch (e) {
     console.error("[license] run failed", e);
+  } finally {
+    if (!started) {
+      // Give the credit back: the report didn't start (or was already started some other way).
+      if (orderId) await db.update(schema.orders).set({ status: "license_failed" }).where(eq(schema.orders.id, orderId)).catch(() => {});
+      await dropRedemption(claimed.id, r.id).catch((e) => console.error("[license] drop redemption", e));
+      await restoreCredit(claimed.id).catch((e) => console.error("[license] restore credit", e));
+    }
   }
-  // Queued under this order = the credit paid for it (even if starting the run threw: the resume job picks it up).
-  const [now] = await db.select({ status: R.status, orderId: R.orderId }).from(R).where(eq(R.id, r.id));
-  if (orderId && now?.orderId === orderId) {
-    await track("license_redeemed", { tier: claim.tier, remaining: claim.remaining }, r.id);
+  if (started) {
+    await track("license_redeemed", { tier: claimed.tier, remaining: claimed.remaining }, r.id);
     return done;
   }
-  if (orderId) await db.update(schema.orders).set({ status: "license_failed" }).where(eq(schema.orders.id, orderId));
-  await dropRedemption(claim.id, r.id);
-  await restoreCredit(claim.id);
+  if (notWaiting) return done;
   return Response.json({ error: LICENSE_ERRORS.failed, code: "license_failed" }, { status: 500 });
 }

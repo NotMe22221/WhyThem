@@ -78,7 +78,8 @@ export type TierId = keyof typeof TIERS;
 
 /* ------------------------------------------------------------------------------------------------------------------
  * Report-credit licenses: pay once for N reports of one tier, at a multiple of that tier's live early-buyer price, and
- * redeem them any time, on any website, with a key (lib/licenses). Pure and client-safe.
+ * redeem them any time, on any website, with a key (lib/licenses). Pure and client-safe. Prices (which need the margin
+ * floor) are in lib/license-pricing: this module must never import lib/margin, which imports PRESETS at its top level.
  * ---------------------------------------------------------------------------------------------------------------- */
 
 export type LicenseId = "lic_pro5" | "lic_pro20" | "lic_snap10";
@@ -105,34 +106,8 @@ export const LICENSES: Record<LicenseId, LicenseProduct> = {
 export const LICENSE_IDS: LicenseId[] = ["lic_pro5", "lic_pro20", "lic_snap10"];
 export const isLicenseId = (t: unknown): t is LicenseId => typeof t === "string" && t in LICENSES;
 
-/**
- * Per-report margin floor: what one report must at least bring in after costs. lib/margin (another stream) owns the
- * real numbers (contract: export const MIN_REPORT_CENTS: Record<"snapshot" | "pro", number>); until it lands this
- * fallback is used. MERGE: replace this constant with `export { MIN_REPORT_CENTS } from "@/lib/margin"`.
- */
-export const LICENSE_MIN_REPORT_CENTS: Record<LicenseTier, number> = { snapshot: 700, pro: 2500 };
-
-/**
- * A license's price from its tier's live early-buyer price (whole dollars, so the per-report price is clean), never
- * below the margin floor times the number of reports. Not discountable: no codes, friend discount or price hold.
- */
-export function licensePriceCents(id: LicenseId, tierPriceCents: number, floor: Record<LicenseTier, number> = LICENSE_MIN_REPORT_CENTS) {
-  const l = LICENSES[id];
-  const byLadder = Math.round(tierPriceCents) * l.priceMultiple;
-  const minimum = floor[l.tier] * l.reports;
-  return Math.ceil(Math.max(byLadder, minimum) / 100) * 100;
-}
-
 /** What each report on the license costs (rounded down to the cent: never claims a lower price than the real one). */
 export const perReportCents = (id: LicenseId, priceCents: number) => Math.floor(priceCents / LICENSES[id].reports);
-
-/** A license's price and per-report price from the live ladder prices. */
-export function licenseQuote(id: LicenseId, prices: { snapshot: number; pro: number }, floor?: Record<LicenseTier, number>) {
-  const l = LICENSES[id];
-  const priceCents = licensePriceCents(id, prices[l.tier], floor);
-  const singleCents = prices[l.tier];
-  return { ...l, priceCents, perReportCents: perReportCents(id, priceCents), singleCents, savingCents: Math.max(0, singleCents * l.reports - priceCents) };
-}
 
 /**
  * How many early-buyer slots an order takes, and on which product's ladder: one per report sold. A license moves its

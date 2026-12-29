@@ -4,7 +4,7 @@ import { LicenseCards, PricingCards } from "@/components/PricingCards";
 import { CompareTable } from "@/components/marketing/CompareTable";
 import { CheckIcon, ChevronDownIcon, RefreshIcon, ShieldIcon, WrenchIcon } from "@/components/ui/icons";
 import { GUARANTEE } from "@/lib/guarantee";
-import { OFFER } from "@/lib/offer-copy";
+import { LICENSE_REFUND_DAYS, OFFER } from "@/lib/offer-copy";
 import { JsonLd } from "@/components/JsonLd";
 import { getLaunchDeal, promo } from "@/lib/promos";
 import { getSlots } from "@/lib/slots";
@@ -39,7 +39,7 @@ const PRICING_FAQ: [string, string][] = [
   ["Can I check again after my re-run?", "Yes. From 7 days after any paid report or re-run, you can run it again for $39: the same questions and competitors, compared with your newest run, with clear changes marked apart from normal variation. You can also get one free by giving a friend 20% off their first report."],
   [
     "What is a license?",
-    "One payment for several reports: a Pro license with 5 reports (priced at 4 Pro Reports), a Pro license with 20 reports (priced at 15) or a Snapshot license with 10 reports (priced at 8). The price follows today's early-buyer price, so buying a license locks it in for every report on it. You get a key that never expires while WhyThem operates and works on any website; share it with your team or a client. Licenses can't be combined with codes, friend discounts or price holds, and unused reports are refundable within 14 days of purchase.",
+    `One payment for several reports: a Pro license with 5 reports (priced at 4 Pro Reports), a Pro license with 20 reports (priced at 15) or a Snapshot license with 10 reports (priced at 8). The price follows today's early-buyer price, so buying a license locks it in for every report on it. You get a key that never expires while WhyThem operates and works on any website; share it with your team or a client. Licenses can't be combined with codes, friend discounts or price holds, and unused reports are refundable within ${LICENSE_REFUND_DAYS} days of purchase (reports already run aren't, so the 7-day guarantee for single reports doesn't apply to them).`,
   ],
   ["Can I upgrade from the Snapshot to Pro later?", "Yes. What you paid for the Snapshot counts toward the Pro Report for the same company."],
   ["What if the report isn't useful?", "Email us within 7 days of purchase for a full refund, no questions asked."],

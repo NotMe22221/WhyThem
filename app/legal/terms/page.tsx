@@ -2,6 +2,7 @@ import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { env } from "@/lib/env";
 import { POSTAL_ADDRESS, SUPPORT_EMAIL } from "@/lib/site";
+import { LICENSE_REFUND_DAYS, LICENSE_SHUTDOWN_NOTICE_DAYS } from "@/lib/offer-copy";
 
 export const metadata: Metadata = pageMeta({
   title: "Terms of service",
@@ -33,8 +34,8 @@ export default function Terms() {
       <h2>Agency referral programme</h2>
       <p>
         Agency accounts can share a referral link. Purchases made within 30 days of a click on that link earn the referrer 30% of the amount paid, excluding refunded or
-        disputed orders and purchases by the referrer itself. Commissions are paid monthly after the refund window, by bank transfer or PayPal. We may change or end the programme
-        with notice; commissions already earned will be paid.
+        disputed orders and purchases by the referrer itself. Report licenses don&apos;t earn commission. Commissions are paid monthly after the refund window, by bank transfer or
+        PayPal. We may change or end the programme with notice; commissions already earned will be paid.
       </p>
       <h2 id="referrals">Referrals</h2>
       <p>
@@ -55,15 +56,22 @@ export default function Terms() {
         report&apos;s early-buyer price on the day you buy, and it counts toward early-buyer pricing as that number of reports sold.
       </p>
       <ul>
-        <li>The reports on a license don&apos;t expire for as long as WhyThem operates. Each report runs on the website you choose, and is the same report you&apos;d get by buying it on its own.</li>
-        <li>The key is a bearer secret, like a password: anyone who has it can run reports with it. Share it only with people you want to use it, such as your team or a client. We store only a fingerprint of it and can&apos;t show it again; you get it once on screen and by email.</li>
-        <li>Licenses can&apos;t be combined with promo codes, friend discounts or price holds.</li>
-        <li>Refunds cover unused reports only: within 14 days of purchase, we refund the reports you haven&apos;t run, at the license&apos;s per-report price, and remove them from the license. A full refund or a payment dispute deactivates the license. Reports already run stay yours.</li>
-        <li>If WhyThem ever stops operating, we&apos;ll give at least 30 days&apos; notice by email so you can use your remaining reports.</li>
+        <li>
+          The reports on a license don&apos;t expire for as long as WhyThem operates. Each report runs on the website you choose and has the same contents as that report bought on its
+          own. Refunds work differently: see below.
+        </li>
+        <li>The key is a bearer secret, like a password: anyone who has it can run reports with it. Share it only with people you want to use it, such as your team or a client. We store only a fingerprint of it and can&apos;t show it again; you get it once on screen and by email. If you lose it, we can replace it with a new key (the old one then stops working).</li>
+        <li>Licenses can&apos;t be combined with promo codes, friend discounts or price holds, and don&apos;t earn referral commission.</li>
+        <li>
+          Refunds cover unused reports only: within {LICENSE_REFUND_DAYS} days of purchase, we refund the reports you haven&apos;t run, at the license&apos;s per-report price, and remove
+          them from the license. Reports run with a license are covered by this rule only, not by the 7-day money-back guarantee for reports bought on their own, so a report
+          you&apos;ve already run isn&apos;t refundable. A full refund or a payment dispute deactivates the license. Reports already run stay yours.
+        </li>
+        <li>If WhyThem ever stops operating, we&apos;ll give at least {LICENSE_SHUTDOWN_NOTICE_DAYS} days&apos; notice by email so you can use your remaining reports.</li>
       </ul>
       <h2>Payment and refunds</h2>
       <p>
-        Prices are shown in USD before checkout. Payments are processed by Stripe. Snapshot and Pro reports, upgrades and add-ons come with a 7-day money-back guarantee; done-for-you and agency packs have their own terms. See our{" "}
+        Prices are shown in USD before checkout. Payments are processed by Stripe. Snapshot and Pro reports, upgrades and add-ons come with a 7-day money-back guarantee; done-for-you, agency packs and <a href="#licenses">licenses</a> have their own terms. See our{" "}
         <a href="/legal/refunds">refund policy</a>.
       </p>
       <h2>Liability</h2>

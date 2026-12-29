@@ -5,13 +5,13 @@ import type Stripe from "stripe";
 import { getDb, schema } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { kickoff, track } from "@/lib/reports";
-import { sendAdminAlert, sendAgencyWelcome, sendGenerating, sendLicenseKey, sendMarketing } from "@/lib/email";
+import { sendAdminAlert, sendAgencyWelcome, sendGenerating, sendMarketing } from "@/lib/email";
 import { brandByDomain, brandLogo, brandPrimaryColor } from "@/lib/contextdev";
 import { hashToken } from "@/lib/session";
 import { recordReferral, syncReferral } from "@/lib/referrals";
 import { refreshSlots } from "@/lib/slots";
 import { recordFriendReward, referHrefFor, rewardEmail, voidFriendRewards } from "@/lib/friend-referral";
-import { LicenseKeyTaken, generateLicenseKey, issueLicense, licenseEmail, openKey, sealKey, syncLicenseCredits } from "@/lib/licenses";
+import { LicenseKeyTaken, emailLicenseKey, generateLicenseKey, issueLicense, openKey, sealKey, syncLicenseCredits } from "@/lib/licenses";
 import { isLicenseId } from "@/lib/pipeline/presets";
 import {
   CLAIMABLE_STATUSES,
@@ -61,8 +61,9 @@ type Meta = OrderMoneyMeta & {
   /** Friend referral: the referrer's code and the discount given (20% of the base price). */
   friendRef?: string;
   friendDiscountCents?: number;
-  /** License purchase (tier lic_*): the key, sealed (lib/licenses sealKey) until the success page reveals it once. */
+  /** License purchase (tier lic_*): the key, sealed (lib/licenses sealKey) until it has been shown once AND emailed. */
   licenseSealed?: string;
+  licenseRevealedAt?: string;
   /** Hash of the reveal token in the success URL (only that page can reveal the key). */
   licenseRevealHash?: string;
   licenseEmailedAt?: string;
@@ -278,8 +279,9 @@ async function fulfilOrder(orderId: string, ctx: { email: string; session?: Stri
     // Friend referral: the referrer's free re-run, pending until the friend is past the refund window.
     await rewardReferrer(order.id, ctx.email).catch((e) => console.error("[friend referral]", e));
     // After fulfilment, so an agency's own top-up already carries its agencyId and earns no commission (CODE-12).
+    // Licenses never earn commission (terms): they're priced at the margin floor per report, with nothing to give away.
     const [fresh] = await db.select().from(O).where(eq(O.id, order.id));
-    if (fresh) await recordReferral(fresh, ctx.email).catch((e) => console.error("[referral]", e));
+    if (fresh && !isLicenseId(fresh.tier)) await recordReferral(fresh, ctx.email).catch((e) => console.error("[referral]", e));
     // A partial refund recorded before fulfilment (out-of-order events) had no credits or commission to adjust yet:
     // bring both in line with it now that they exist.
     await syncAgencyCredits(order.id);
@@ -379,7 +381,8 @@ export const LICENSE_RUN_TIER = "license_run";
 /**
  * Issue the license a license order paid for and email its key, each exactly once and safe to retry after a crash:
  * the key is generated once and kept sealed on the order (so a retry issues and emails the SAME key), the license is
- * unique per order, and the email is marked sent. The success page reveals the sealed key once, then deletes it.
+ * unique per order, and the email is marked sent (a failed one alerts the owner). The sealed key is deleted once it has
+ * been both shown on the success page and emailed (lib/licenses dropSealedWhenDelivered).
  */
 async function deliverLicense(orderId: string, email: string) {
   const db = await getDb();
@@ -419,9 +422,14 @@ async function deliverLicense(orderId: string, email: string) {
   // The email carries the key: only when this is the key the license was issued with (a fresh issue, or a retry that
   // still has the sealed key and finds the license it created), and only once.
   const keyMatches = res.created || (!!meta.licenseSealed && res.license.keyLast4 === key.slice(-4));
-  if (to && keyMatches && !meta.licenseEmailedAt) {
-    const mail = licenseEmail({ key, id: order.tier, priceCents: order.amountCents + (meta.discountCents ?? 0) });
-    if (await sendLicenseKey(to, mail)) await db.update(O).set({ metadata: mergeMeta({ licenseEmailedAt: new Date().toISOString() }) }).where(eq(O.id, orderId));
+  // A failed send alerts the owner and keeps the sealed key, so it can be resent from /license/admin.
+  if (keyMatches && !meta.licenseEmailedAt) await emailLicenseKey(order, to, key);
+  else if (!meta.licenseEmailedAt) {
+    // The key the license was issued with is gone (no sealed copy left to email): only a replacement key can help.
+    await sendAdminAlert(
+      `License key could not be emailed: order ${order.id}`,
+      `The license for order ${order.id} (${order.tier}, key ending ${res.license.keyLast4}) was issued, but its key was never emailed and no copy is kept. Issue a replacement key from ${appUrl}/license/admin.`,
+    ).catch((e) => console.error("[license alert]", e));
   }
   if (res.created) await track("license_issued", { tier: order.tier, livemode: order.livemode });
 }

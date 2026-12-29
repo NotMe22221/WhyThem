@@ -96,7 +96,8 @@ export async function POST(req: NextRequest) {
   if (typeof json?.tier === "string" && json.tier.startsWith("lic_")) {
     const p = LicenseBody.safeParse(json);
     if (!p.success) return Response.json({ error: "Enter the email the license key should go to." }, { status: 400 });
-    return licenseCheckout({ tier: p.data.tier as (typeof LICENSE_IDS)[number], email: p.data.email, priceToken: p.data.priceToken }, ref);
+    // No referral `ref`: licenses earn no agency commission.
+    return licenseCheckout({ tier: p.data.tier as (typeof LICENSE_IDS)[number], email: p.data.email, priceToken: p.data.priceToken });
   }
 
   /* ---------- Pro -> Done-for-you upgrade ---------- */

@@ -20,7 +20,8 @@ import { dfyBlockMessage, dfyUpgradeFor, dfyUpgradePriceCents, isDfyUpgrade } fr
 import { DfyUpgradeCheckout } from "./DfyUpgradeCheckout";
 import { RerunCheckout } from "./RerunCheckout";
 import { LicenseCheckout } from "./LicenseCheckout";
-import { LICENSE_IDS, isLicenseId, licenseQuote, type LicenseId } from "@/lib/pipeline/presets";
+import { LICENSE_IDS, isLicenseId, type LicenseId } from "@/lib/pipeline/presets";
+import { licenseQuote } from "@/lib/license-pricing";
 import { LADDER, type Slots } from "@/lib/ladder";
 import { checkExtraRerun, extraRerunMessage } from "@/lib/rerun";
 import { TIERS } from "@/lib/pipeline/presets";

@@ -3,6 +3,7 @@
  * and emailing the key once, the show-once reveal, atomic redemption, credit restore on failure, refunds and disputes,
  * and $0 redemption orders staying out of revenue and the ladder. Runs against a real embedded Postgres (PGlite).
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   sessions: [] as Record<string, unknown>[],
   stripeOn: { on: false },
   fulfilFail: { on: false },
+  mailFail: { on: false },
 }));
 vi.mock("@/lib/email", () => ({
   sendAdminAlert: vi.fn(async (subject: string) => void mocks.alerts.push(subject)),
@@ -29,6 +31,7 @@ vi.mock("@/lib/email", () => ({
   sendGenerating: vi.fn(async () => {}),
   sendMarketing: vi.fn(async () => true),
   sendLicenseKey: vi.fn(async (to: string, m: { subject: string; text: string }) => {
+    if (mocks.mailFail.on) return false;
     mocks.licenseMails.push({ to, ...m });
     return true;
   }),
@@ -63,10 +66,18 @@ vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/ser
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { getDb, schema } from "@/lib/db";
-import { LICENSES, LICENSE_MIN_REPORT_CENTS, ladderUnits, licensePriceCents, licenseQuote, perReportCents } from "@/lib/pipeline/presets";
+import { LICENSES, ladderUnits, perReportCents } from "@/lib/pipeline/presets";
+import { LICENSE_MIN_REPORT_CENTS, licensePriceCents, licenseQuote } from "@/lib/license-pricing";
 import {
   KEY_ALPHABET,
+  claimCreditFor,
+  creditDrift,
   generateLicenseKey,
+  licenseAdminRows,
+  licenseByKey,
+  reissueLicenseKey,
+  resendLicenseKey,
+  restoreCredit,
   hashLicenseKey,
   issueLicense,
   keyLast4,
@@ -77,8 +88,8 @@ import {
   refundRemovalTarget,
   sealKey,
 } from "@/lib/licenses";
-import { liveSlots, perReport, reportsSold } from "@/lib/slots";
-import { replayHistory, slotPrices } from "@/lib/ladder";
+import { liveSlots, mergeSimultaneousRises, perReport, reportsSold } from "@/lib/slots";
+import { replayHistory, replayRises, slotPrices } from "@/lib/ladder";
 import { onCheckoutCompleted, onDispute, onRefund } from "@/lib/fulfill";
 import { profitSummary } from "@/lib/export";
 import { licenseCheckout, runWithLicense } from "@/app/api/checkout/license";
@@ -86,6 +97,7 @@ import { POST as checkoutPOST } from "@/app/api/checkout/route";
 import { POST as revealPOST } from "@/app/api/license/reveal/route";
 
 type Db = Awaited<ReturnType<typeof getDb>>;
+const KEY_IN_TEXT = /WTL-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/;
 let db: Db;
 let n = 0;
 const uid = () => `${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -138,16 +150,17 @@ beforeEach(() => {
   mocks.sessions.length = 0;
   mocks.stripeOn.on = false;
   mocks.fulfilFail.on = false;
+  mocks.mailFail.on = false;
 });
 
 /* ------------------------------------------------- pure ------------------------------------------------- */
 
 describe("license keys", () => {
-  it("are WTL-XXXX-XXXX-XXXX from the unambiguous alphabet, and unique", () => {
+  it("are WTL-XXXX-XXXX-XXXX-XXXX (16 characters, ~79 bits) from the unambiguous alphabet, and unique", () => {
     const keys = new Set(Array.from({ length: 2000 }, generateLicenseKey));
     expect(keys.size).toBe(2000);
     for (const k of [...keys].slice(0, 200)) {
-      expect(k).toMatch(/^WTL-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+      expect(k).toMatch(/^WTL-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
       for (const c of k.slice(4).replace(/-/g, "")) expect(KEY_ALPHABET).toContain(c);
       expect(k.slice(4)).not.toMatch(/[01OIL]/);
     }
@@ -160,8 +173,11 @@ describe("license keys", () => {
     expect(normalizeLicenseKey(` ${k.toLowerCase()} `)).toBe(k);
     expect(normalizeLicenseKey(k.replace(/-/g, ""))).toBe(k);
     expect(normalizeLicenseKey(k.slice(4))).toBe(k); // without the WTL prefix
-    expect(normalizeLicenseKey("WTL-0000-1111-OOOO")).toBeNull(); // look-alike characters keys never contain
+    expect(normalizeLicenseKey("WTL-0000-1111-OOOO-2222")).toBeNull(); // look-alike characters keys never contain
+    expect(normalizeLicenseKey("WTL-ABCD-EFGH-JKMN")).toBeNull(); // the old, shorter format
     expect(normalizeLicenseKey("WTL-ABCD-EFGH")).toBeNull();
+    // Brute-forcing a leaked fingerprint: 31^16 keys.
+    expect(Math.log2(KEY_ALPHABET.length ** 16)).toBeGreaterThan(78);
     expect(normalizeLicenseKey(42)).toBeNull();
   });
 
@@ -235,7 +251,7 @@ describe("buying a license", () => {
   it("is priced from the live ladder with no promotion codes (also on the recovery link), named for Stripe", async () => {
     mocks.stripeOn.on = true;
     const slots = await liveSlots();
-    const res = await licenseCheckout({ tier: "lic_pro5", email: "buyer@example.com" }, undefined);
+    const res = await licenseCheckout({ tier: "lic_pro5", email: "buyer@example.com" });
     expect(res.status).toBe(200);
     const params = mocks.sessions[0] as {
       allow_promotion_codes: boolean;
@@ -281,7 +297,7 @@ describe("buying a license", () => {
 
   it("the webhook issues one license per order, emails the key once, and the success page reveals it once", async () => {
     mocks.stripeOn.on = true;
-    await licenseCheckout({ tier: "lic_pro5", email: "buyer@example.com" }, undefined);
+    await licenseCheckout({ tier: "lic_pro5", email: "buyer@example.com" });
     const url = new URL(String((mocks.sessions[0] as { success_url: string }).success_url));
     const o = url.searchParams.get("o")!;
     const rt = url.searchParams.get("rt")!;
@@ -297,7 +313,7 @@ describe("buying a license", () => {
     expect(lics).toHaveLength(1);
     expect(lics[0]).toMatchObject({ tier: "pro", total: 5, remaining: 5, status: "active", email: "buyer@example.com" });
     expect(mocks.licenseMails).toHaveLength(1);
-    const key = mocks.licenseMails[0].text.match(/WTL-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)![0];
+    const key = mocks.licenseMails[0].text.match(KEY_IN_TEXT)![0];
     expect(hashLicenseKey(key)).toBe(lics[0].keyHash);
     expect(mocks.licenseMails[0].text).toContain("/license");
     expect(mocks.licenseMails[0].text).not.toContain("Unsubscribe"); // transactional
@@ -305,8 +321,11 @@ describe("buying a license", () => {
     expect(await reveal("wrong-token-wrong-token")).toMatchObject({ error: expect.any(String) });
     expect(await reveal()).toMatchObject({ key, tier: "pro", total: 5, remaining: 5 });
     const again = await reveal();
-    expect(again).toMatchObject({ shown: true, last4: key.slice(-4) });
+    expect(again).toMatchObject({ shown: true, last4: key.slice(-4), emailed: true });
     expect(again.key).toBeUndefined();
+    // Shown and emailed: no copy of the key is kept any more.
+    const [after] = await db.select().from(schema.orders).where(eq(schema.orders.id, o));
+    expect((after.metadata as { licenseSealed?: string }).licenseSealed).toBeUndefined();
     // The ladder took 5 Pro slots for this one purchase.
     const [paid] = await db.select().from(schema.orders).where(eq(schema.orders.id, o));
     expect(paid.livemode).toBe(true);
@@ -314,7 +333,7 @@ describe("buying a license", () => {
 
   it("without Stripe (local dev) the license is issued at once and never counts", async () => {
     const before = await liveSlots();
-    const res = await licenseCheckout({ tier: "lic_snap10", email: "dev@example.com" }, undefined);
+    const res = await licenseCheckout({ tier: "lic_snap10", email: "dev@example.com" });
     const { url } = await res.json();
     const o = new URL(url).searchParams.get("o")!;
     const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, o));
@@ -444,7 +463,7 @@ describe("refunds and disputes on a license", () => {
 
   it("reports already run stay; a dispute voids the license and alerts", async () => {
     const { pi, lic } = await paidLicense();
-    const key = mocks.licenseMails.at(-1)!.text.match(/WTL-[A-Z0-9-]{14}/)![0];
+    const key = mocks.licenseMails.at(-1)!.text.match(KEY_IN_TEXT)![0];
     const d = await draft();
     await runWithLicense(d.r, { key, email: "x@example.com", prompts: d.prompts, competitors: comps }, ip());
     await onDispute(fakeStripe, { id: `dp_${uid()}`, status: "needs_response", amount: 19600, payment_intent: pi, balance_transactions: [{ fee: 1500 }] } as unknown as Stripe.Dispute);
@@ -457,11 +476,196 @@ describe("refunds and disputes on a license", () => {
 
 describe("license email", () => {
   it("carries the key, how to use it, the /license link and the refund rule", () => {
-    const m = licenseEmail({ key: "WTL-ABCD-EFGH-JKMN", id: "lic_pro20", priceCents: 73500 });
-    expect(m.text).toContain("WTL-ABCD-EFGH-JKMN");
+    const m = licenseEmail({ key: "WTL-ABCD-EFGH-JKMN-PQRS", id: "lic_pro20", priceCents: 73500 });
+    expect(m.text).toContain("WTL-ABCD-EFGH-JKMN-PQRS");
+    expect(m.text).toMatch(/replacement key/);
     expect(m.text).toContain("$36.75 each");
     expect(m.text).toContain("/license");
     expect(m.text).toMatch(/never expires/);
     expect(m.text).toMatch(/refundable within 14 days/);
+  });
+});
+
+/* --------------------------------------- review fixes (sprint 6) --------------------------------------- */
+
+describe("license prices never pull lib/margin into presets (no import cycle)", () => {
+  it("presets imports neither margin nor license-pricing; presets then license-pricing (then margin, once merged) load in that order", async () => {
+    const src = fs.readFileSync(path.resolve("lib/pipeline/presets.ts"), "utf8");
+    expect(src).not.toMatch(/from\s+["']@\/lib\/(margin|license-pricing)["']/);
+    expect(src).not.toMatch(/import\(["']@\/lib\/(margin|license-pricing)["']\)/);
+    vi.resetModules();
+    const presets = await import("@/lib/pipeline/presets");
+    expect(presets.PRESETS.pro.promptCount).toBeGreaterThan(0);
+    const pricing = await import("@/lib/license-pricing");
+    expect(pricing.licensePriceCents("lic_pro5", 4900)).toBe(19600);
+    // After the merge with the margin stream: margin reads PRESETS at its top level, so it must load cleanly after presets.
+    const margin = path.resolve("lib/margin.ts");
+    if (fs.existsSync(margin)) {
+      const m = (await import(/* @vite-ignore */ margin)) as { MIN_REPORT_CENTS?: Record<string, number> };
+      expect(m.MIN_REPORT_CENTS?.pro).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("licenses earn no agency referral commission", () => {
+  it("a license bought through a referral link books no commission, even from a straw buyer", async () => {
+    const code = `r${uid()}`.slice(0, 10).toLowerCase().replace(/[^a-z0-9]/g, "a");
+    await db.insert(schema.agencies).values({ agencyName: "Ref Agency", domain: `ref-${uid()}.com`, contactEmail: `owner-${uid()}@ref.example`, refCode: code });
+    // Even an order that somehow carries a ref (e.g. created before this fix) earns nothing.
+    const [o] = await db.insert(schema.orders).values({ tier: "lic_snap10", amountCents: 7200, metadata: { email: "colleague@gmail.com", ref: code } }).returning();
+    await onCheckoutCompleted(fakeStripe, session(o.id, 7200, { customer_details: { email: "colleague@gmail.com" } as Stripe.Checkout.Session.CustomerDetails }));
+    const ledger = await db.select().from(schema.costLedger).where(eq(schema.costLedger.orderId, o.id));
+    expect(ledger.filter((x) => x.operation === "referral_commission")).toHaveLength(0);
+    // And new license checkouts never record the cookie's ref at all.
+    const res = await checkoutPOST(
+      new NextRequest("http://localhost/api/checkout", { method: "POST", headers: { cookie: `wt_ref=${code}`, "x-forwarded-for": ip() }, body: JSON.stringify({ tier: "lic_pro5", email: "x@example.com" }) }),
+    );
+    const oid = new URL((await res.json()).url).searchParams.get("o")!;
+    const [made] = await db.select().from(schema.orders).where(eq(schema.orders.id, oid));
+    expect((made.metadata as { ref?: string }).ref).toBeUndefined();
+  });
+});
+
+describe("price rises: one order is one rise", () => {
+  it("a 20-report license that fills two Pro steps reads as one rise, from the price before it to the price after", () => {
+    const t = 1_000_000;
+    const orders = Array.from({ length: 20 }, () => ({ tier: "pro", at: t }));
+    const raw = replayRises(orders).filter((e) => e.tier === "pro");
+    expect(raw.length).toBe(2);
+    const merged = mergeSimultaneousRises(replayRises(orders));
+    const pro = merged.filter((e) => e.tier === "pro");
+    expect(pro).toHaveLength(1);
+    expect(pro[0]).toMatchObject({ fromCents: raw[0].fromCents, toCents: raw[1].toCents, reason: "step", before: raw[0].before });
+    // Rises at different moments stay separate.
+    const apart = mergeSimultaneousRises(replayRises(Array.from({ length: 20 }, (_, i) => ({ tier: "pro", at: t + i }))));
+    expect(apart.filter((e) => e.tier === "pro")).toHaveLength(2);
+  });
+});
+
+describe("partial refunds only take back what is unused", () => {
+  it("4 of 5 used, 40% refunded: 1 taken back, the note says 1, the owner is alerted; restoreCredit never goes negative", async () => {
+    const [o] = await db.insert(schema.orders).values({ tier: "lic_pro5", amountCents: 19600, metadata: { email: "b@example.com" } }).returning();
+    const s = session(o.id, 19600);
+    await onCheckoutCompleted(fakeStripe, s);
+    const [l] = await db.select().from(schema.licenses).where(eq(schema.licenses.orderId, o.id));
+    // 4 reports run.
+    for (let i = 0; i < 4; i++) await db.insert(schema.licenseRedemptions).values({ licenseId: l.id, reportId: crypto.randomUUID(), email: "b@example.com" });
+    await db.update(schema.licenses).set({ remaining: 1 }).where(eq(schema.licenses.id, l.id));
+    mocks.alerts.length = 0;
+    await onRefund(fakeStripe, { payment_intent: s.payment_intent, amount_refunded: 7840, amount: 19600 } as unknown as Stripe.Charge);
+    const after = await license(l.id);
+    expect(after).toMatchObject({ remaining: 0, removed: 2, status: "active" });
+    expect(after.note).toBe("Partly refunded: 1 unused report taken back.");
+    expect(mocks.alerts.some((a) => /covers 2 reports but only 1 was unused/.test(a))).toBe(true);
+    await restoreCredit(l.id);
+    expect((await license(l.id)).remaining).toBe(0);
+    expect(creditDrift(after, 4)).toBe(0);
+  });
+});
+
+describe("the key can't be lost", () => {
+  async function bought() {
+    mocks.stripeOn.on = true;
+    await licenseCheckout({ tier: "lic_pro5", email: "lost@example.com" });
+    const url = new URL(String((mocks.sessions.at(-1) as { success_url: string }).success_url));
+    const o = url.searchParams.get("o")!;
+    const rt = url.searchParams.get("rt")!;
+    const reveal = async () =>
+      (await revealPOST(new NextRequest("http://localhost/api/license/reveal", { method: "POST", headers: { "x-forwarded-for": ip() }, body: JSON.stringify({ o, rt }) }))).json();
+    return { o, reveal };
+  }
+  const sealedOf = async (o: string) => ((await db.select().from(schema.orders).where(eq(schema.orders.id, o)))[0].metadata as { licenseSealed?: string }).licenseSealed;
+
+  it("a failed key email alerts the owner and keeps the sealed key past the reveal, so support can resend it", async () => {
+    const { o, reveal } = await bought();
+    const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, o));
+    mocks.mailFail.on = true;
+    await onCheckoutCompleted(fakeStripe, session(o, order.amountCents, { customer_details: { email: "typo@exampel.com" } as Stripe.Checkout.Session.CustomerDetails }));
+    expect(mocks.alerts.some((a) => a.startsWith("License key email failed"))).toBe(true);
+    const shown = await reveal();
+    expect(shown.key).toMatch(KEY_IN_TEXT);
+    expect(shown.emailed).toBe(false);
+    expect((await reveal()).key).toBeUndefined(); // still shown only once
+    expect(await sealedOf(o)).toBeTruthy(); // kept: never emailed
+
+    mocks.mailFail.on = false;
+    const r = await resendLicenseKey(o, "lost@example.com");
+    expect(r).toMatchObject({ ok: true, emailed: true, to: "lost@example.com" });
+    expect(mocks.licenseMails.at(-1)!.text).toContain(shown.key);
+    expect(await sealedOf(o)).toBeUndefined(); // shown and emailed: deleted
+    expect(await resendLicenseKey(o)).toMatchObject({ ok: false });
+  });
+
+  it("reissuing replaces the key: credits stay, the old key stops working, the new one is emailed and works", async () => {
+    const { o, reveal } = await bought();
+    const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, o));
+    await onCheckoutCompleted(fakeStripe, session(o, order.amountCents));
+    const old = (await reveal()).key as string;
+    const [l] = await db.select().from(schema.licenses).where(eq(schema.licenses.orderId, o));
+    await db.update(schema.licenses).set({ remaining: 3 }).where(eq(schema.licenses.id, l.id));
+    const r = await reissueLicenseKey(o, "new-owner@example.com");
+    expect(r).toMatchObject({ ok: true, emailed: true, to: "new-owner@example.com" });
+    const fresh = mocks.licenseMails.at(-1)!.text.match(KEY_IN_TEXT)![0];
+    expect(fresh).not.toBe(old);
+    expect(await licenseByKey(old)).toBeNull();
+    expect(await licenseByKey(fresh)).toMatchObject({ id: l.id, remaining: 3, total: 5, email: "new-owner@example.com" });
+    expect((await license(l.id)).note).toMatch(/Key replaced/);
+    expect((await reveal()).key).toBeUndefined(); // the success page never shows the new key
+    const d = await draft();
+    expect((await runWithLicense(d.r, { key: fresh, email: "x@example.com", prompts: d.prompts, competitors: comps }, ip())).status).toBe(200);
+  });
+});
+
+describe("a credit is never spent without its redemption, and a report is never reset once started", () => {
+  it("claim and redemption are one statement; a second claim for the same report spends nothing", async () => {
+    const lic = await licenseWith(3);
+    const d = await draft();
+    const a = await claimCreditFor(lic.key, d.r.id, "a@example.com");
+    expect(a).toMatchObject({ id: lic.id, remaining: 2 });
+    expect(await claimCreditFor(lic.key, d.r.id, "b@example.com")).toBe("already");
+    expect((await license(lic.id)).remaining).toBe(2);
+    expect(await db.select().from(schema.licenseRedemptions).where(eq(schema.licenseRedemptions.reportId, d.r.id))).toHaveLength(1);
+  });
+
+  it("a request that died after claiming (timeout) is taken over by the next try, without a second credit", async () => {
+    const lic = await licenseWith(3);
+    const d = await draft();
+    await claimCreditFor(lic.key, d.r.id, "a@example.com"); // ...and then the function was killed
+    // Within 2 minutes another try is treated as in flight: nothing is spent.
+    expect((await runWithLicense(d.r, { key: lic.key, email: "a@example.com", prompts: d.prompts, competitors: comps }, ip())).status).toBe(200);
+    expect(mocks.kickoffs).toHaveLength(0);
+    await db.update(schema.licenseRedemptions).set({ createdAt: new Date(Date.now() - 5 * 60_000) }).where(eq(schema.licenseRedemptions.reportId, d.r.id));
+    expect((await runWithLicense(d.r, { key: lic.key, email: "a@example.com", prompts: d.prompts, competitors: comps }, ip())).status).toBe(200);
+    expect(mocks.kickoffs).toEqual([d.r.id]);
+    expect((await license(lic.id)).remaining).toBe(2);
+  });
+
+  it("a report queued meanwhile (another tab) is left alone and the credit is given back", async () => {
+    const lic = await licenseWith(2);
+    const d = await draft();
+    // The route read it as a draft; by the time this request runs, another tab has queued it.
+    await db.update(schema.reports).set({ status: "queued" }).where(eq(schema.reports.id, d.r.id));
+    const res = await runWithLicense(d.r, { key: lic.key, email: "x@example.com", prompts: d.prompts.slice(0, 3), competitors: comps }, ip());
+    expect(res.status).toBe(200);
+    const [r] = await db.select().from(schema.reports).where(eq(schema.reports.id, d.r.id));
+    expect(r.status).toBe("queued");
+    expect(await db.select().from(schema.prompts).where(eq(schema.prompts.reportId, d.r.id))).toHaveLength(0);
+    expect((await license(lic.id)).remaining).toBe(2);
+    expect(await db.select().from(schema.licenseRedemptions).where(eq(schema.licenseRedemptions.reportId, d.r.id))).toHaveLength(0);
+  });
+});
+
+describe("/license/admin rows", () => {
+  it("list license orders only (not $0 redemption orders), with unused credits and delivery state", async () => {
+    const lic = await licenseWith(2);
+    const d = await draft();
+    await runWithLicense(d.r, { key: lic.key, email: "x@example.com", prompts: d.prompts, competitors: comps }, ip());
+    const rows = await licenseAdminRows(1000);
+    expect(rows.every((r) => r.tier.startsWith("lic_"))).toBe(true);
+    const row = rows.find((r) => r.orderId === lic.orderId)!;
+    expect(row.license).toMatchObject({ remaining: 1, total: 5 });
+    expect(row.used).toBe(1);
+    // licenseWith set remaining by hand (2 of 5 with nothing run): the admin page shows it as off.
+    expect(row.drift).toBe(1 - (5 - 0 - 1));
   });
 });

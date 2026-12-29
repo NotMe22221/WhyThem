@@ -81,6 +81,7 @@ type RevealReply = {
   last4: string;
   label: string;
   email: string | null;
+  emailed?: boolean;
 };
 const reveals = new Map<string, Promise<{ res: Response | null; data: RevealReply | null }>>();
 function revealOnce(o: string, rt: string, attempt: number) {
@@ -97,13 +98,13 @@ function revealOnce(o: string, rt: string, attempt: number) {
   return p;
 }
 
-/** The page Stripe returns to: reveal the key once (the server deletes its sealed copy), or wait for the payment. */
+/** The page Stripe returns to: reveal the key once (never shown here again), or wait for the payment. */
 export function LicenseReveal({ orderId, token }: { orderId: string; token: string }) {
   const [state, setState] = useState<
     | { s: "loading" }
     | { s: "pending"; label: string }
-    | { s: "key"; key: string; tier: Tier; total: number; label: string; email: string | null }
-    | { s: "shown"; tier: Tier; total: number; remaining: number; last4: string; label: string; email: string | null }
+    | { s: "key"; key: string; tier: Tier; total: number; label: string; email: string | null; emailed: boolean }
+    | { s: "shown"; tier: Tier; total: number; remaining: number; last4: string; label: string; email: string | null; emailed: boolean }
     | { s: "error"; message: string }
   >({ s: "loading" });
   const tries = useRef(0);
@@ -127,8 +128,9 @@ export function LicenseReveal({ orderId, token }: { orderId: string; token: stri
       try {
         window.history.replaceState(null, "", "/license/new");
       } catch {}
-      if (data.key) setState({ s: "key", key: data.key, tier: data.tier, total: data.total, label: data.label, email: data.email });
-      else setState({ s: "shown", tier: data.tier, total: data.total, remaining: data.remaining, last4: data.last4, label: data.label, email: data.email });
+      const emailed = !!data.emailed;
+      if (data.key) setState({ s: "key", key: data.key, tier: data.tier, total: data.total, label: data.label, email: data.email, emailed });
+      else setState({ s: "shown", tier: data.tier, total: data.total, remaining: data.remaining, last4: data.last4, label: data.label, email: data.email, emailed });
     }
     void load();
     return () => {
@@ -172,7 +174,7 @@ export function LicenseReveal({ orderId, token }: { orderId: string; token: stri
         <>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
             This key is worth {state.total} {tierName(tier)}s. <span className="font-medium text-foreground">Copy it now: this page shows it only once.</span>{" "}
-            {state.email ? `We've also emailed it to ${state.email}.` : "We've also emailed it to you."}
+            {state.emailed ? `We've also emailed it to ${state.email ?? "you"}.` : `We're also sending it to ${state.email ?? "you"} by email.`}
           </p>
           <div className="mt-6">
             <KeyBox k={state.key} />
@@ -189,7 +191,7 @@ export function LicenseReveal({ orderId, token }: { orderId: string; token: stri
       ) : (
         <>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
-            Your key (ending {state.last4}) was already shown on this page once, and {state.email ? `emailed to ${state.email}` : "emailed to you"}. {state.remaining} of {state.total} reports left.
+            Your key (ending {state.last4}) was already shown on this page once{state.emailed ? `, and emailed to ${state.email ?? "you"}` : `; we're also sending it to ${state.email ?? "you"} by email`}. {state.remaining} of {state.total} reports left. Lost it? Reply to your license email and we&apos;ll issue a replacement key.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <a href="/license" className="btn-primary">
@@ -209,7 +211,7 @@ export function LicenseReveal({ orderId, token }: { orderId: string; token: stri
         </li>
         <li className="flex gap-2.5">
           <IconLock className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>Treat it like a password: anyone with the key can run reports with it. Share it only with your team or a client. We store only a fingerprint, so we can&apos;t show it again.</span>
+          <span>Treat it like a password: anyone with the key can run reports with it. Share it only with your team or a client. We store only a fingerprint, so we can&apos;t show it again; if you lose it, we can replace it (the old key then stops working).</span>
         </li>
       </ul>
     </div>
@@ -274,7 +276,7 @@ export function LicenseLookup() {
             className="input font-mono tracking-wider"
             value={key}
             onChange={(e) => setKey(e.target.value)}
-            placeholder="WTL-XXXX-XXXX-XXXX"
+            placeholder="WTL-XXXX-XXXX-XXXX-XXXX"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}

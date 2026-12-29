@@ -106,7 +106,31 @@ export async function recentRises(since: Date): Promise<PriceRiseEvent[]> {
   const O = schema.orders;
   const rows = await db.select({ tier: O.tier, paidAt: O.paidAt, createdAt: O.createdAt }).from(O).where(counted()).orderBy(O.paidAt, O.createdAt);
   const rises = replayRises(perReport(rows).map((r) => ({ tier: r.tier, at: new Date(r.paidAt ?? r.createdAt).getTime() })));
-  return rises.filter((e) => e.at >= since.getTime());
+  return mergeSimultaneousRises(rises).filter((e) => e.at >= since.getTime());
+}
+
+/**
+ * One order can move a price more than one step (a 20-report license fills two): its rises share one timestamp. They
+ * are one rise to a buyer, from the price just before the order to the price after it, so the price-rise email never
+ * quotes an in-between step that nobody could buy at (e.g. "$79 to $109" when it was $49 a moment earlier). Rises of a
+ * product at the same moment merge into one: the first one's old price and prices-before, the last one's new price,
+ * "step" if any of them was this product's own step. Order kept (first occurrence). Pure.
+ */
+export function mergeSimultaneousRises(rises: readonly PriceRiseEvent[]): PriceRiseEvent[] {
+  const out: PriceRiseEvent[] = [];
+  const at = new Map<string, number>();
+  for (const e of rises) {
+    const k = `${e.tier}:${e.at}`;
+    const i = at.get(k);
+    if (i === undefined) {
+      at.set(k, out.length);
+      out.push({ ...e });
+      continue;
+    }
+    const m = out[i];
+    out[i] = { ...m, toCents: Math.max(m.toCents, e.toCents), reason: m.reason === "step" || e.reason === "step" ? "step" : "guard" };
+  }
+  return out;
 }
 
 /** Call after a payment or refund so every page shows the new price at once. */
