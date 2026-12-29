@@ -2,13 +2,14 @@
 // current UI. Evergreen like the films: no price amount anywhere (prices move with real sales).
 //
 //   cd marketing/assets/ph
-//   BASE=http://localhost:3343 NODE_PATH=$(npm root -g) node make-gallery.cjs capture   # src/ladder.png, src/agency.png
+//   BASE=http://localhost:3343 NODE_PATH=$(npm root -g) node make-gallery.cjs capture   # src/agency.png
 //   NODE_PATH=$(npm root -g) node make-gallery.cjs                                      # compose the images
 //
 // Images 1-4 reuse the launch film's desktop captures (marketing/videos/launch/*.png, made by capture.cjs against a
-// local dev server with demo engines: every price, slot count and hold deadline blurred). Image 5 is /pricing's
-// early-buyer ladder with the amounts blurred and the done-for-you track left out (Product Hunt features tools, not
-// services); image 6 is the white-label sample (/sample?view=agency). Every window is labelled "Example data".
+// local dev server with demo engines: every price, slot count and hold deadline blurred). Image 5 is the launch film's
+// early-buyer ladder diagram (the shape of the rule, no amounts: blurred price boxes read as hidden pricing) with the
+// live price's address; image 6 is the white-label sample (/sample?view=agency, one logo: the agency's). Every window
+// is labelled "Example data". Also writes ../ph/youtube-thumbnail.png (1280x720, from image 1).
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const HERE = __dirname, LAUNCH = path.join(HERE, '../../videos/launch');
@@ -20,24 +21,14 @@ async function capture() {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   await p.addInitScript(c => { const s = document.createElement('style'); s.textContent = c; document.addEventListener('DOMContentLoaded', () => document.head.appendChild(s)); }, css);
-  // 5: the ladder card, Snapshot and Pro Report tracks, amounts and slot counts blurred
-  await p.goto(BASE + '/pricing', { waitUntil: 'networkidle' });
-  await p.evaluate(HIDE_LAUNCH);
-  const n = await p.evaluate(BLUR_PRICES);
-  const ladder = await p.evaluate(() => {
-    const s = document.querySelector('section[aria-labelledby=ladder-h]');
-    const dfy = s.querySelector('ol[aria-label="Done-for-you price steps"]').parentElement; dfy.style.display = 'none';
-    dfy.parentElement.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
-    const r = s.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height };
-  });
-  if (n < 3) throw new Error('pricing: expected prices to blur');
-  await p.screenshot({ path: path.join(HERE, 'src/ladder.png'), fullPage: true, clip: { x: ladder.x - 24, y: ladder.y - 24, width: ladder.w + 48, height: ladder.h + 48 } });
   // 6: the white-label sample report (fictional agency, demo data)
   await p.goto(BASE + '/sample?view=agency', { waitUntil: 'networkidle' });
   if (!/Prepared by/.test(await p.textContent('body'))) throw new Error('not the white-label sample');
   await p.evaluate(HIDE_LAUNCH); await p.evaluate(BLUR_PRICES);
+  // one logo only: the agency's (the client's favicon shows a placeholder globe offline)
+  await p.evaluate(() => document.querySelectorAll('img[src*="s2/favicons"]').forEach(i => { i.style.display = 'none'; }));
   await p.screenshot({ path: path.join(HERE, 'src/agency.png'), fullPage: true, clip: { x: 0, y: 0, width: 1440, height: 900 } });
-  console.log('captured src/ladder.png, src/agency.png');
+  console.log('captured src/agency.png');
   await b.close();
 }
 
@@ -53,6 +44,26 @@ function win({ src, y0 = 0, pw = 1440, r, x, y, w, h, url, marks = [], z = 1 }) 
   return `<div class="win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z}">
     <div class="bar"><i></i><i></i><i></i><span class="url">${url}</span><span class="eg">Example data</span></div>
     <div class="view" style="height:${ih}px"><img src="${uri(src)}" style="width:${pw * s}px;left:${-r.x * s}px;top:${(y0 - r.y) * s}px">${marksHtml}</div></div>`;
+}
+
+// The launch film's early-buyer ladder (the shape of the real rule in lib/ladder.ts, no amounts): five steps of 10 sales,
+// +$30 each, and where the live price is.
+function ladderDiagram({ x, y, w, h }) {
+  const N = 5, L = 70, Rr = w - 70, T = 110, B = h - 120, sw = (Rr - L) / N;
+  const steps = Array.from({ length: N }, (_, i) => {
+    const hg = (B - T) * (0.24 + 0.76 * i / (N - 1)), cx = L + i * sw + sw / 2, top = B - hg;
+    const chip = i ? '<span class="lchip">+$30</span>' : '<span class="lchip first">Early buyers</span>';
+    return `<div style="position:absolute;left:${L + i * sw + 7}px;top:${top}px;width:${sw - 14}px;height:${hg}px;border-radius:12px 12px 4px 4px;background:${i ? `rgba(20,22,26,${0.07 + i * 0.035})` : '#0F766E'}"></div>
+      <div style="position:absolute;left:${cx}px;top:${top - 34}px;transform:translate(-50%,-50%)">${chip}</div>
+      <div style="position:absolute;left:${cx}px;top:${B + 26}px;transform:translate(-50%,-50%);font:500 16px 'Geist Mono',monospace;color:#6B6862;white-space:nowrap">sales ${i * 10 + 1}–${(i + 1) * 10}</div>`;
+  }).join('');
+  return `<style>.lchip{display:inline-block;background:#fff;border:2px solid #14161A;border-radius:999px;font:600 22px Geist;padding:5px 14px;white-space:nowrap}.lchip.first{background:#0F766E;border-color:#0F766E;color:#fff}</style>
+    <div class="win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:22px">
+      <div style="position:absolute;left:36px;top:28px;font:500 14px 'Geist Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:#8A877F">Early-buyer pricing</div>
+      <div style="position:absolute;right:36px;top:28px;font:500 14px 'Geist Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:#8A877F">Per product · real paid orders</div>
+      ${steps}<div style="position:absolute;left:${L}px;width:${Rr - L}px;top:${B}px;height:2px;background:#E4E0D7"></div>
+      <div style="position:absolute;left:0;right:0;bottom:30px;text-align:center;font:600 24px Geist;letter-spacing:-.01em">Live price: <span style="color:#0F766E">whythem.dev/pricing</span></div>
+    </div>`;
 }
 
 function page({ n, title, sub, body }) {
@@ -80,29 +91,28 @@ function page({ n, title, sub, body }) {
 async function compose() {
   const M = meta(), L = f => path.join(LAUNCH, f);
   const you = M.check.rows.find(r => r.you).row;
-  const lad = path.join(HERE, 'src/ladder.png'), ag = path.join(HERE, 'src/agency.png');
-  if (!fs.existsSync(lad) || !fs.existsSync(ag)) throw new Error('run "node make-gallery.cjs capture" first');
+  const ag = path.join(HERE, 'src/agency.png');
+  if (!fs.existsSync(ag)) throw new Error('run "node make-gallery.cjs capture" first');
   const W1 = { x: 64, y: 262, w: 1142, h: 560 };   // one big window, bleeding off the bottom edge
   // widen region r (keeping its centre) until its full height shows in W1's visible part (760 - top - bar)
   const fitH = r => { const vis = 760 - W1.y - 38 - 14, w = Math.max(r.w, r.h * W1.w / vis); return { x: r.x - (w - r.w) / 2, y: r.y, w, h: r.h }; };
   const imgs = [
     { slug: '01-see-who-ai-recommends', title: 'See who AI recommends <em>instead of you.</em>',
-      sub: 'A free 60-second check: real answers from AI engines, and how often each brand comes up.',
-      body: win({ src: L('check-full.png'), r: fitH({ x: 200, y: 142, w: 1040, h: you.y + you.h + 40 - 142 }), ...W1, url: 'whythem.dev/t/3f9c2a', marks: [{ r: pad(you, 8), c: '#C62828' }] }) },
+      sub: 'A free check in about a minute: real answers from AI engines, and how often each brand comes up.',
+      body: win({ src: L('check-full.png'), r: fitH({ x: 200, y: 142, w: 1040, h: you.y + you.h + 40 - 142 }), ...W1, url: 'whythem.dev/t/…', marks: [{ r: pad(you, 8), c: '#C62828' }] }) },
     { slug: '02-every-number-links', title: 'Every number links to <em>the raw answer.</em>',
       sub: 'Click a number in the report and read the exact AI answers behind it, with the sources they cited.',
-      body: win({ src: L('report-instead.png'), y0: M.instead.shot.y0, r: pad(M.instead.table, 16), x: 64, y: 262, w: 820, h: 38 + Math.round((M.instead.table.h + 32) * 820 / (M.instead.table.w + 32)), url: 'whythem.dev/r/a539a0#instead', marks: [{ r: pad(M.instead.link, 6), c: '#0F766E' }] })
-        + win({ src: L('answers.png'), r: { x: M.answers.h1.x - 30, y: M.answers.h1.y - 30, w: 900, h: 640 }, x: 600, y: 330, w: 606, h: 470, url: 'whythem.dev/r/a539a0/answers', marks: [{ r: pad(M.answers.showing, 6), c: '#0F766E' }], z: 2 }) },
+      body: win({ src: L('report-instead.png'), y0: M.instead.shot.y0, r: pad(M.instead.table, 16), x: 64, y: 262, w: 820, h: 38 + Math.round((M.instead.table.h + 32) * 820 / (M.instead.table.w + 32)), url: 'whythem.dev/r/…#instead', marks: [{ r: pad(M.instead.link, 6), c: '#0F766E' }] })
+        + win({ src: L('answers.png'), r: { x: M.answers.h1.x - 30, y: M.answers.h1.y - 30, w: 900, h: 640 }, x: 600, y: 330, w: 606, h: 470, url: 'whythem.dev/r/…/answers', marks: [{ r: pad(M.answers.showing, 6), c: '#0F766E' }], z: 2 }) },
     { slug: '03-start-here-this-week', title: 'Start here <em>this week.</em>',
       sub: 'A ranked fix plan. The first three things to do, picked from your report\'s own numbers.',
-      body: win({ src: L('report-top.png'), y0: M.rtop.shot.y0, r: fitH((r => ({ x: r.x - 24, y: r.y - 110, w: r.w + 48, h: r.h + 130 }))(U(...M.rtop.cards))), ...W1, url: 'whythem.dev/r/a539a0#start-here', marks: [{ r: pad(M.rtop.cards[0], 3), c: '#0F766E', rx: 14 }] }) },
+      body: win({ src: L('report-top.png'), y0: M.rtop.shot.y0, r: fitH((r => ({ x: r.x - 24, y: r.y - 110, w: r.w + 48, h: r.h + 130 }))(U(...M.rtop.cards))), ...W1, url: 'whythem.dev/r/…#start-here', marks: [{ r: pad(M.rtop.cards[0], 3), c: '#0F766E', rx: 14 }] }) },
     { slug: '04-before-after-rerun', title: 'Re-run it: <em>before → after.</em>',
       sub: 'Same questions, same engines. A change only counts as clear when it beats normal run-to-run variation.',
-      body: win({ src: L('changes.png'), y0: M.changes.shot.y0, r: pad(U(M.changes.h2, M.changes.kpis, M.changes.table), 24), ...W1, url: 'whythem.dev/r/47c80a' }) },
+      body: win({ src: L('changes.png'), y0: M.changes.shot.y0, r: pad(U(M.changes.h2, M.changes.kpis, M.changes.table), 24), ...W1, url: 'whythem.dev/r/… (re-run)' }) },
     { slug: '05-early-buyer-price-ladder', title: 'Early buyers <em>pay less.</em>',
-      sub: 'Each report starts low and goes up $30 after every 10 real paid sales. Today\'s price: whythem.dev/pricing.',
-      body: await (async () => { const sz = execFileSync('python3', ['-c', `from PIL import Image;im=Image.open(${JSON.stringify(lad)});print(im.size[0],im.size[1])`]).toString().trim().split(' ').map(Number); const pw = sz[0] / 2, ph = sz[1] / 2;
-        return win({ src: lad, pw, r: { x: 0, y: 0, w: pw, h: ph }, x: 64, y: 262, w: 1142, h: 38 + Math.round(ph * 1142 / pw), url: 'whythem.dev/pricing' }); })() },
+      sub: 'Each product\'s price goes up $30 after every 10 of its own real paid sales. The Snapshot always stays at least $30 below the Pro Report.',
+      body: ladderDiagram({ x: 64, y: 262, w: 1142, h: 470 }) },
     { slug: '06-white-label-for-agencies', title: 'White-label reports <em>for agencies.</em>',
       sub: 'Your logo, colours and booking link on every report and PDF. Example Agency is fictional.',
       body: win({ src: ag, r: { x: 120, y: 0, w: 1200, h: 560 }, ...W1, url: 'reports.youragency.com' }) },
@@ -118,6 +128,8 @@ async function compose() {
     await p.close();
   }
   fs.unlinkSync(path.join(HERE, 'src/_page.html'));
+  // YouTube thumbnail (1280x720): image 1 at 2x, top 16:9 band (the window bleeds off the bottom edge anyway)
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(HERE, `${imgs[0].slug}@2x.png`), '-vf', 'crop=2540:1429:0:0,scale=1280:720:flags=lanczos', path.join(HERE, 'youtube-thumbnail.png')]);
   await thumbnail(b);
   await b.close();
   console.log('gallery:', imgs.map(g => g.slug).join(', '));
