@@ -550,7 +550,7 @@ async function buyerEmail(step: BuyerStep, r: ReportRow, now: number, slots: Slo
       const toPay = slots.pro.priceCents - credit;
       return {
         subject: `Upgrade ${brand}'s Snapshot to Pro for ${dollars(toPay)}`,
-        text: `Hi,\n\nThanks again for getting the Snapshot for ${brand}. If you want the next layer, your ${dollars(credit)} counts toward the Pro Report, so it's ${dollars(toPay)} to upgrade at today's price (Pro goes up $30 after every 10 sales).\n\nPro adds: 50 questions and a 6th engine, with ChatGPT, Gemini and Perplexity asked 3 times each; the named list of pages AI reads, with drafted pitches; a fact-check of what AI says about you; a fix kit (comparison page, FAQ, facts page, 4-week content plan); and a free re-run to prove the fixes worked.\n\nUpgrade: ${link}\n\n${sign}`,
+        text: `Hi,\n\nThanks again for getting the Snapshot for ${brand}. If you want the next layer, your ${dollars(credit)} counts toward the Pro Report, so it's ${dollars(toPay)} to upgrade at today's price (Pro goes up $30 after every 10 Pro Reports sold).\n\nPro adds: 50 questions and a 6th engine, with ChatGPT, Gemini and Perplexity asked 3 times each; the named list of pages AI reads, with drafted pitches; a fact-check of what AI says about you; a fix kit (comparison page, FAQ, facts page, 4-week content plan); and a free re-run to prove the fixes worked.\n\nUpgrade: ${link}\n\n${sign}`,
       };
     }
     case "rerun_open":
@@ -805,7 +805,7 @@ function riseReason(d: DueRise) {
   if (rise.reason === "guard") {
     return `The Snapshot always costs at least $${LADDER.STEP_CENTS / 100} less than the Pro Report, so it had been held at ${dollars(rise.fromCents)}; the Pro Report's price went up, so the Snapshot's did too.`;
   }
-  return `Every ${LADDER.PER_SLOT} real paid orders move a price up one step, and the ${dollars(rise.fromCents)} step had filled.`;
+  return `Every ${LADDER.PER_SLOT} reports sold in real paid orders move a price up one step (a license counts as its number of reports, so one order can fill a step), and the ${dollars(rise.fromCents)} step had filled.`;
 }
 
 /** The email. Pure: the real old and new price, when and why it moved, and the stored hold's real expiry. */

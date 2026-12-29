@@ -311,7 +311,7 @@ describe("price-rise emails (pure)", () => {
     const e = priceRiseEmail(d, hold, { domain: "acme.com", resultsUrl: "https://r", checkoutUrl: "https://c" });
     expect(e.subject).toBe("The Pro Report price went up to $109 (yours is held for 48 hours)");
     expect(e.text).not.toContain("just went up");
-    expect(e.text).toContain("The Pro Report went from $79 to $109 for new orders on Wednesday, December 30 at 9:12am UTC. Every 10 real paid orders move a price up one step, and the $79 step had filled.");
+    expect(e.text).toContain("The Pro Report went from $79 to $109 for new orders on Wednesday, December 30 at 9:12am UTC. Every 10 reports sold in real paid orders move a price up one step (a license counts as its number of reports, so one order can fill a step), and the $79 step had filled.");
     expect(e.text).toContain("(Your free check on acme.com showed $49.)");
     expect(e.text).toContain("I've held the prices from just before that rise for you: Pro Report $79 · Snapshot $9 until Friday, January 1 at 12:00pm UTC.");
     expect(e.text).toContain("This is the only price email you'll get from me.");

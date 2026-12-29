@@ -118,7 +118,7 @@ export default function Compare() {
               <td>WhyThem</td>
               <td>One-time report</td>
               <td>
-                <Price tier="snapshot" /> (Snapshot); Pro <Price tier="pro" />; early-buyer prices rise $30 every 10 sales
+                <Price tier="snapshot" /> (Snapshot); Pro <Price tier="pro" />; early-buyer prices rise $30 every 10 reports sold
               </td>
               <td>ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews</td>
               <td>Yes, every answer</td>

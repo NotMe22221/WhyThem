@@ -94,7 +94,7 @@ export function LadderLine({ v, className = "", explain = true, badge = true }: 
           <span className="font-medium text-foreground">{TIER_NAMES[v.tier]}:</span> {heldReason(v)}
         </>
       )}
-      {explain && <> The price goes up ${LADDER.STEP_CENTS / 100} every {LADDER.PER_SLOT} sales. Counts are real paid orders.</>}
+      {explain && <> The price goes up ${LADDER.STEP_CENTS / 100} every {LADDER.PER_SLOT} reports sold. Counts are reports sold in real paid orders (a license counts as its number of reports).</>}
     </p>
   );
 }

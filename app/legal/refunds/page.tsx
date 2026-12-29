@@ -3,6 +3,7 @@ import { pageMeta } from "@/lib/seo";
 import type { Metadata } from "next";
 import { GUARANTEE } from "@/lib/guarantee";
 import { SUPPORT_EMAIL } from "@/lib/site";
+import { LICENSE_REFUND_DAYS } from "@/lib/offer-copy";
 
 export const metadata: Metadata = pageMeta({
   title: "Refund policy: 7-day money-back guarantee",
@@ -37,6 +38,12 @@ export default function Refunds() {
       <p>If we haven&apos;t delivered everything listed for the done-for-you service within 7 days of purchase, you get a full refund on request.</p>
       <h2>Agency packs</h2>
       <p>Unused credits in a pack can be refunded within 14 days of purchase. Credits you&apos;ve already used to run reports can&apos;t be refunded.</p>
+      <h2 id="licenses">Licenses</h2>
+      <p>
+        Unused reports on a license can be refunded within {LICENSE_REFUND_DAYS} days of purchase, at the license&apos;s per-report price; they&apos;re removed from the license, and a
+        full refund deactivates it. Reports you&apos;ve already run with a license can&apos;t be refunded: the 7-day money-back guarantee covers reports bought on their own, not
+        reports run with a license. See the <Link href="/legal/terms#licenses">license terms</Link>.
+      </p>
       <p>Refunds go back to the original payment method and usually appear within 5–10 business days.</p>
       <h2>Not bought anything yet?</h2>
       <p>

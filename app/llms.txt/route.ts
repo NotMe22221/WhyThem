@@ -22,7 +22,7 @@ export async function GET() {
 - Launched: December 2026
 ${SUPPORT_EMAIL ? `- Contact: ${SUPPORT_EMAIL}\n` : ""}- Coverage: questions are asked in English from a US location.
 
-## Prices (USD, one-time; early-buyer pricing rises $30 after every 10 sales, up to $500)
+## Prices (USD, one-time; early-buyer pricing rises $30 after every 10 reports sold, up to $500)
 
 - Free check: $0 (5 buyer questions on ChatGPT and Perplexity)
 - ${TIERS.snapshot.name}: ${dollars(s.snapshot.priceCents)} (30 questions, 5 engines)

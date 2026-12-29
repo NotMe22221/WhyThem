@@ -1,4 +1,5 @@
 import { LICENSES, perReportCents, type LicenseId, type LicenseTier } from "@/lib/pipeline/presets";
+import { MIN_REPORT_CENTS } from "@/lib/margin";
 
 /*
  * License prices (lib/pipeline/presets LICENSES), kept out of presets on purpose: the margin floor will come from
@@ -9,15 +10,8 @@ import { LICENSES, perReportCents, type LicenseId, type LicenseTier } from "@/li
  * Pure and client-safe.
  */
 
-/**
- * Per-report margin floor: what one report must at least bring in. lib/margin (another stream) owns the real numbers
- * (contract: export const MIN_REPORT_CENTS: Record<"snapshot" | "pro", number>); until it lands this fallback is used.
- * MERGE: replace this constant with
- *   import { MIN_REPORT_CENTS } from "@/lib/margin";
- *   export const LICENSE_MIN_REPORT_CENTS: Record<LicenseTier, number> = MIN_REPORT_CENTS;
- * here, in THIS module (never in lib/pipeline/presets).
- */
-export const LICENSE_MIN_REPORT_CENTS: Record<LicenseTier, number> = { snapshot: 700, pro: 2500 };
+/** Per-report margin floor: what one report on a license must at least bring in (lib/margin owns the numbers). */
+export const LICENSE_MIN_REPORT_CENTS: Record<LicenseTier, number> = MIN_REPORT_CENTS;
 
 /**
  * A license's price from its tier's live early-buyer price (whole dollars, so the per-report price is clean), never
