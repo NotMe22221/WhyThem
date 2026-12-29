@@ -12,6 +12,7 @@ import { SUPPORT_EMAIL } from "@/lib/site";
 import { LandingVideo } from "@/components/LandingVideo";
 import { PlanPreview, ScorecardPreview, SourcesPreview, WhoWinsPreview } from "@/components/marketing/ReportPreview";
 import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
+import { LicenseNudge } from "@/components/LicenseNudge";
 
 export const metadata = pageMeta({
   title: "Who does AI recommend instead of you? Free AI visibility check · WhyThem",
@@ -240,6 +241,7 @@ export default function Home() {
         <div className="mt-10">
           <PricingCards />
         </div>
+        <LicenseNudge className="mt-6 text-sm leading-relaxed text-muted" />
       </section>
 
       <JsonLd

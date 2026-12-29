@@ -27,6 +27,7 @@ import { TeaserForm } from "@/components/TeaserForm";
 import { HideSiteChrome } from "@/components/ui/HideSiteChrome";
 import { OFFER } from "@/lib/offer-copy";
 import { captureError } from "@/lib/teaser";
+import { LicenseNudge } from "@/components/LicenseNudge";
 
 export async function generateMetadata(props: PageProps<"/t/[id]">): Promise<Metadata> {
   return privateTitle(props, "free AI visibility check");
@@ -267,6 +268,7 @@ async function TeaserPageInner(props: PageProps<"/t/[id]">) {
             <div className="space-y-3 border-t border-line px-6 py-4 sm:px-7">
               {hold && <HoldNotice hold={hold} />}
               <LadderLine v={ladderView(ladder.sold, "pro", ladder.history)} className="text-sm leading-relaxed text-muted" />
+              <LicenseNudge className="text-sm leading-relaxed text-muted" lead="Checking competitors or several sites too?" />
             </div>
             <div className="flex flex-col gap-x-6 border-t border-line bg-surface-muted px-6 py-1 text-sm sm:flex-row sm:flex-wrap sm:px-7">
               <a href={snapHref} className="inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-foreground">

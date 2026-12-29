@@ -8,6 +8,7 @@ import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
 import { PRESETS } from "@/lib/pipeline/presets";
 import { packCredits } from "@/lib/money";
 import { WhiteLabelSample } from "./WhiteLabelSample";
+import { LicenseNudge } from "@/components/LicenseNudge";
 
 export const metadata = pageMeta({
   title: "White-label AI visibility (GEO) audits for agencies",
@@ -186,6 +187,7 @@ export default function AgenciesPage() {
           </a>
           ); your cost is under $45 a report.
         </p>
+        <LicenseNudge className="mt-3 max-w-[75ch] text-sm leading-relaxed text-muted" lead="Don't need your own branding on the report?" />
       </section>
 
       <section className="mt-24 grid gap-6 rounded-2xl bg-surface-muted p-7 sm:p-10 lg:grid-cols-12 lg:items-center" aria-labelledby="ref-h">
