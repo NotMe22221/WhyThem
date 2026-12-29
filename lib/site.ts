@@ -15,7 +15,7 @@ export const POSTAL_ADDRESS: string | null = env.POSTAL_ADDRESS?.trim() || null;
  * A Product Hunt launch day is one Pacific day (Dec 29, 08:00 to 08:00 UTC): the bar says "live today" only until
  * dayEnd, then "We launched on Product Hunt on December 29" until the window ends.
  */
-export const PRODUCT_HUNT_URL: string | null = phUrl(process.env.PRODUCT_HUNT_URL);
+export const PRODUCT_HUNT_URL: string | null = phUrl(process.env.PRODUCT_HUNT_URL ?? "https://www.producthunt.com/products/whythem");
 export const PH_WINDOW = { start: "2026-12-29T08:00:00Z", dayEnd: "2026-12-30T08:00:00Z", end: "2027-01-02T08:00:00Z" } as const;
 type PhWindow = { start: string; dayEnd: string; end: string };
 
