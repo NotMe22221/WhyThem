@@ -33,47 +33,73 @@ export async function isOptedOut(email: string) {
 }
 
 /**
+ * What happened to one email. "logged": no RESEND_API_KEY, so it was only written to the log (local dev). "rejected":
+ * the provider definitely refused it (4xx other than an idempotency conflict, or 429): nothing was delivered, safe to
+ * try again. "unknown": network error, 5xx or an idempotency conflict: it may or may not have been delivered.
+ */
+export type SendStatus = "sent" | "logged" | "unsubscribed" | "skipped" | "rejected" | "unknown";
+
+/**
  * Marketing emails (follow-ups, checkout reminders, upsells) only go to people who opted in or bought, never after an
  * unsubscribe, and only with a postal address in the footer (CAN-SPAM). Returns false when it was skipped.
  */
 export async function sendMarketing(to: string, subject: string, text: string) {
+  const s = await sendMarketingStatus(to, subject, text);
+  return s === "sent" || s === "logged";
+}
+
+/**
+ * sendMarketing with the exact outcome. `idempotencyKey` is passed to Resend, which then drops a repeat of the same
+ * email with the same key for 24 hours (so a retry after an ambiguous failure can't send it twice).
+ */
+export async function sendMarketingStatus(to: string, subject: string, text: string, opts: { idempotencyKey?: string } = {}): Promise<SendStatus> {
   if (await isOptedOut(to)) {
     await logEmail("email_skipped", to, subject, "unsubscribed");
-    return false;
+    return "unsubscribed";
   }
   if (!POSTAL_ADDRESS) {
     await logEmail("email_skipped", to, subject, "POSTAL_ADDRESS not set (required in marketing emails)");
-    return false;
+    return "skipped";
   }
   if (!signingReady()) {
     await logEmail("email_skipped", to, subject, "SESSION_SECRET not set (needed to sign the unsubscribe link)");
-    return false;
+    return "skipped";
   }
   const unsub = unsubscribeUrl(to);
   const footer = `\n\n--\nYou're getting this because you asked for follow-ups or bought a report on whythem.dev.\nUnsubscribe in one click: ${unsub}\n${POSTAL_ADDRESS}`;
-  return send(to, subject, text + footer, { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+  return sendStatus(to, subject, text + footer, { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }, opts.idempotencyKey);
+}
+
+/** Is a Resend error a definite refusal (nothing delivered)? 409 means the idempotency key was already used: unknown. Pure. */
+export function definitelyNotSent(statusCode: number | null | undefined): boolean {
+  return statusCode != null && statusCode >= 400 && statusCode < 500 && statusCode !== 409;
 }
 
 async function send(to: string, subject: string, text: string, headers?: Record<string, string>) {
+  const s = await sendStatus(to, subject, text, headers);
+  return s === "sent" || s === "logged";
+}
+
+async function sendStatus(to: string, subject: string, text: string, headers?: Record<string, string>, idempotencyKey?: string): Promise<SendStatus> {
   if (!has.resend) {
     console.log(`[email:dev] to=${to} subject="${subject}"\n${text}\n`);
     await logEmail("email_skipped", to, subject, "RESEND_API_KEY not set");
-    return true;
+    return "logged";
   }
   try {
     const resend = new Resend(env.RESEND_API_KEY);
-    const { error } = await resend.emails.send({ from: env.EMAIL_FROM, to, subject, text, ...(headers ? { headers } : {}) });
+    const { error } = await resend.emails.send({ from: env.EMAIL_FROM, to, subject, text, ...(headers ? { headers } : {}) }, idempotencyKey ? { idempotencyKey } : undefined);
     if (error) {
       console.error("[email] send failed", error);
       await logEmail("email_failed", to, subject, `${error.name ?? "error"}: ${error.message ?? JSON.stringify(error)} (from: ${env.EMAIL_FROM})`);
-      return false;
+      return definitelyNotSent(error.statusCode) ? "rejected" : "unknown";
     }
     await logEmail("email_sent", to, subject);
-    return true;
+    return "sent";
   } catch (e) {
     console.error("[email] send threw", e);
     await logEmail("email_failed", to, subject, String(e));
-    return false;
+    return "unknown";
   }
 }
 

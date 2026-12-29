@@ -1,6 +1,6 @@
 # Send kit: launch day to Jan 20
 
-One page to work through. Everything here is honest by construction: real numbers only, no invented urgency, no vote asking, and every bulk email goes only to people whose opt-in covers it. Facts and approved statistics: `LAUNCH_KIT.md` → "Product facts". Unit economics: `MARGINS.md` (every product keeps ≥ 61% contribution with any single code, so you can push sales without losing money).
+One page to work through. Everything here is honest by construction: real numbers only, no invented urgency, no vote asking, and every bulk email goes only to people whose opt-in covers it. Facts and approved statistics: `LAUNCH_KIT.md` → "Product facts". Unit economics: `MARGINS.md`. Those margins are **estimates** (assumed token counts, no real paid report yet): at the estimated cost every product keeps ≥ 61% on the sale with any single code, but a discounted $9 Snapshot carrying its share of free checks keeps only 14–19%, and the friend-referral path 7%. Watch `/admin` → "Margins" (a red banner appears if real costs run above the estimate) and re-check after the first 10 paid reports.
 
 Times are Pacific (PT). HUNTED ends **Friday Jan 1, 12:00am PT** (so it works through Thursday Dec 31).
 
@@ -19,7 +19,7 @@ Times are Pacific (PT). HUNTED ends **Friday Jan 1, 12:00am PT** (so it works th
 7. Run a **free check** on a real site you know (not whythem.dev) → it finishes in about a minute with ChatGPT and Perplexity answers. If an engine shows no answers, check `/admin` → "Engine health" before you post.
 8. https://www.whythem.dev/sample → loads, every engine has data.
 9. `/admin` → "Margins" and "Money back" panels show (both empty is fine on day one).
-10. Send yourself the launch email test: `/admin/broadcast` → **Send test to …** (section b). Read it on your phone.
+10. Send yourself the launch email test: `/admin/broadcast` → **Send test to …** (section b). Read it on your phone. If the page shows a red "RESEND_API_KEY is not set" box, nothing can be delivered: set the key in Vercel and redeploy first.
 
 ### The rest of launch day
 
@@ -51,21 +51,23 @@ Times are Pacific (PT). HUNTED ends **Friday Jan 1, 12:00am PT** (so it works th
 
 The opt-in boxes promised specific emails. Free check: "two short follow-up emails with tips on my results and the current price". Checkout: "a link to my saved checkout, plus one reminder". The privacy page (`/legal/privacy`) says the same. **A launch announcement isn't covered**, so the people already on the list should not get it (they still get the tips emails they asked for, automatically, and those mention the current price). Emailing them anyway breaks a written promise (FTC deceptive-practice risk in the US, consent rules in the EU/UK/Canada) and invites spam complaints on launch week.
 
-That's why `/admin/broadcast` refuses to send until you set **`BROADCAST_CONSENT_SINCE`**. To build a list you *can* email:
+That's why `/admin/broadcast` refuses to send until you set **both `BROADCAST_CONSENT_FORMS` and `BROADCAST_CONSENT_SINCE`**. Coverage is decided per opt-in: a person counts only if they ticked the box **on a listed form, on or after** that time. A later tick on a form you didn't list (say, the unchanged checkout box) never pulls in their older free-check consent. To build a list you *can* email:
 
-1. Change the opt-in wording (free check form, result-page email box, checkout) to, for example: *"Also send me two short tips emails about my results, and occasional WhyThem news (a few times a year). Unsubscribe in one click."* and add the same to the privacy page's "Follow-up emails" paragraph. (Files: `components/TeaserForm.tsx`, `components/ResultEmailCapture.tsx`, `components/CheckoutFlow.tsx`, `app/legal/privacy/page.tsx`.)
+1. Change the opt-in wording to, for example: *"Also send me two short tips emails about my results, and occasional WhyThem news (a few times a year). Unsubscribe in one click."* and add the same to the privacy page's "Follow-up emails" paragraph. **All four files in the same deploy:** `components/TeaserForm.tsx` and `components/ResultEmailCapture.tsx` (form `free_check`), `components/CheckoutFlow.tsx` (form `checkout`: it also covers paid reports), `app/legal/privacy/page.tsx`. If one is left out (or a later edit reverts it), don't list its form.
 2. Deploy. Note the time the deploy went live (UTC).
-3. Vercel → set `BROADCAST_CONSENT_SINCE` to that time, e.g. `2026-12-29T22:00:00Z` → Redeploy.
-4. Everyone who ticks the box from then on is in the broadcast audience. With launch traffic, that list grows all week.
+3. Vercel → set `BROADCAST_CONSENT_FORMS` to the forms whose wording you changed (`free_check,checkout` if all of them) and `BROADCAST_CONSENT_SINCE` to that time, e.g. `2026-12-29T22:00:00Z` → Redeploy.
+4. Everyone who ticks a listed box from then on is in the broadcast audience. With launch traffic, that list grows all week.
 
-Never set `BROADCAST_CONSENT_SINCE` earlier than the wording change to include older sign-ups.
+Never set `BROADCAST_CONSENT_SINCE` earlier than the wording change to include older sign-ups, and never list a form whose wording wasn't changed. If a form's wording is ever changed back, remove it from `BROADCAST_CONSENT_FORMS` the same day. (Sturdier, for later: store a consent version on each opt-in row and filter by it instead of by time.)
+
+`RESEND_API_KEY` must be set: without it emails are only logged, so the page refuses to send (locally you can test with `BROADCAST_LOG_ONLY=1`).
 
 ### How to use /admin/broadcast
 
-1. https://www.whythem.dev/admin/broadcast. The top shows: opted in (deduped), **covered** (opted in since `BROADCAST_CONSENT_SINCE`), sent, still to send. People are merged by mailbox, unsubscribes and whythem.dev/test/diagnostic addresses are left out, agency client reports never included.
+1. https://www.whythem.dev/admin/broadcast. The top shows: opted in (deduped), **covered** (opted in on a listed form since `BROADCAST_CONSENT_SINCE`), sent, still to send. People are merged by mailbox, unsubscribes and whythem.dev/test/diagnostic addresses are left out, agency client reports never included.
 2. Edit subject/body if you like. `{{ph}}`, `{{deal}}`, `{{prices}}`, `{{licenses}}`, `{{check}}`, `{{sign}}` are filled at send time, so prices are live, the Product Hunt line appears only if `PRODUCT_HUNT_URL` is set, and the HUNTED line disappears by itself once the code stops working.
 3. **Send test to (ADMIN_EMAIL)** (set `ADMIN_EMAIL` in Vercel if the button says so). Check it on your phone: links, prices, the unsubscribe link and postal address at the bottom.
-4. Type **SEND**, click **Send to N people**. It sends up to 150 per click (one every ~0.55 s, inside Resend's rate limit and Vercel's 5-minute limit). If people remain, type SEND and click again. A double click, a retry, or two tabs never email anyone twice (one claim per person per campaign key). Anyone who got another WhyThem email in the last 24 hours waits for the one-a-day gap; click again tomorrow.
+4. Type **SEND**, click **Send to N people**. It sends up to 150 per click (one every ~0.55 s, inside Resend's rate limit and Vercel's 5-minute limit). If people remain, type SEND and click again. A double click, a retry, or two tabs never email anyone twice (one claim per person per campaign key, also passed to Resend as its idempotency key). If Resend definitely refuses an email, it's retried on the next click; if its answer was lost (network error), the person is counted as "unsure" and **not** retried, because they may already have it: check Resend → Emails for those. Anyone who got another WhyThem email in the last 24 hours waits for the one-a-day gap; click again tomorrow.
 5. Once the first batch goes out, the text is locked for that campaign key. For a different email (e.g. Jan 5), use a new key like `jan5-wave`.
 
 ### The email (prefilled)
@@ -80,7 +82,7 @@ Never set `BROADCAST_CONSENT_SINCE` earlier than the wording change to include o
 >
 > Launch deal: code HUNTED takes 25% off any order until Friday, January 1, 12:00am PT (so through Thursday, December 31) (enter it on the payment page). The code has 100 uses in total.
 >
-> Prices start low and only go up as real orders come in: each product rises $30 after every 10 paid orders (never above $500). Right now the Snapshot is $9 and the Pro Report is $49 (N left at $49, then $79). One-time payments, no subscription, 7-day money-back guarantee on reports.
+> Prices start low and only go up as real orders come in: the Pro Report and done-for-you rise $30 after every 10 paid sales (never above $500); the Snapshot rises with its own sales and always stays at least $30 below the Pro Report. Right now the Snapshot is $9 (N left at $9, then $19) and the Pro Report is $49 (N left at $49, then $79). One-time payments, no subscription, 7-day money-back guarantee on reports.
 >
 > Need reports for several sites or clients? Report-credit licenses are one payment for a bundle of report credits, no subscription: https://www.whythem.dev/pricing#licenses
 >
@@ -164,7 +166,7 @@ Attach `whythem-agency-4x5.mp4` to LinkedIn posts aimed at agencies (it quotes o
 
 ## d) Social
 
-All claims are price-agnostic or "from" with the live link (prices move with real sales).
+All claims are price-agnostic and point to the live pricing page (prices move with real sales, and these posts stay up).
 
 ### LinkedIn (attach `marketing/videos/whythem-launch-film-evergreen-16x9.mp4`)
 
@@ -175,7 +177,7 @@ All claims are price-agnostic or "from" with the live link (prices move with rea
 > Why it matters: 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026, link in comments).
 >
 > The free check takes about a minute: whythem.dev
-> Full reports are a one-time payment, from $9 for a Snapshot. Prices go up $30 after every 10 real orders, so early buyers pay least.
+> Full reports are a one-time payment at early-buyer prices, live at whythem.dev/pricing. The Pro Report goes up $30 after every 10 real sales (the Snapshot follows its own sales and stays at least $30 below the Pro), so early buyers pay least.
 >
 > We launched on Product Hunt today, and honest feedback there helps a lot: [PH link]
 >
@@ -188,7 +190,7 @@ First comment: the G2 source link (https://company.g2.com/news/g2-research-the-a
 1. Ask ChatGPT who to hire for what you sell. Are you in the answer? I built WhyThem to find out, live, across ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews. Launching on Product Hunt today 🧵
 2. Asked the same question, AI tools gave the same list of brands less than 1% of the time (SparkToro & Gumshoe, Jan 2026). So we ask several times and report a mention rate with a range, not a made-up "rank".
 3. The useful part is *why*: which pages the engines read before recommending someone else. Usually third-party lists and review sites, not your homepage. The report lists them by name.
-4. Free check: 5 buyer questions, about a minute, no card → whythem.dev. Full reports are one-time, from $9; each price rises $30 after every 10 real orders.
+4. Free check: 5 buyer questions, about a minute, no card → whythem.dev. Full reports are one-time, at early-buyer prices live at whythem.dev/pricing: the Pro Report rises $30 after every 10 real sales.
 5. Feedback welcome on Product Hunt: [PH link]. Today until Fri Jan 1, 12am PT, code HUNTED takes 25% off any order.
 
 ### Reels / Shorts / TikTok

@@ -2,7 +2,9 @@
 
 Written Dec 29, 2026 (launch day). The numbers come from `lib/margin.ts` (unit-tested in `tests/margin.test.ts`); if you change a price, a preset or a unit price, re-run the tests and update this page. **Real numbers beat these estimates:** `/admin` → "Margins, last 30 days" shows every live order with its recorded AI cost, and flags any order sold below cost or under 30%.
 
-**Bottom line:** at today's ladder start ($9 / $49 / $199) every product, with any single code, keeps a contribution margin of 61% or more. Nothing needs a price change before you send. The paths that can lose money are the free ones by design (free checks, friend-reward re-runs, the agency trial) and one combination worth fixing: a friend's $9 Snapshot that earns the referrer a free Pro re-run (7%). Details and fixes at the end.
+**These are estimates, not measurements.** Every AI cost below rests on assumed token counts (`ASSUMED` in `lib/margin.ts`); no paid report had run when this was written. `/admin` shows a red banner when the median real cost of a Snapshot or Pro run over the last 30 days is more than 30% above the estimate, or above the planning cost the license floors assume. **Revisit `ASSUMED` after the first 10 paid reports.**
+
+**Bottom line (at the estimated AI cost):** at today's ladder start ($9 / $49 / $199) every product, with any single code, keeps a contribution margin of 61% or more on the sale itself. That is before acquisition: carrying the ~25 free checks behind each sale, a $9 Snapshot bought with HUNTED or HUMANS30 keeps only 14–19%. If a run hits the runner's hard stop (2× budget), a $9 Snapshot keeps 35% and a $49 Pro Report 44%. The paths that lose money are the free ones by design (free checks, friend-reward re-runs, the agency trial) and one combination worth fixing: a friend's $9 Snapshot that earns the referrer a free Pro re-run (7%). Details and fixes at the end.
 
 ## 1. What a report costs us (AI + data)
 
@@ -109,16 +111,23 @@ Assumptions in the "loaded" rows: about 25 free checks per paid sale (the 4% con
 
 ### Report-credit licenses (the contract the licenses work imports)
 
-`lib/margin.ts` exports `MIN_REPORT_CENTS = { snapshot: 500, pro: 2000 }`: the lowest **charge per report, after any code**, that keeps ≥ 30% margin at a deliberately pessimistic planning cost (the preset budget, $2.50 a Snapshot; for Pro two budgets, $12, because a Pro Report includes a re-run). Because Stripe can't keep HUMANS30 (30%) or HUNTED (25%) off a license, the **list** price per report should be at least `MIN_LIST_PER_REPORT_CENTS = { snapshot: 800, pro: 2900 }`. `licenseMargin({ priceCents, snapshot, pro })` checks a bundle.
+`lib/margin.ts` exports `MIN_REPORT_CENTS = { snapshot: 700, pro: 2900 }`: the lowest **charge per report, after any code**, that keeps ≥ 30% margin at the **planning cost**. The planning cost is 1.5× the preset budget per run ($3.75 a Snapshot; $18 a Pro credit, two runs of $9, because a Pro Report includes a re-run): halfway between the budget (where the runner only warns) and its hard stop (2×, $5 / $12 a run). It is still an estimate: a Pro credit whose two runs both hit the hard stop ($24) loses money at $20 and keeps only 10% at $29.
 
-| Example license | Per report | Expected margin | At planning cost | Above floor? |
-|---|---|---|---|---|
-| 5 Snapshots for $29 | $5.80 | 63% | 49% | yes |
-| 5 Snapshots for $39 | $7.80 | 71% | 61% | yes |
-| 5 Pro for $99 | $19.80 | 51% | 33% | **no** (under $20; with a 30% code it's $13.86 a report) |
-| 5 Pro for $149 | $29.80 | 65% | 53% | yes |
-| 10 Pro for $199 | $19.90 | 51% | 33% | **no** |
-| 10 Pro for $299 | $29.90 | 65% | 53% | yes |
+**Codes.** Stripe can't keep a code off a product, so whenever a checkout allows codes, any of them can land on a license, including **SOURCECODE20 ($20 off any order of $40+)**, which is deeper than 30% on small bundles. `minLicenseListCents(snapshot, pro)` gives the lowest whole-dollar list price for a bundle that still clears the floor after the worst single code in `PROMOS` (at that price and every price above it); `licenseMargin({ priceCents, snapshot, pro }, { code })` checks a bundle at its list price, with one code, and with the worst code (`aboveFloorWithAnyCode`). `MIN_LIST_PER_REPORT_CENTS = { snapshot: 1400, pro: 4900 }` is the per-report list price that is safe for a bundle of **any** size; for a given bundle, use `minLicenseListCents`, which is lower. `tests/margin.test.ts` runs every `PROMOS` code against example bundles.
+
+**The license checkout must keep promotion codes switched off** (`allow_promotion_codes: false`, also in `after_expiration.recovery`), as the licenses work does. The ladder-based license prices are above the floor but **not** above the any-code list floor (a $196 five-Pro license with HUMANS30 is $137.20, $27.44 a report): if codes were ever allowed there, raise the price to `minLicenseListCents` first.
+
+| Example license | Per report | Expected margin | At planning cost | Above floor (no code)? | Worst single code → charged, planning margin | Lowest list safe with any code |
+|---|---|---|---|---|---|---|
+| 5 Snapshots for $35 | $7.00 | 68% | 39% | yes | HUMANS30 → $24.50, 16% | $55 |
+| 5 Snapshots for $40 | $8.00 | 71% | 46% | yes | SOURCECODE20 → $20.00, −2% ❌ | $55 |
+| 10 Snapshots for $72 (8 × $9) | $7.20 | 69% | 41% | yes | HUMANS30 → $50.40, 19% | $100 |
+| 5 Pro for $99 | $19.80 | 51% | 2% | **no** (under $29) | HUMANS30 → $69.30, −37% ❌ | $208 |
+| 5 Pro for $149 | $29.80 | 65% | 33% | yes | HUMANS30 → $104.30, 7% | $208 |
+| 5 Pro for $196 (4 × $49) | $39.20 | 72% | 48% | yes | HUMANS30 → $137.20, 28% | $208 |
+| 20 Pro for $735 (15 × $49) | $36.75 | 71% | 45% | yes | HUMANS30 → $514.50, 24% | $829 |
+
+The admin margin panel costs every license order from its credits (`CREDIT_TIERS` in `lib/margin.ts`: every credit counted as used, a Pro credit as two runs), because the reports run later on $0 orders that aren't tied to the license order. A credit sale charged under its floor (e.g. 5 Pro credits for $99) is flagged "under the price floor" even when its expected margin looks fine, and a paid tier with no cost model and nothing in the ledger is flagged "no cost model" instead of showing as pure profit. The panel's "AI cost (ledger + est.)" includes these estimates (shown separately under the figures); "Money back" → "Spent on AI" is the ledger only, so the two can differ.
 
 ## 4. Flags and what to do
 
@@ -131,6 +140,7 @@ Assumptions in the "loaded" rows: about 25 free checks per paid sale (the 4% con
 | Snapshot $9 with HUNTED / HUMANS30, loaded with 25 free checks | 19% / 14% ⚠️ | $6–7 of revenue carries the free checks behind it | Acceptable on launch week (the ladder lifts the Snapshot after 10 sales). Do **not** add a cheaper code. If you want a floor, set `minimumCents: 1500` on HUMANS30 and LOST404 in `lib/promos.ts` and press "Create / check codes" (an existing Stripe code keeps its old restriction: create a new code instead). |
 | Upgrade at the $10 floor with a code | −32% ❌ | Theoretical (needs a Snapshot paid within $10 of Pro) | None needed now. |
 | A run hitting the runner's hard cap | still 35%+ at $9 / $49 | The runner stops at 2× budget | Check engine health on /admin; a failing primary engine triggers paid fallbacks. |
+| Real costs above the estimate | unknown until measured | Token counts are assumptions | /admin shows a red banner when the 30-day median run cost is > 30% over the estimate or over the planning cost; then update `ASSUMED` and re-check the license floors. |
 | Managed Payments not in recorded fees | profit overstated by ≈3.5% | Unknown billing | Verify in Stripe (section 2). |
 
-No promo minimums were added: with any single code every product keeps ≥ 61% contribution at today's prices.
+No promo minimums were added: with any single code every product keeps ≥ 61% contribution on the sale at today's prices and the estimated cost. The license floor is protected by keeping codes off the license checkout, not by code minimums (a minimum on SOURCECODE20 wouldn't help: it applies *above* its minimum).

@@ -62,7 +62,7 @@ async function sendAction(fd: FormData) {
   else
     back(
       c,
-      `Sent ${r.sent}${r.failed ? `, ${r.failed} failed (will be retried on the next click)` : ""}${r.unsubscribed ? `, ${r.unsubscribed} had unsubscribed` : ""}. ` +
+      `Sent ${r.sent}${r.failed ? `, ${r.failed} refused by the email provider (will be retried on the next click)` : ""}${r.unsure ? `, ${r.unsure} unsure (the provider's answer was lost; they may have it, so they won't be emailed again: check Resend's log)` : ""}${r.unsubscribed ? `, ${r.unsubscribed} had unsubscribed` : ""}. ` +
         (r.remaining
           ? `${r.remaining} of ${r.total} still to go${r.waiting ? ` (${r.waiting} got another email from us in the last 24 hours and are waiting for the one-a-day gap)` : ""}${r.stoppedBy === "batch" ? ` (batches are ${BROADCAST.BATCH_MAX} emails)` : r.stoppedBy === "time" ? " (stopped before the time limit)" : ""}: type SEND and click again.`
           : `Done: all ${r.total} people have it.`),
@@ -80,7 +80,8 @@ async function BroadcastInner(props: PageProps<"/admin/broadcast">) {
   const preview = renderBroadcast(draft, await liveVars(campaign));
   const problems = notReady();
   const n = progress.remaining;
-  const canSend = !!aud.since && n > 0 && problems.length === 0;
+  const scoped = !!aud.since && aud.forms.length > 0;
+  const canSend = scoped && n > 0 && problems.length === 0;
   const since = aud.since?.toISOString().replace("T", " ").slice(0, 16);
 
   return (
@@ -104,7 +105,7 @@ async function BroadcastInner(props: PageProps<"/admin/broadcast">) {
           ))}
         </div>
       )}
-      {!aud.since && (
+      {!scoped && (
         <div role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <p className="font-semibold">Sending is off until the opt-in wording covers product news.</p>
           <p className="mt-1">
@@ -112,15 +113,16 @@ async function BroadcastInner(props: PageProps<"/admin/broadcast">) {
             unfinished checkout, and the privacy page says the same. A launch announcement isn&apos;t covered, so emailing those {aud.people.length} people would break that promise.
           </p>
           <p className="mt-1">
-            To use this: change the checkbox and privacy wording to include occasional product news, deploy, then set <code>BROADCAST_CONSENT_SINCE</code> to that moment (UTC,
-            e.g. 2026-12-29T20:00:00Z) in Vercel and redeploy. Everyone who opts in from then on can get launch emails. See marketing/SEND_KIT.md §b.
+            To use this: change the checkbox wording on every opt-in form and the privacy page to include occasional product news, in one deploy. Then set{" "}
+            <code>BROADCAST_CONSENT_FORMS</code> to the forms you changed (<code>free_check,checkout</code>) and <code>BROADCAST_CONSENT_SINCE</code> to the moment the deploy went
+            live (UTC, e.g. 2026-12-29T20:00:00Z) in Vercel, and redeploy. Only opt-ins on those forms from then on count. See marketing/SEND_KIT.md §b.
           </p>
         </div>
       )}
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat l="Opted in (deduped)" v={aud.people.length} />
-        <Stat l={since ? `Covered (opted in since ${since} UTC)` : "Covered by the wording"} v={aud.covered.length} strong />
+        <Stat l={scoped ? `Covered (opted in on ${aud.forms.join(" / ")} since ${since} UTC)` : "Covered by the wording"} v={aud.covered.length} strong />
         <Stat l={`Sent (campaign ${campaign})`} v={progress.sent} />
         <Stat l={progress.waiting ? `Still to send (${progress.waiting} waiting for the 1-a-day gap)` : "Still to send"} v={n} />
       </div>

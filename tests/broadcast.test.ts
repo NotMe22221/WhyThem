@@ -12,21 +12,31 @@ const env = vi.hoisted(() => {
   delete process.env.STRIPE_SECRET_KEY;
   delete process.env.RESEND_API_KEY;
   delete process.env.BROADCAST_CONSENT_SINCE;
+  delete process.env.BROADCAST_CONSENT_FORMS;
+  process.env.BROADCAST_LOG_ONLY = "1"; // no RESEND_API_KEY here: allowed only outside production with this flag
   process.env.POSTAL_ADDRESS = "1 Test St, Testville";
   process.env.SESSION_SECRET = "test-secret-0123456789abcdefghijklmnopqrstuvwxyz";
   process.env.ADMIN_EMAIL = "founder@example.org";
   return { dir: d };
 });
 
-const mail = vi.hoisted(() => ({ sent: [] as { to: string; subject: string; text: string }[], fail: new Set<string>(), optedOut: new Set<string>() }));
+const mail = vi.hoisted(() => ({
+  sent: [] as { to: string; subject: string; text: string; key?: string }[],
+  /** Definitely refused (Resend 4xx). */
+  fail: new Set<string>(),
+  /** Ambiguous: Resend accepted it but the answer was lost (network error / 5xx). */
+  lost: new Set<string>(),
+  optedOut: new Set<string>(),
+}));
 vi.mock("@/lib/email", async (orig) => ({
   ...(await orig<typeof import("@/lib/email")>()),
-  sendMarketing: vi.fn(async (to: string, subject: string, text: string) => {
-    if (mail.optedOut.has(to.toLowerCase()) || mail.fail.has(to.toLowerCase())) return false;
-    mail.sent.push({ to, subject, text });
-    return true;
+  sendMarketingStatus: vi.fn(async (to: string, subject: string, text: string, opts: { idempotencyKey?: string } = {}) => {
+    const e = to.toLowerCase();
+    if (mail.optedOut.has(e)) return "unsubscribed";
+    if (mail.fail.has(e)) return "rejected";
+    mail.sent.push({ to, subject, text, key: opts.idempotencyKey });
+    return mail.lost.has(e) ? "unknown" : "sent";
   }),
-  isOptedOut: vi.fn(async (to: string) => mail.optedOut.has(to.toLowerCase())),
 }));
 
 import { getDb, schema } from "@/lib/db";
@@ -36,12 +46,14 @@ import {
   buildAudience,
   buildVars,
   campaignProgress,
+  consentForms,
   consentSince,
   covered,
   dealEnd,
   getAudience,
   isInternalEmail,
   loadDraft,
+  notReady,
   renderBroadcast,
   sendBroadcastBatch,
   sendBroadcastTest,
@@ -57,7 +69,8 @@ let db: Db;
 const NOW = Date.parse("2026-12-29T18:00:00Z");
 const SINCE = new Date("2026-12-29T00:00:00Z");
 const VARS: Vars = { ph: "PH LINE", deal: "", prices: "PRICES LINE", licenses: "LICENSES LINE", check: "https://x/check", sign: "Sam" };
-const deps = (extra: object = {}) => ({ now: () => NOW, sleep: async () => {}, vars: VARS, since: SINCE, ...extra });
+const ALL_FORMS = ["free_check", "checkout"] as const;
+const deps = (extra: object = {}) => ({ now: () => NOW, sleep: async () => {}, vars: VARS, since: SINCE, forms: [...ALL_FORMS], ...extra });
 const at = (iso: string) => new Date(iso);
 
 beforeAll(async () => {
@@ -67,6 +80,7 @@ afterAll(() => fs.rmSync(env.dir, { recursive: true, force: true }));
 beforeEach(async () => {
   mail.sent.length = 0;
   mail.fail.clear();
+  mail.lost.clear();
   mail.optedOut.clear();
   for (const t of [schema.reports, schema.orders, schema.events, schema.rateLimits, schema.emailOptouts]) await db.delete(t);
 });
@@ -125,11 +139,26 @@ describe("audience (pure)", () => {
 
   it("covers only people who opted in since the consent wording changed; nobody when it's unset", () => {
     const a = buildAudience([c("old@acme.io", "2026-12-20T00:00:00Z"), c("new@acme.io", "2026-12-29T10:00:00Z")], new Set());
-    expect(covered(a.people, null)).toEqual([]);
-    expect(covered(a.people, SINCE).map((p) => p.email)).toEqual(["new@acme.io"]);
+    expect(covered(a.people, null, [...ALL_FORMS])).toEqual([]);
+    expect(covered(a.people, SINCE, [])).toEqual([]);
+    expect(covered(a.people, SINCE, [...ALL_FORMS]).map((p) => p.email)).toEqual(["new@acme.io"]);
     expect(consentSince("")).toBeNull();
     expect(consentSince("garbage")).toBeNull();
     expect(consentSince("2026-12-29T00:00:00Z")?.toISOString()).toBe("2026-12-29T00:00:00.000Z");
+  });
+
+  it("decides coverage per opt-in form: a later tick on a form whose wording wasn't updated never pulls in an old consent", () => {
+    // Free check before the change; checkout tick after it, but only the free check form's wording was updated.
+    const a = buildAudience([c("ann@acme.io", "2026-12-20T00:00:00Z", "free_check"), c("ann@acme.io", "2026-12-29T12:00:00Z", "checkout")], new Set());
+    expect(a.people[0].consentAt.toISOString()).toBe("2026-12-29T12:00:00.000Z");
+    expect(covered(a.people, SINCE, ["free_check"])).toEqual([]);
+    expect(covered(a.people, SINCE, ["checkout"]).map((p) => p.email)).toEqual(["ann@acme.io"]);
+    // Paid-report rows get their consent from the checkout box.
+    const r = buildAudience([c("bo@acme.io", "2026-12-29T12:00:00Z", "report")], new Set());
+    expect(covered(r.people, SINCE, ["free_check"])).toEqual([]);
+    expect(covered(r.people, SINCE, ["checkout"])).toHaveLength(1);
+    expect(consentForms("free_check, checkout,bogus")).toEqual(["free_check", "checkout"]);
+    expect(consentForms(undefined)).toEqual([]);
   });
 });
 
@@ -139,7 +168,9 @@ describe("the email (pure)", () => {
     const v = buildVars({ now: NOW, slots: START_SLOTS, deal: { code: "HUNTED", percentOff: 25, expiresAt: "2027-01-01T08:00:00Z", maxUses: 100 }, phUrl: "https://www.producthunt.com/products/whythem", appUrl: "https://www.whythem.dev", campaignId: "ph-launch", sign: "Sam" });
     expect(v.ph).toContain("We launched on Product Hunt today");
     expect(v.deal).toBe("Launch deal: code HUNTED takes 25% off any order until Friday, January 1, 12:00am PT (so through Thursday, December 31) (enter it on the payment page). The code has 100 uses in total.");
-    expect(v.prices).toContain("Snapshot is $9 and the Pro Report is $49 (10 left at $49, then $79)");
+    expect(v.prices).toContain("Snapshot is $9 (10 left at $9, then $19) and the Pro Report is $49 (10 left at $49, then $79)");
+    expect(v.prices).toContain("the Snapshot rises with its own sales and always stays at least $30 below the Pro Report");
+    expect(v.prices).not.toContain("each product rises");
     expect(v.licenses).toContain("/pricing#licenses");
     const later = buildVars({ now: Date.parse("2027-01-03T18:00:00Z"), slots: START_SLOTS, deal: null, phUrl: null, appUrl: "https://www.whythem.dev", campaignId: "x", sign: "Sam" });
     const r = renderBroadcast(DEFAULT_DRAFT, later);
@@ -156,6 +187,7 @@ describe("sending", () => {
     expect(await sendBroadcastBatch({ campaignId: "launch-1", confirm: "send", draft: DEFAULT_DRAFT }, deps())).toMatchObject({ ok: false, reason: "confirm" });
     expect(await sendBroadcastBatch({ campaignId: "launch-1", confirm: "", draft: DEFAULT_DRAFT }, deps())).toMatchObject({ ok: false, reason: "confirm" });
     expect(await sendBroadcastBatch({ campaignId: "launch-1", confirm: "SEND", draft: DEFAULT_DRAFT }, deps({ since: null }))).toMatchObject({ ok: false, reason: "consent_scope" });
+    expect(await sendBroadcastBatch({ campaignId: "launch-1", confirm: "SEND", draft: DEFAULT_DRAFT }, deps({ forms: [] }))).toMatchObject({ ok: false, reason: "consent_scope" });
     expect(await sendBroadcastBatch({ campaignId: "Bad Key", confirm: "SEND", draft: DEFAULT_DRAFT }, deps())).toMatchObject({ ok: false, reason: "campaign" });
     expect(mail.sent).toEqual([]);
   });
@@ -212,6 +244,49 @@ describe("sending", () => {
     await sendBroadcastBatch({ campaignId: "launch-4", confirm: "SEND", draft: { subject: "Edited", body: "Two" } }, deps());
     expect(mail.sent.map((m) => m.subject)).toEqual(["First", "First"]);
     expect((await loadDraft("launch-4")).locked).toBe(true);
+  });
+
+  it("refuses to send without RESEND_API_KEY in production (and locally unless BROADCAST_LOG_ONLY=1)", () => {
+    expect(notReady({ resend: false, prod: true, logOnly: true }).join(" ")).toMatch(/RESEND_API_KEY is not set: nothing would be delivered/);
+    expect(notReady({ resend: false, prod: false, logOnly: false }).join(" ")).toMatch(/BROADCAST_LOG_ONLY=1/);
+    expect(notReady({ resend: false, prod: false, logOnly: true })).toEqual([]);
+    expect(notReady({ resend: true, prod: true, logOnly: false })).toEqual([]);
+  });
+
+  it("treats only a definite Resend refusal as not sent (409 = idempotency key already used)", async () => {
+    const { definitelyNotSent } = await import("@/lib/email");
+    expect([400, 403, 422, 429].map(definitelyNotSent)).toEqual([true, true, true, true]);
+    expect([409, 500, 502, null, undefined].map(definitelyNotSent)).toEqual([false, false, false, false, false]);
+  });
+
+  it("passes the claim key to Resend as its idempotency key", async () => {
+    await lead("idem@acme.io");
+    await sendBroadcastBatch({ campaignId: "launch-10", confirm: "SEND", draft: DEFAULT_DRAFT }, deps());
+    expect(mail.sent[0].key).toMatch(/^bc:launch-10:[0-9a-f]{24}$/);
+  });
+
+  it("never retries an ambiguous failure (the email may have gone out)", async () => {
+    await lead("lost@acme.io");
+    mail.lost.add("lost@acme.io");
+    const r1 = await sendBroadcastBatch({ campaignId: "launch-11", confirm: "SEND", draft: DEFAULT_DRAFT }, deps());
+    expect(r1).toMatchObject({ ok: true, sent: 0, unsure: 1, failed: 0, remaining: 0 });
+    mail.lost.clear();
+    const r2 = await sendBroadcastBatch({ campaignId: "launch-11", confirm: "SEND", draft: DEFAULT_DRAFT }, deps());
+    expect(r2).toMatchObject({ ok: true, sent: 0, remaining: 0 });
+    expect(mail.sent).toHaveLength(1);
+  });
+
+  it("still knows who got it if the claim rows were purged", async () => {
+    await lead("kept@acme.io");
+    await lead("left@acme.io");
+    mail.optedOut.add("left@acme.io");
+    await sendBroadcastBatch({ campaignId: "launch-12", confirm: "SEND", draft: DEFAULT_DRAFT }, deps());
+    await db.delete(schema.rateLimits); // e.g. a future cleanup job
+    mail.optedOut.clear();
+    const r = await sendBroadcastBatch({ campaignId: "launch-12", confirm: "SEND", draft: DEFAULT_DRAFT }, deps({ now: () => NOW + 2 * BROADCAST.PERSON_GAP_MS }));
+    expect(r).toMatchObject({ ok: true, sent: 0, remaining: 0 });
+    expect(mail.sent.map((m) => m.to)).toEqual(["kept@acme.io"]);
+    expect((await campaignProgress("launch-12", (await getAudience()).people, NOW)).sent).toBe(2);
   });
 
   it("retries a failed send next time, but never someone who unsubscribed meanwhile", async () => {

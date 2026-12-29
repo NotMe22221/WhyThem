@@ -187,50 +187,194 @@ export function minPriceCents(costCents: number, target = TARGET_MARGIN): number
 }
 
 /**
- * Planning cost per report credit, deliberately above the estimate: the preset's budget (the runner warns above it;
- * it stops at 2×), and for Pro two runs (the report and its included re-run).
+ * Planning cost per run, as a multiple of the preset budget. The budget is only the runner's warning line; it refuses
+ * further engine calls at 2× (COST_CAP_CENTS). Every cost here rests on ASSUMED token counts, not ledger data, so the
+ * planning cost sits halfway between the budget and the hard stop. /admin shows a red banner when the ledger's median
+ * cost per report drifts above the estimate (costDrift). Revisit after the first 10 paid reports.
  */
+export const PLANNING_BUDGET_MULTIPLE = 1.5;
+
+/** Planning cost per report credit: 1.5× the preset budget per run; for Pro two runs (the report and its included re-run). */
 export const PLANNING_COST_CENTS = {
-  snapshot: Math.round(PRESETS.snapshot.budgetUsd * 100),
-  pro: 2 * Math.round(PRESETS.pro.budgetUsd * 100),
+  snapshot: Math.round(PRESETS.snapshot.budgetUsd * 100 * PLANNING_BUDGET_MULTIPLE),
+  pro: 2 * Math.round(PRESETS.pro.budgetUsd * 100 * PLANNING_BUDGET_MULTIPLE),
 } as const;
 
 /**
  * CONTRACT (report-credit licenses import this): the lowest charge per report, after any promotion code, that keeps a
- * ≥ 30% margin at the planning cost, rounded up to whole dollars. A license that sells N Snapshot credits for P must
- * keep P / N ≥ MIN_REPORT_CENTS.snapshot after the deepest code (see MAX_CODE_DISCOUNT).
+ * ≥ 30% margin at the planning cost, rounded up to whole dollars. An ESTIMATE until real ledger data exists (see above).
+ * A license that sells N credits must charge at least the sum of its credits' floors after the worst code a buyer can
+ * type: check a list price with minLicenseListCents / licenseMargin.
  */
 export const MIN_REPORT_CENTS: Record<"snapshot" | "pro", number> = {
   snapshot: minPriceCents(PLANNING_COST_CENTS.snapshot),
   pro: minPriceCents(PLANNING_COST_CENTS.pro),
 };
 
-/** The deepest percent code a buyer can type on any order (HUMANS30). Stripe can't limit codes to a product. */
-export const MAX_CODE_DISCOUNT = 0.3;
+/* ------------------------------------------------------------------------------------------------------------------
+ * Promotion codes. Stripe can't keep a code off a product: any code a buyer can type works on any order whose checkout
+ * allows codes (subject to its own minimum).
+ * ---------------------------------------------------------------------------------------------------------------- */
+export type CodeTerms = { percentOff?: number; amountOffCents?: number; minimumCents?: number };
 
-/** Lowest LIST price per report so that even with MAX_CODE_DISCOUNT the charge stays ≥ MIN_REPORT_CENTS. */
+/**
+ * The discount terms of every code in lib/promos.ts PROMOS, without the codes themselves (this module is client-safe;
+ * the hidden codes must never reach a browser). tests/margin.test.ts checks this mirrors PROMOS exactly.
+ */
+export const CODE_TERMS: readonly CodeTerms[] = [
+  { percentOff: 10 },
+  { percentOff: 20 },
+  { amountOffCents: 2000, minimumCents: 4000 },
+  { percentOff: 30 },
+  { percentOff: 25 },
+];
+
+/** What's charged for a list price with one code (none: the list price). Percent discounts rounded against us. Pure. */
+export function chargeAfterCode(listCents: number, code?: CodeTerms | null): number {
+  if (!code || listCents < (code.minimumCents ?? 0)) return listCents;
+  if (code.percentOff) return listCents - Math.ceil((listCents * code.percentOff) / 100);
+  return Math.max(0, listCents - (code.amountOffCents ?? 0));
+}
+
+/** The lowest charge any single code (or none) can bring a list price to. Pure. */
+export const worstChargeCents = (listCents: number, codes: readonly CodeTerms[] = CODE_TERMS) => Math.min(listCents, ...codes.map((c) => chargeAfterCode(listCents, c)));
+
+/** The deepest percent code a buyer can type (HUMANS30). */
+export const MAX_CODE_DISCOUNT = Math.max(0, ...CODE_TERMS.map((c) => c.percentOff ?? 0)) / 100;
+
+const wholeDollarsUp = (cents: number) => Math.ceil(cents / 100 - 1e-9) * 100;
+
+/** The floor a bundle of credits must be charged at least, after codes: the sum of its credits' MIN_REPORT_CENTS. */
+export const licenseFloorCents = (snapshot: number, pro: number) => snapshot * MIN_REPORT_CENTS.snapshot + pro * MIN_REPORT_CENTS.pro;
+
+/**
+ * Lowest whole-dollar LIST price for a bundle such that this price and every higher one still charge at least the
+ * bundle's floor after the worst single code. Percent codes need floor / (1 − pct); a fixed-amount code needs
+ * floor + amount, unless the bundle's floor + amount stays below that code's minimum (then the code can't take a
+ * price at or above its minimum under the floor). Pure.
+ */
+export function minLicenseListCents(snapshot: number, pro: number, codes: readonly CodeTerms[] = CODE_TERMS): number {
+  const floor = licenseFloorCents(snapshot, pro);
+  if (floor <= 0) return 0;
+  let need = floor;
+  for (const c of codes) {
+    if (c.percentOff) need = Math.max(need, floor / (1 - c.percentOff / 100));
+    else if (c.amountOffCents && floor + c.amountOffCents > (c.minimumCents ?? 0)) need = Math.max(need, floor + c.amountOffCents);
+  }
+  return wholeDollarsUp(need);
+}
+
+/**
+ * Lowest LIST price per report that is safe for a bundle of ANY size up to 100 credits of one kind, with any code. Larger
+ * than MIN_REPORT_CENTS / (1 − MAX_CODE_DISCOUNT) because $20 off is deeper than 30% on small bundles.
+ */
 export const MIN_LIST_PER_REPORT_CENTS: Record<"snapshot" | "pro", number> = {
-  snapshot: Math.ceil(MIN_REPORT_CENTS.snapshot / (1 - MAX_CODE_DISCOUNT) / 100 - 1e-9) * 100,
-  pro: Math.ceil(MIN_REPORT_CENTS.pro / (1 - MAX_CODE_DISCOUNT) / 100 - 1e-9) * 100,
+  snapshot: Math.max(...Array.from({ length: 100 }, (_, i) => wholeDollarsUp(minLicenseListCents(i + 1, 0) / (i + 1)))),
+  pro: Math.max(...Array.from({ length: 100 }, (_, i) => wholeDollarsUp(minLicenseListCents(0, i + 1) / (i + 1)))),
 };
 
-/** A report-credit license: one payment for `snapshot` + `pro` credits. Margin at the estimate and at planning cost. */
-export function licenseMargin(x: { priceCents: number; snapshot: number; pro: number }) {
-  const est = x.snapshot * COST_ESTIMATE_CENTS.snapshot + x.pro * 2 * COST_ESTIMATE_CENTS.pro;
-  const plan = x.snapshot * PLANNING_COST_CENTS.snapshot + x.pro * PLANNING_COST_CENTS.pro;
+/** Expected AI cost of credits: a Pro credit is two runs (report + included re-run), as in DELIVERY_COST_CENTS.pro. */
+export const creditCostCents = (c: { snapshot: number; pro: number; teaser?: number }) =>
+  c.snapshot * COST_ESTIMATE_CENTS.snapshot + c.pro * 2 * COST_ESTIMATE_CENTS.pro + (c.teaser ?? 0) * COST_ESTIMATE_CENTS.teaser;
+/** The same credits at the planning cost. */
+export const creditPlanningCents = (c: { snapshot: number; pro: number; teaser?: number }) =>
+  c.snapshot * PLANNING_COST_CENTS.snapshot + c.pro * PLANNING_COST_CENTS.pro + (c.teaser ?? 0) * Math.round(PRESETS.teaser.budgetUsd * 100 * PLANNING_BUDGET_MULTIPLE);
+
+/**
+ * A report-credit license: one payment for `snapshot` + `pro` credits. With `code`, the margins are for that code; the
+ * `withAnyCode` fields check the worst code a buyer could type at this list price.
+ */
+export function licenseMargin(x: { priceCents: number; snapshot: number; pro: number }, opts: { code?: CodeTerms; codes?: readonly CodeTerms[] } = {}) {
+  const charged = chargeAfterCode(x.priceCents, opts.code);
   const reports = x.snapshot + x.pro;
+  const floor = licenseFloorCents(x.snapshot, x.pro);
+  const worst = worstChargeCents(x.priceCents, opts.codes ?? CODE_TERMS);
   return {
-    expected: margin(x.priceCents, est),
-    planning: margin(x.priceCents, plan),
-    perReportCents: reports ? Math.floor(x.priceCents / reports) : 0,
-    /** Every credit priced at or above its floor (a mixed license is checked against its floors' total). */
-    aboveFloor: x.priceCents >= x.snapshot * MIN_REPORT_CENTS.snapshot + x.pro * MIN_REPORT_CENTS.pro,
+    chargedCents: charged,
+    expected: margin(charged, creditCostCents(x)),
+    planning: margin(charged, creditPlanningCents(x)),
+    perReportCents: reports ? Math.floor(charged / reports) : 0,
+    floorCents: floor,
+    /** What's charged covers every credit's floor (a mixed license is checked against its floors' total). */
+    aboveFloor: charged >= floor,
+    /** The lowest charge any single code could bring this list price to, and whether that still covers the floor. */
+    worstChargeCents: worst,
+    aboveFloorWithAnyCode: worst >= floor,
+    worstPlanning: margin(worst, creditPlanningCents(x)),
+    /** The lowest list price for this bundle that is safe with any code. */
+    minListCents: minLicenseListCents(x.snapshot, x.pro, opts.codes ?? CODE_TERMS),
   };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Cost drift: are real reports costing more than the estimate the floors rest on?
+ * ---------------------------------------------------------------------------------------------------------------- */
+/** Alarm when the median real cost of a run is this much above COST_ESTIMATE_CENTS. */
+export const DRIFT_ALARM = 0.3;
+/** Fewer samples than this: no verdict yet. */
+export const DRIFT_MIN_SAMPLES = 3;
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+};
+
+export type Drift = {
+  kind: "snapshot" | "pro";
+  n: number;
+  medianCents: number | null;
+  estimateCents: number;
+  /** Planning cost of ONE run (the license floors assume no more than this). */
+  planningRunCents: number;
+  /** Median is more than DRIFT_ALARM above the estimate. */
+  alarm: boolean;
+  /** Median is above the planning cost of a run: the license floors no longer hold. */
+  overPlanning: boolean;
+};
+
+/** Real cost per completed run (cents, from reports.cost_usd) by kind, against the estimate. Pure. */
+export function costDrift(samples: readonly { kind: string; cents: number }[]): Drift[] {
+  return (["snapshot", "pro"] as const).map((kind) => {
+    const xs = samples.filter((s) => s.kind === kind && s.cents > 0).map((s) => s.cents);
+    const estimateCents = COST_ESTIMATE_CENTS[kind];
+    const planningRunCents = kind === "pro" ? PLANNING_COST_CENTS.pro / 2 : PLANNING_COST_CENTS.snapshot;
+    if (xs.length < DRIFT_MIN_SAMPLES) return { kind, n: xs.length, medianCents: xs.length ? median(xs) : null, estimateCents, planningRunCents, alarm: false, overPlanning: false };
+    const med = median(xs);
+    return { kind, n: xs.length, medianCents: med, estimateCents, planningRunCents, alarm: med > estimateCents * (1 + DRIFT_ALARM), overPlanning: med > planningRunCents };
+  });
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
  * Real orders (the /admin margin panel)
  * ---------------------------------------------------------------------------------------------------------------- */
+/** Credits an order sells (reports run later, not tied to the order in the ledger). */
+export type Credits = { snapshot: number; pro: number; teaser?: number };
+
+/**
+ * Credit-bearing tiers whose reports run later on credits, so the ledger ties no cost to the order. Agency packs are
+ * costed by DELIVERY_COST_CENTS; report-credit licenses (lib/pipeline/presets LICENSES, the licenses stream) are listed
+ * here so the panel never shows a license as pure profit. A new credit tier: add it here, or put credits_snapshot /
+ * credits_pro in the order's metadata (creditsOf reads both).
+ */
+export const CREDIT_TIERS: Record<string, Credits> = {
+  lic_pro5: { snapshot: 0, pro: 5 },
+  lic_pro20: { snapshot: 0, pro: 20 },
+  lic_snap10: { snapshot: 10, pro: 0 },
+};
+
+const num = (v: unknown) => {
+  const n = typeof v === "string" ? Number(v) : typeof v === "number" ? v : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
+
+/** The credits an order sells: from its metadata (credits_snapshot / credits_pro / credits_teaser) or CREDIT_TIERS. Pure. */
+export function creditsOf(tier: string, meta?: { credits_snapshot?: unknown; credits_pro?: unknown; credits_teaser?: unknown } | null): Credits | null {
+  const m = { snapshot: num(meta?.credits_snapshot), pro: num(meta?.credits_pro), teaser: num(meta?.credits_teaser) };
+  if (m.snapshot || m.pro || m.teaser) return m;
+  return CREDIT_TIERS[tier] ?? null;
+}
+
 export type MarginOrder = {
   id: string;
   tier: string;
@@ -243,6 +387,8 @@ export type MarginOrder = {
   recordedCostCents: number;
   /** Marketing costs tied to the order (referral commission), in cents. */
   marketingCents: number;
+  /** Credits the order sells, when its metadata says so (credits_snapshot / credits_pro). */
+  credits?: { credits_snapshot?: unknown; credits_pro?: unknown; credits_teaser?: unknown } | null;
   domain?: string | null;
   at: Date;
 };
@@ -252,27 +398,40 @@ export type OrderMarginRow = MarginOrder & {
   feeCents: number;
   feeEstimated: boolean;
   costCents: number;
-  /** True when the cost is an estimate (agency packs: their reports aren't tied to the order). */
+  /** True when (part of) the cost is an estimate: credits sold whose reports aren't tied to the order. */
   costEstimated: boolean;
+  /** The estimated part of costCents (0 when it all comes from the ledger). */
+  estimatedCostCents: number;
   profitCents: number;
   pct: number;
-  flag: "below_cost" | "thin" | null;
+  /**
+   * below_floor: credits sold for less than their MIN_REPORT_CENTS floor (fine at the estimate, but loses the 30% margin
+   * if real costs reach the planning cost). unknown_cost: a tier with no cost model and nothing in the ledger.
+   */
+  flag: "below_cost" | "thin" | "below_floor" | "unknown_cost" | null;
 };
 
 const REVENUE = ["paid", "partially_refunded", "refunded", "disputed"];
+/** Tiers whose reports are tied to the order (the ledger has their cost once they've run). */
+const RUN_TIERS = new Set<string>(["teaser", "snapshot", "pro", "dfy", "upgrade", "rerun", "rerun_snapshot"]);
 
 /** One order's margin, from what was really charged and what the ledger recorded. Pure. */
 export function orderMargin(o: MarginOrder): OrderMarginRow {
   const revenue = Math.max(0, o.amountCents - o.refundedCents - (o.status === "disputed" ? o.amountCents - o.refundedCents : 0));
   const feeEstimated = o.stripeFeeCents == null && o.amountCents > 0;
   const fee = o.stripeFeeCents ?? feeCents(o.amountCents);
+  const credits = creditsOf(o.tier, o.credits);
   const agency = o.tier in DELIVERY_COST_CENTS && o.tier.startsWith("agency");
-  const costEstimated = agency && o.recordedCostCents === 0;
-  const cost = costEstimated ? DELIVERY_COST_CENTS[o.tier as MarginTier] : o.recordedCostCents;
+  // Credits sold: the reports run later and aren't tied to the order, so count every credit as used.
+  const estimate = agency ? DELIVERY_COST_CENTS[o.tier as MarginTier] : credits ? creditCostCents(credits) : 0;
+  const cost = Math.max(o.recordedCostCents, estimate);
+  const estimatedCostCents = cost - o.recordedCostCents;
+  const unknown = !agency && !credits && !RUN_TIERS.has(o.tier) && o.recordedCostCents === 0 && revenue > 0;
   const profit = revenue - fee - cost - o.marketingCents;
   const pct = revenue > 0 ? profit / revenue : profit < 0 ? -1 : 0;
-  const flag = profit < 0 ? "below_cost" : pct < TARGET_MARGIN && (revenue > 0 || cost > 0) ? "thin" : null;
-  return { ...o, revenueCents: revenue, feeCents: fee, feeEstimated, costCents: cost, costEstimated, profitCents: profit, pct, flag };
+  const underFloor = !agency && !!credits && revenue < licenseFloorCents(credits.snapshot, credits.pro);
+  const flag = profit < 0 ? "below_cost" : pct < TARGET_MARGIN && (revenue > 0 || cost > 0) ? "thin" : underFloor ? "below_floor" : unknown ? "unknown_cost" : null;
+  return { ...o, revenueCents: revenue, feeCents: fee, feeEstimated, costCents: cost, costEstimated: estimatedCostCents > 0, estimatedCostCents, profitCents: profit, pct, flag };
 }
 
 /** Totals for the panel: live-mode orders where money was really taken, within the window. Pure. */
@@ -284,11 +443,16 @@ export function marginSummary(orders: MarginOrder[], since: Date) {
     revenueCents: sum((r) => r.revenueCents),
     feeCents: sum((r) => r.feeCents),
     feesEstimated: rows.filter((r) => r.feeEstimated).length,
+    /** Ledger cost plus estimates for credits sold (see estimatedCostCents). */
     costCents: sum((r) => r.costCents),
+    /** The estimated part of costCents: credits sold whose reports may not have run yet. */
+    estimatedCostCents: sum((r) => r.estimatedCostCents),
     marketingCents: sum((r) => r.marketingCents),
     profitCents: sum((r) => r.profitCents),
     belowCost: rows.filter((r) => r.flag === "below_cost"),
     thin: rows.filter((r) => r.flag === "thin"),
+    belowFloor: rows.filter((r) => r.flag === "below_floor"),
+    unknownCost: rows.filter((r) => r.flag === "unknown_cost"),
   };
 }
 
