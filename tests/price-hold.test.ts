@@ -43,6 +43,7 @@ import { onCheckoutCompleted } from "@/lib/fulfill";
 import { liveSlots } from "@/lib/slots";
 import { PRICE_RISE_HOLD, runNurture } from "@/lib/nurture";
 import { sendMarketing } from "@/lib/email";
+import { PRODUCT_NEWS_CONSENT_SINCE } from "@/lib/consent";
 
 type DB = Awaited<ReturnType<typeof getDb>>;
 let db: DB;
@@ -61,7 +62,7 @@ beforeEach(() => {
 });
 
 /** A finished free check with an email (consent optional). */
-async function teaser(opts: { email?: string | null; consent?: boolean; domain?: string; whiteLabel?: unknown; completedAt?: Date } = {}) {
+async function teaser(opts: { email?: string | null; consent?: boolean; domain?: string; whiteLabel?: unknown; completedAt?: Date; consentAt?: Date | null } = {}) {
   const done = opts.completedAt ?? new Date();
   const [r] = await db
     .insert(schema.reports)
@@ -70,6 +71,8 @@ async function teaser(opts: { email?: string | null; consent?: boolean; domain?:
       domain: opts.domain ?? `acme-${uid()}.com`,
       email: opts.email === undefined ? `ann-${uid()}@acme.io` : opts.email,
       marketingConsent: !!opts.consent,
+      // Opted in under the current wording (covers price changes) unless a test says otherwise.
+      consentAt: opts.consentAt === undefined ? (opts.consent ? new Date(Math.max(Date.now(), Date.parse(PRODUCT_NEWS_CONSENT_SINCE))) : null) : opts.consentAt,
       status: "complete",
       accessToken: `tok-${uid()}-long-enough`,
       completedAt: done,
@@ -278,6 +281,14 @@ describe("price-rise email", () => {
     await runNurture(now + 30 * 3600e3);
     expect(riseMails(t.email)).toHaveLength(0);
     expect(holdsOf((await reload(t.id)).config).filter((x) => x.key !== CHECK_HOLD)).toHaveLength(1);
+  });
+
+  it("never to leads who opted in under the old two-tips-emails wording", async () => {
+    const start = await liveSlots();
+    const t = await lead(start.pro.priceCents, start.snapshot.priceCents, 3, { consentAt: new Date("2026-12-20T12:00:00Z") });
+    await proRisesNow();
+    await runNurture(Date.now());
+    expect(riseMails(t.email)).toHaveLength(0);
   });
 
   it("if the send fails, the hold is already there and nothing is sent again", async () => {

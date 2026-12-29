@@ -11,6 +11,7 @@ import { getSlots, recentRises, slotsAt } from "@/lib/slots";
 import { CHECK_HOLD, activeHold, addHold, holdPrices, holdUntilUtc, holdsOf, newHold, type HeldTier, type PriceHold } from "@/lib/price-hold";
 import { SOURCE_LABELS, type SourceType } from "@/lib/domains";
 import { upgradeCreditCents } from "@/lib/upgrade";
+import { PRODUCT_NEWS_CONSENT_SINCE } from "@/lib/consent";
 import { quotedProductCents } from "@/lib/money";
 import { GUARANTEE } from "@/lib/guarantee";
 import { TIERS } from "@/lib/pipeline/presets";
@@ -835,6 +836,8 @@ async function runPriceRise(now: number, budget: { left: number }) {
         isNull(R.agencyId),
         isNull(R.whiteLabel),
         gte(R.createdAt, new Date(now - PRICE_RISE_DAYS * D)),
+        // The old opt-in promised two tips emails only; a price-rise email needs the wording that covers price changes.
+        gte(sql`coalesce(${R.consentAt}, ${R.createdAt})`, new Date(PRODUCT_NEWS_CONSENT_SINCE)),
       ),
     )
     .orderBy(desc(R.createdAt))

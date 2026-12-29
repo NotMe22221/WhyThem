@@ -14,6 +14,7 @@ import { stripe } from "@/lib/stripe";
 import { POSTAL_ADDRESS, PRODUCT_HUNT_URL } from "@/lib/site";
 import { signingReady } from "@/lib/session";
 import { GUARANTEE } from "@/lib/guarantee";
+import { PRODUCT_NEWS_CONSENT_SINCE } from "@/lib/consent";
 
 /*
  * Launch broadcast: one email to everyone who opted in to follow-ups, sent by hand from /admin/broadcast. Never runs
@@ -53,7 +54,7 @@ export const stepKey = (campaignId: string) => `broadcast:${campaignId}`;
 export const LAUNCH_DAY_PT = "2026-12-29";
 
 /** The moment opt-in wording started covering product news (BROADCAST_CONSENT_SINCE, ISO), or null. */
-export function consentSince(raw: string | undefined = process.env.BROADCAST_CONSENT_SINCE): Date | null {
+export function consentSince(raw: string | undefined = process.env.BROADCAST_CONSENT_SINCE ?? PRODUCT_NEWS_CONSENT_SINCE): Date | null {
   const v = raw?.trim();
   if (!v) return null;
   const t = Date.parse(v);
@@ -65,7 +66,7 @@ export const CONSENT_FORMS = { free_check: ["free_check"], checkout: ["report", 
 export type ConsentForm = keyof typeof CONSENT_FORMS;
 
 /** The forms whose wording covers product news (BROADCAST_CONSENT_FORMS, comma-separated), or [] when unset. Unknown names are ignored. */
-export function consentForms(raw: string | undefined = process.env.BROADCAST_CONSENT_FORMS): ConsentForm[] {
+export function consentForms(raw: string | undefined = process.env.BROADCAST_CONSENT_FORMS ?? "free_check,checkout"): ConsentForm[] {
   const names = (raw ?? "").split(",").map((x) => x.trim().toLowerCase());
   return (Object.keys(CONSENT_FORMS) as ConsentForm[]).filter((f) => names.includes(f));
 }

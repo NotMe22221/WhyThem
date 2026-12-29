@@ -92,7 +92,7 @@ export function ResultEmailCapture({
       )}
       <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
         <input type="checkbox" name="consent" className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>Also send me two short follow-up emails with tips on my results and the current price. Unsubscribe in one click.</span>
+        <span>Also email me tips on my results, plus price changes and occasional WhyThem news (a few emails at most). Unsubscribe in one click.</span>
       </label>
     </form>
   );

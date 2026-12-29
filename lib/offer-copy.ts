@@ -34,7 +34,7 @@ export const PROOF = {
  * no code/friend discount/hold applies, and each license moves the early-buyer ladder by its number of reports.
  */
 /**
- * FOUNDER TO CONFIRM before launch: the license refund window (the same 14 days as agency-pack credits,
+ * Confirmed by the founder (Dec 29, 2026): the license refund window (the same 14 days as agency-pack credits,
  * lib/guarantee GUARANTEE.agency) and the notice promised if WhyThem stops operating. Every page, the Stripe
  * submit text and the key email read these two numbers from here.
  */

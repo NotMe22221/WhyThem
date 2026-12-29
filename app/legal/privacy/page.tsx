@@ -26,8 +26,10 @@ export default function Privacy() {
         <li>To produce and deliver your report and answer your questions.</li>
         <li>To send you a re-run reminder if you bought one.</li>
         <li>
-          Follow-up emails only if you tick the box asking for them: two short emails with tips about your free check (they mention the current price), or a link
-          to your saved checkout plus one reminder if you leave checkout unfinished. If you buy a report, we may also send one email asking for feedback and, after
+          Follow-up emails only if you tick the box asking for them: short emails with tips about your free check, a link to your saved checkout plus one
+          reminder if you leave checkout unfinished, and occasional product news and price changes (for example when an early-buyer price goes up, or a launch
+          offer). A few emails at most, never daily. If you ticked the box before December 29, 2026, it covered only the two tips emails or the checkout reminder,
+          and that is all we send you. If you buy a report, we may also send one email asking for feedback and, after
           a Snapshot, one offer to upgrade it. Every one has a one-click unsubscribe.
         </li>
       </ul>

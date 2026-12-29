@@ -158,7 +158,7 @@ describe("audience (pure)", () => {
     expect(covered(r.people, SINCE, ["free_check"])).toEqual([]);
     expect(covered(r.people, SINCE, ["checkout"])).toHaveLength(1);
     expect(consentForms("free_check, checkout,bogus")).toEqual(["free_check", "checkout"]);
-    expect(consentForms(undefined)).toEqual([]);
+    expect(consentForms("")).toEqual([]);
   });
 });
 
