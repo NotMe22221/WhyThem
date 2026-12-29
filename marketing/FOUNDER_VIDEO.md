@@ -11,10 +11,10 @@ result, the price on whythem.dev/pricing that morning, the launch deal as the si
 
 | What | Truth | Where to check |
 |---|---|---|
-| Free check | About 60 seconds, no sign-up, 5 buyer questions on 2 AI engines | Homepage form |
+| Free check | About a minute, no sign-up, 5 buyer questions on 2 AI engines | Homepage form |
 | Paid reports | One-time payment, no subscription, 7-day money-back guarantee | /pricing |
-| Early-buyer pricing | Each report starts low and goes up **$30 after every 10 real paid sales** (up to $500). Snapshot started at $9, Pro Report at $49 | /pricing, "Early-buyer pricing" box: say **today's** Pro price, not the starting one |
-| Price hold | Add your email to the free check and your price is held for 48 hours, even if the price steps up meanwhile | The free-check result |
+| Early-buyer pricing | **Per product:** each product's price goes up **$30 after every 10 of its own real paid sales** (up to $500). Guard rails: the Snapshot always stays at least $30 below the Pro Report (so it can stay put while Pro sales climb), and done-for-you stays at least $100 above it. Snapshot started at $9, Pro Report at $49 | /pricing, "Early-buyer pricing" box: say **today's** Pro price, not the starting one |
+| Price hold | Needs **the free check plus an email**: run the check, add your email, and today's Snapshot and Pro prices are held for 48 hours, even if the price steps up meanwhile | The free-check result |
 | Launch deal | Code **HUNTED**: 25% off, first 100 uses, from launch (Tue Dec 29, 12:01 AM PT) until **Fri Jan 1, 12:00 AM PT** (the end of Thursday Dec 31, Pacific). Stripe stops accepting it then | The Product Hunt bar on the site on launch day |
 
 The deal only exists from Tue Dec 29 to the end of Thu Dec 31 (PT). Record **two takes of the deal line**: one with it
@@ -76,22 +76,38 @@ Launch week: swap the last line for "Launch week: code HUNTED, twenty-five perce
 
 ## Edit and splice with the 15-second product cut
 
-Cut your A-roll and B-roll together in any phone editor (CapCut, iMovie, InShot) and export **1080×1920**, 30 fps, as
-`founder.mp4`. Then add the product cut after it. Run from the repo root (`ffmpeg` needed); the command scales and
-crops your clip to the same frame, frame rate and sound format as the product cut, brings your voice to the same
-loudness (-14 LUFS) and joins them:
+Cut your A-roll and B-roll together in any phone editor (CapCut, iMovie, InShot) and export **1080×1920** (vertical),
+30 fps, as `founder.mp4`. Then add the product cut after it. Run from the repo root (`ffmpeg` needed). Each command
+brings your clip to the product cut's frame, frame rate and sound format, brings your voice to the same loudness
+(-14 LUFS) and joins the two. None of them crops your face: the vertical one fills the frame (same shape), the square
+and wide ones show your whole vertical clip in the middle over a blurred, darkened copy of itself (pillarbox).
+
+**Vertical 9:16 (Instagram/TikTok/Shorts, X):**
 
 ```bash
 ffmpeg -i founder.mp4 -i marketing/videos/whythem-cut15-9x16-captioned.mp4 -filter_complex "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,format=yuv420p[v0];[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a0];[1:v]fps=30,setsar=1,format=yuv420p[v1];[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]" -map "[v]" -map "[a]" -c:v libx264 -crf 20 -preset medium -c:a aac -b:a 192k -movflags +faststart founder-plus-cut15-9x16.mp4
 ```
 
-- **Square for the LinkedIn feed / X:** change `1080:1920` to `1080:1080` (both places in `[0:v]`) and use
-  `marketing/videos/whythem-cut15-1x1-captioned.mp4`, output `founder-plus-cut15-1x1.mp4`.
-- **Wide (YouTube, the Product Hunt maker video link):** `1920:1080` and `marketing/videos/whythem-cut15-16x9.mp4`.
+**Square 1:1 (LinkedIn feed, X):** your whole clip, not cropped, over a blurred copy:
+
+```bash
+ffmpeg -i founder.mp4 -i marketing/videos/whythem-cut15-1x1-captioned.mp4 -filter_complex "[0:v]fps=30,split=2[bg][fg];[bg]scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,boxblur=40:2,eq=brightness=-0.08[bgb];[fg]scale=1080:1080:force_original_aspect_ratio=decrease[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v0];[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a0];[1:v]fps=30,setsar=1,format=yuv420p[v1];[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]" -map "[v]" -map "[a]" -c:v libx264 -crf 20 -preset medium -c:a aac -b:a 192k -movflags +faststart founder-plus-cut15-1x1.mp4
+```
+
+**Wide 16:9 (YouTube, the Product Hunt maker video link):** your whole vertical clip pillarboxed over a blurred copy:
+
+```bash
+ffmpeg -i founder.mp4 -i marketing/videos/whythem-cut15-16x9.mp4 -filter_complex "[0:v]fps=30,split=2[bg][fg];[bg]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,boxblur=40:2,eq=brightness=-0.08[bgb];[fg]scale=1920:1080:force_original_aspect_ratio=decrease[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v0];[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a0];[1:v]fps=30,setsar=1,format=yuv420p[v1];[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]" -map "[v]" -map "[a]" -c:v libx264 -crf 20 -preset medium -c:a aac -b:a 192k -movflags +faststart founder-plus-cut15-16x9.mp4
+```
+
+(All three were tested on Dec 29 with a generated 1080×1920 test clip with sound: each runs and gives the right frame
+size, 30 fps and 48 kHz stereo.)
+
 - **Trim your clip first** without re-editing: add `-ss 0.4 -to 38.5` before `-i founder.mp4`.
 - **Your clip has no sound track** (rare: some screen recordings): record the voice again, ffmpeg needs audio on both.
-- The 15-second product cut says "Start with a free check. It takes 60 seconds." and ends on the whythem.dev card, so
-  your own clip should end on the ask, not on the URL a second time.
+- **Your clip is already square or wide:** the same commands work; it simply fills more of the frame.
+- The 15-second product cut says "Start with a free check. It takes about a minute." and ends on the whythem.dev card,
+  so your own clip should end on the ask, not on the URL a second time.
 
 Result: about 30 seconds for the 15-second variant + cut, about 55 seconds for the full script + cut (fine for LinkedIn
 and X; for Product Hunt's maker comment, post the full-script version on YouTube or Loom and link it).

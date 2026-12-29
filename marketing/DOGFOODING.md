@@ -61,9 +61,9 @@ Already listed in `SEARCH_SETUP.md` §5, in this order:
 > [your postal address]
 > Not relevant? Reply "unsubscribe" and I won't email you again.
 
-**For GTM 80/20 (row 1)**, swap the second paragraph for: "Your automated-scan tier ($99–$499) doesn't name a product. WhyThem is a one-time automated scan below that range: from $9 for 30 buyer questions across 5 AI engines, and from $49 for the Pro Report with a fix kit."
+**For GTM 80/20 (row 1)**, swap the second paragraph for: "Your automated-scan tier ($99–$499) doesn't name a product. WhyThem is a one-time automated scan below that range: a Snapshot with 30 buyer questions across 5 AI engines, and the Pro Report with a fix kit. Early-buyer prices started at $9 / $49 and rise with real sales; today's price is on whythem.dev/pricing."
 
-**Short version for a comment form (row 2):** "One more for the free/one-off section: WhyThem (whythem.dev) runs a free 60-second check of who ChatGPT and Perplexity recommend instead of you, with paid one-time reports across 5 engines from $9. Independent, no subscription. Disclosure: I built it."
+**Short version for a comment form (row 2):** "One more for the free/one-off section: WhyThem (whythem.dev) runs a free check (about a minute) of who ChatGPT and Perplexity recommend instead of you, with paid one-time reports across 5 engines (early-buyer prices; today's on whythem.dev/pricing). Independent, no subscription. Disclosure: I built it."
 
 Rules:
 - Never pay for a placement, and don't offer affiliate commission in exchange for one. Any fee counts against profit and must be disclosed by the publisher anyway.

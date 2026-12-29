@@ -17,7 +17,7 @@ Statistics: use only the lines in `LAUNCH_KIT.md` ("Statistics we use"), with th
 ### Video 1: "Your buyer asked AI who to choose" (`whythem-promo-9x16.mp4` / `-16x9.mp4`)
 
 **TikTok / Reels / Shorts (9:16)**
-> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026). Are you on the list AI gives them? Free 60-second check at whythem.dev
+> 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026). Are you on the list AI gives them? Free check (about a minute) at whythem.dev
 > #AISearch #GEO #SaaSmarketing #B2Bmarketing #ChatGPT
 
 **LinkedIn (16:9, or 9:16)**
@@ -28,7 +28,7 @@ Statistics: use only the lines in `LAUNCH_KIT.md` ("Statistics we use"), with th
 > → the exact pages they read before deciding
 > → a ranked plan to take the spot
 >
-> Free check in 60 seconds: whythem.dev
+> Free check in about a minute: whythem.dev
 > (One-time reports from $9. No subscription. Not affiliated with any AI provider.)
 
 **X**

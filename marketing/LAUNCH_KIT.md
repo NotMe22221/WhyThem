@@ -20,7 +20,7 @@ Which file is for what:
 
 | | |
 |---|---|
-| Free check | 5 buyer questions on ChatGPT + Perplexity, about 60 seconds, no sign-up, optional emailed copy, shareable result card |
+| Free check | 5 buyer questions on ChatGPT + Perplexity, about a minute, no sign-up, optional emailed copy, shareable result card |
 | Snapshot | **From $9** (early-buyer pricing): 30 questions × 5 engines (ChatGPT, Gemini, Perplexity, Claude, Google AI Overviews), competitor share of voice, pages AI cites, technical checks, 30/60/90 plan. Optional re-run add-on, $39 |
 | Pro Report | **From $49** (early-buyer pricing). 50 questions × 5 engines (ChatGPT, Gemini and Perplexity asked 3 times each) + a live web answer on the top 10 questions. Adds an outreach list, a fact-check of what AI says about you, a fix kit (comparison page, facts page, pitch emails, 4-week content plan) and one free re-run (day 7–60) with a before/after comparison |
 | Done-for-you | **From $199** (early-buyer pricing). The Pro Report plus the comparison page and FAQ written, pitches to the editors of the top 5 pages AI cites, and a recorded walkthrough, within 7 days or a full refund. Up to 5 a week |
@@ -60,7 +60,7 @@ Don't write "half of buyers", "(G2, 2025)", "one study found" or "buyers stopped
 > → the exact pages AI reads before it decides (the "best of" lists, review sites and threads you're missing from)
 > → a ranked fix plan, and on Pro a free re-run to check it worked
 >
-> Free 60-second check: whythem.dev
+> Free check, about a minute: whythem.dev
 > Full reports are paid once, no subscription. Early-buyer pricing: each report starts low and goes up $30 after every 10 sales (Pro is [current Pro price] today).
 >
 > [One sentence about why you care / who you are.]
@@ -73,7 +73,7 @@ Attach `videos/whythem-cut30-evergreen-1x1-captioned.mp4` (square, captioned). P
 2. AI answers vary run to run. In a SparkToro & Gumshoe study, the same list of brands came back in fewer than 1 in 100 runs. So "where do I rank in ChatGPT?" is the wrong question. The right one is "how often am I mentioned?"
 3. And *why* those brands? AI leans on third-party pages: "best of" lists, review sites, YouTube comparisons, a few threads. Get onto those pages and you get into the answers.
 4. I built WhyThem, a free checker that shows it for any company: who AI recommends instead of you, the pages it cites, and a ranked fix plan.
-5. Free check in 60 seconds → whythem.dev (Independent tool, not affiliated with any AI provider.)
+5. Free check in about a minute → whythem.dev (Independent tool, not affiliated with any AI provider.)
 6. (Reply with the study link: https://searchengineland.com/ai-recommendation-lists-rarely-repeat-study-468076)
 
 ## 3. Product Hunt
@@ -143,7 +143,7 @@ US law (CAN-SPAM) applies to business-to-business email too: every commercial em
 >
 > Hi [first name],
 >
-> Are [Agency]'s clients asking why ChatGPT recommends their competitors instead of them?
+> Are [Agency]'s clients asking why AI assistants (ChatGPT, Gemini, Perplexity…) recommend their competitors instead of them?
 >
 > WhyThem answers that under your logo: we ask five AI engines the questions their buyers ask, show who gets recommended instead and which pages the engines read, then rank the fixes. You sell it as your audit.
 >
@@ -201,7 +201,7 @@ See `DOGFOODING.md`: the specific lists, how to reach each, and the pitch.
 
 ## 8. Which video goes where
 
-All files are in `marketing/videos/`. Snapshot, Pro and done-for-you prices move with real sales, so the launch film, the cut-downs and the homepage explainer never show a price amount: the screens have every price, slot count and hold deadline blurred, and the price beat is the early-buyer ladder shape, "+$30 every 10 sales" (re-rendered Dec 25 from fresh captures of the new UI made by `videos/launch/capture.cjs`; an older download that shows "$19 / $49 / $199" or a dated launch price is out of date, don't post it). Your own founder video: `FOUNDER_VIDEO.md`. The promo shows no prices; the agency videos quote the fixed agency pack prices ($39.90 a report in a 10-pack; $129 / $399 / $999), which don't move with sales.
+All files are in `marketing/videos/`. Snapshot, Pro and done-for-you prices move with real sales, so the launch film, the cut-downs and the homepage explainer never show a price amount: the screens have every price, slot count and hold deadline blurred, and the price beat is the early-buyer ladder shape, "$30 every 10 sales", per product (re-rendered Dec 29 from fresh captures of the new UI made by `videos/launch/capture.cjs`, with the "about a minute" and "a re-run to see what changed" voiceover; an older download that shows "$19 / $49 / $199" or a dated launch price is out of date, don't post it). Your own founder video: `FOUNDER_VIDEO.md`. The promo shows no prices; the agency videos quote the fixed agency pack prices ($39.90 a report in a 10-pack; $129 / $399 / $999), which don't move with sales.
 
 | Video | Length, sound | Best for |
 |---|---|---|
@@ -230,8 +230,8 @@ Each line's character count is checked to fit its limit.
 - **≤60 chars:** See who AI recommends instead of you
 - **≤100 chars:** Find out who ChatGPT, Gemini & Perplexity recommend instead of you, and what to fix.
 - **≤160 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews your buyers' questions, then shows who they recommend instead of you and how to fix it.
-- **≤260 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews the questions your buyers ask, live and several times each. See who they recommend instead of you, the pages they cite, and a ranked fix plan. Free 60-second check; one-time reports.
-- **Long (≤500; 489):** 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026). WhyThem is a free AI visibility checker that shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the pages the engines cite, and ranks the fixes by evidence. Free check in 60 seconds; one-time reports from $9.
+- **≤260 chars:** WhyThem asks ChatGPT, Gemini, Perplexity, Claude and Google AI Overviews the questions your buyers ask, live and several times each. See who they recommend instead of you, the pages they cite, and a ranked fix plan. Free check in about a minute; one-time reports.
+- **Long (≤500; 485):** 51% of B2B software buyers now start their research in an AI chatbot more often than in Google (G2, 2026). WhyThem is a free AI visibility checker that shows whether those assistants recommend you. It asks ChatGPT, Gemini, Perplexity, Claude and Google's AI Overviews the questions your buyers ask, live and several times each, measures how often each brand is mentioned, maps the pages the engines cite, and ranks the fixes by evidence. Free check in about a minute; one-time reports.
 - **Assets (marketing/assets/):**
   - `logo-512.png`, `logo-240.png`, `logo-128.png`, `wordmark-1200x400.png`, `thumbnail-240.gif`
   - Screenshots `01-home.png` … `06-raw-answers.png` (2540×1520, marked "Example data"). None shows a price: `capture-home.cjs` strips prices from `01-home.png`, since they move with sales.

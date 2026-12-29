@@ -25,7 +25,7 @@ Videos are in `marketing/videos/`:
 > → the exact pages AI reads before it decides
 > → a ranked fix plan, with the raw answers behind every number
 >
-> The check is free and takes about 60 seconds: whythem.dev
+> The check is free and takes about a minute: whythem.dev
 > Full reports are one-time (no subscription), with early-buyer pricing: the Pro Report starts at $49 and goes up $30 after every 10 sales.
 >
 > [One line about you: why you built it, or what you saw in your own category.]
@@ -43,7 +43,7 @@ Videos are in `marketing/videos/`:
 >
 > The same few brands win almost every answer, and most companies have no idea they're missing.
 >
-> Built a free 60-second check that shows who AI recommends instead of you.
+> Built a free check (about a minute) that shows who AI recommends instead of you.
 
 **Reply to yourself:**
 > whythem.dev: free check, no sign-up. Full reports are one-time, with every raw AI answer behind the numbers. Not affiliated with any AI provider.
@@ -69,7 +69,7 @@ Videos are in `marketing/videos/`:
 > **Stack:** Next.js on Vercel, Postgres (Neon), Stripe, and the official APIs plus a SERP provider for the engines.
 >
 > **What I'd love feedback on:**
-> 1. Does the free check (whythem.dev) give you something useful in 60 seconds?
+> 1. Does the free check (whythem.dev) give you something useful in about a minute?
 > 2. Would you pay once for the full report, or do you expect monitoring?
 >
 > Happy to share numbers as they come in.
