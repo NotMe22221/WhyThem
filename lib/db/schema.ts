@@ -229,6 +229,10 @@ export const magicLinks = pgTable("magic_links", {
   createdAt: createdAt(),
 });
 
+/**
+ * Rate-limit counters, and also permanent markers. NEVER purge rows by age: bc:<campaign>:* rows are the launch
+ * broadcast's once-per-person claims and bclock:* its lock (lib/broadcast.ts); other keys hold one-time notices.
+ */
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
   count: integer("count").notNull().default(0),

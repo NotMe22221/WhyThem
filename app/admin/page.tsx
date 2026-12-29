@@ -21,6 +21,7 @@ import { engineCoverage } from "@/lib/analysis/coverage";
 import { getSampleView } from "@/app/sample/sample-data";
 import { handFollowUpLeads, markHandFollowUp } from "@/lib/nurture";
 import { POSTAL_ADDRESS } from "@/lib/site";
+import { DRIFT_ALARM, TARGET_MARGIN, costDrift, marginSummary, moneyBack, type MarginOrder } from "@/lib/margin";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
@@ -163,14 +164,17 @@ async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">[
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-12">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Admin</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <a href="/admin/leaderboards" className="btn-ghost">
             AI leaderboards →
           </a>
           <a href="/admin/prospects" className="btn-ghost">
             Prospects &amp; outreach →
+          </a>
+          <a href="/admin/broadcast" className="btn-ghost">
+            Broadcast →
           </a>
           <a href="/admin/export" className="btn-ghost">
             Export for judges ↓
@@ -248,6 +252,7 @@ async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">[
         <Kpi l="Direct + marketing" v={usd(direct + marketing)} />
         <Kpi l="Paid orders" v={String(o.paidCount)} />
       </div>
+      <MarginPanel profitCents={profit} />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Table title="Costs by provider" head={["Provider", "Category", "USD"]} rows={costs.sort((a, b) => b.usd - a.usd).map((c) => [c.provider, c.category, `$${Number(c.usd).toFixed(2)}`])} />
@@ -345,6 +350,164 @@ async function AdminInner({ searchParams }: { searchParams: PageProps<"/admin">[
           ])}
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Margins (lib/margin.ts): the last 30 days of live orders with estimated fees and the AI cost the ledger recorded for
+ * each order's reports, orders sold below cost, and whether profit has paid back everything spent on AI so far.
+ */
+async function MarginPanel({ profitCents }: { profitCents: number }) {
+  const db = await getDb();
+  const O = schema.orders;
+  const L = schema.costLedger;
+  const R = schema.reports;
+  const since = new Date(nowMs() - 30 * 864e5);
+  const rows = await db
+    .select({
+      id: O.id,
+      tier: O.tier,
+      status: O.status,
+      livemode: O.livemode,
+      amountCents: O.amountCents,
+      refundedCents: O.refundedCents,
+      stripeFeeCents: O.stripeFeeCents,
+      at: sql<Date>`coalesce(${O.paidAt}, ${O.createdAt})`,
+      domain: sql<string | null>`${O.metadata}->>'domain'`,
+      credits: sql<{ credits_snapshot?: unknown; credits_pro?: unknown; credits_teaser?: unknown } | null>`jsonb_build_object('credits_snapshot', ${O.metadata}->'credits_snapshot', 'credits_pro', ${O.metadata}->'credits_pro', 'credits_teaser', ${O.metadata}->'credits_teaser')`,
+    })
+    .from(O)
+    .where(sql`${O.livemode} and ${O.status} in ('paid','partially_refunded','refunded','disputed') and coalesce(${O.paidAt}, ${O.createdAt}) >= ${since}`);
+  const ids = rows.map((r) => r.id);
+  const ai = ids.length
+    ? await db
+        .select({ orderId: R.orderId, usd: sql<number>`sum(${L.costUsd})::float` })
+        .from(L)
+        .innerJoin(R, eq(R.id, L.reportId))
+        .where(sql`${L.category} = 'direct_product' and ${inArray(R.orderId, ids)}`)
+        .groupBy(R.orderId)
+    : [];
+  const mkt = ids.length
+    ? await db
+        .select({ orderId: L.orderId, usd: sql<number>`sum(${L.costUsd})::float` })
+        .from(L)
+        .where(sql`${L.category} = 'marketing' and ${inArray(L.orderId, ids)}`)
+        .groupBy(L.orderId)
+    : [];
+  const cents = (list: { orderId: string | null; usd: number }[], id: string) => Math.round((list.find((x) => x.orderId === id)?.usd ?? 0) * 100);
+  const orders: MarginOrder[] = rows.map((r) => ({ ...r, at: new Date(r.at), recordedCostCents: cents(ai, r.id), marketingCents: cents(mkt, r.id) }));
+  const m = marginSummary(orders, since);
+  const [spend] = await db
+    .select({
+      all: sql<number>`coalesce(sum(${L.costUsd}) filter (where ${L.category} = 'direct_product'), 0)::float`,
+      checks: sql<number>`coalesce(sum(${L.costUsd}) filter (where ${L.category} = 'direct_product' and ${R.kind} = 'teaser'), 0)::float`,
+      fixed: sql<number>`coalesce(sum(${L.costUsd}) filter (where ${L.category} = 'fixed'), 0)::float`,
+    })
+    .from(L)
+    .leftJoin(R, eq(R.id, L.reportId));
+  // Real cost per completed run (the ledger's total on each report), against the estimate the price floors rest on.
+  const runs = await db
+    .select({ kind: R.kind, usd: sql<number>`${R.costUsd}::float` })
+    .from(R)
+    .where(sql`${R.kind} in ('snapshot','pro') and ${R.status} = 'complete' and not ${R.demo} and ${R.createdAt} >= ${since}`);
+  const drift = costDrift(runs.map((r) => ({ kind: r.kind, cents: Math.round(r.usd * 100) })));
+  const drifting = drift.filter((d) => d.alarm || d.overPlanning);
+  const back = moneyBack({ aiSpentCents: Math.round(spend.all * 100), profitCents, fixedCents: Math.round(spend.fixed * 100) });
+  const flagged = [...m.belowCost, ...m.thin, ...m.belowFloor, ...m.unknownCost];
+  return (
+    <div id="margins" className="mt-6 grid gap-4 lg:grid-cols-[2fr_1fr]">
+      {drifting.length > 0 && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900 lg:col-span-2">
+          <p className="font-semibold">Reports cost more than the margin model assumes</p>
+          <ul className="mt-1 space-y-0.5 text-xs">
+            {drifting.map((d) => (
+              <li key={d.kind}>
+                {d.kind === "pro" ? "Pro Report" : "Snapshot"}: median {usd(d.medianCents ?? 0)} per run over {d.n} runs (30 days), estimate {usd(d.estimateCents)}
+                {d.overPlanning ? `, above the ${usd(d.planningRunCents)} planning cost the license price floors assume` : `, more than ${Math.round(DRIFT_ALARM * 100)}% over`}.
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs">Update ASSUMED in lib/margin.ts from the cost ledger and re-check the price floors (marketing/MARGINS.md).</p>
+        </div>
+      )}
+      <div className={`card p-4 ${m.belowCost.length ? "border-red-300" : ""}`}>
+        <p className="text-sm font-medium">Margins, last 30 days (live orders)</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+          <Mini l="Revenue kept" v={usd(m.revenueCents)} />
+          <Mini l={`Fees${m.feesEstimated ? ` (${m.feesEstimated} est.)` : ""}`} v={usd(m.feeCents)} />
+          <Mini l="AI cost (ledger + est.)" v={usd(m.costCents)} />
+          <Mini l="Commissions" v={usd(m.marketingCents)} />
+          <Mini l="Contribution" v={signed(m.profitCents)} />
+        </div>
+        {m.estimatedCostCents > 0 && (
+          <p className="mt-1 text-xs text-muted">
+            AI cost includes {usd(m.estimatedCostCents)} estimated for credits sold (agency packs, licenses): their reports run later and aren&apos;t tied to the order, so every
+            credit is counted as used. &ldquo;Spent on AI&rdquo; on the right is the ledger only.
+          </p>
+        )}
+        {flagged.length > 0 ? (
+          <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+            <p className="font-semibold">
+              {m.belowCost.length} sold below cost, {m.thin.length} under {Math.round(TARGET_MARGIN * 100)}% margin
+              {m.belowFloor.length ? `, ${m.belowFloor.length} credit sale${m.belowFloor.length === 1 ? "" : "s"} under the per-report price floor` : ""}
+              {m.unknownCost.length ? `, ${m.unknownCost.length} with no cost model (new tier: add it to CREDIT_TIERS in lib/margin.ts)` : ""}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {flagged.slice(0, 12).map((r) => (
+                <li key={r.id}>
+                  {r.at.toISOString().slice(0, 10)} · {r.tier} · {r.domain ?? "—"} · kept {usd(r.revenueCents)} − fee {usd(r.feeCents)} − AI {usd(r.costCents)}
+                  {r.costEstimated ? " (est.)" : ""}
+                  {r.flag === "unknown_cost" ? " (no cost model)" : r.flag === "below_floor" ? " (under the price floor)" : ""}
+                  {r.marketingCents ? ` − commission ${usd(r.marketingCents)}` : ""} = <strong>{signed(r.profitCents)}</strong>
+                  {r.status !== "paid" ? ` (${r.status})` : ""}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1">Why each path can lose money, and what to change: marketing/MARGINS.md.</p>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-muted">
+            No order in the last 30 days was sold below cost or under {Math.round(TARGET_MARGIN * 100)}% margin. Fees are estimated (card + Managed Payments) where Stripe&apos;s
+            real fee wasn&apos;t recorded.
+          </p>
+        )}
+      </div>
+      <div className={`card p-4 ${back.recouped ? "" : "border-amber-300"}`}>
+        <p className="text-sm font-medium">Money back</p>
+        <p className="mt-2 text-xs text-muted">All time, ledger only (no estimates). AI spend includes free checks ({usd(Math.round(spend.checks * 100))}).</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+          <Mini l="Spent on AI" v={usd(back.aiSpentCents)} />
+          <Mini l="Kept from sales" v={usd(back.keptCents)} />
+        </div>
+        <div className="mt-3 h-2 overflow-hidden rounded bg-line" aria-hidden>
+          <div className={`h-full ${back.recouped ? "bg-green-600" : "bg-amber-500"}`} style={{ width: `${Math.round(back.share * 100)}%` }} />
+        </div>
+        <p className="mt-2 text-sm">
+          {back.recouped ? (
+            <>
+              <strong>Recouped.</strong> Sales have paid back every AI dollar, plus {usd(back.profitCents)} profit.
+            </>
+          ) : (
+            <>
+              <strong>{usd(back.toGoCents)} to go</strong> until sales pay back the AI spend ({Math.round(back.share * 100)}% so far).
+            </>
+          )}
+        </p>
+        {spend.fixed > 0 && <p className="mt-1 text-xs text-muted">After fixed costs recorded in the ledger: {usd(back.afterFixedCents)}.</p>}
+      </div>
+    </div>
+  );
+}
+
+/** "-$1.70" rather than "$-1.70". */
+const signed = (cents: number) => (cents < 0 ? `-${usd(-cents)}` : usd(cents));
+
+function Mini({ l, v }: { l: string; v: string }) {
+  return (
+    <div>
+      <p className="text-xs text-muted">{l}</p>
+      <p className="font-semibold">{v}</p>
     </div>
   );
 }
