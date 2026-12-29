@@ -27,3 +27,20 @@ export const PROOF = {
   short: "Every number links to the raw AI answers behind it",
   long: "Every number links to the raw AI answers behind it, so you can check our maths.",
 } as const;
+
+/**
+ * Report-credit licenses (lib/licenses, lib/pipeline/presets LICENSES): the same lines on /pricing, checkout, the
+ * license page, Stripe and /legal/terms. Every claim here is enforced in code: keys don't expire, any website works,
+ * no code/friend discount/hold applies, and each license moves the early-buyer ladder by its number of reports.
+ */
+export const LICENSE_COPY = {
+  headline: "Licenses: pay once, run reports any time",
+  promise: "Reports never expire. Use them on any website, and share the key with your team or a client.",
+  rules: "Not discountable; counts toward early-buyer pricing.",
+  /** Honest urgency: the price follows the live early-buyer ladder, and buying locks it in for every report. */
+  lockIn: "Lock in today's early-buyer price for every report on the license.",
+  guarantee: "Unused reports on a license are refundable within 14 days of purchase.",
+} as const;
+
+/** sessionStorage key that carries a license key from /license to checkout (never in a URL). */
+export const LICENSE_SESSION_KEY = "wt_license_key";

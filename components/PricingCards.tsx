@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Price, SlotNote } from "@/components/SlotPrice";
 import { GUARANTEE } from "@/lib/guarantee";
-import { OFFER, PROOF } from "@/lib/offer-copy";
+import { LICENSE_COPY, OFFER, PROOF } from "@/lib/offer-copy";
+import { getSlots } from "@/lib/slots";
+import { LICENSE_IDS, licenseQuote } from "@/lib/pipeline/presets";
 import { ArrowRightIcon, CheckIcon, LockIcon } from "@/components/ui/icons";
-import { dollars } from "@/lib/ladder";
+import { LADDER, dollars } from "@/lib/ladder";
 
 export function PricingCards({ domain, teaser, held }: { domain?: string; teaser?: { id: string; token: string }; held?: { snapshot: number; pro: number } | null }) {
   const q = (tier: string, extra?: Record<string, string>) => {
@@ -119,5 +121,52 @@ function Card(props: { guarantee?: string; name: string; price: React.ReactNode;
       </Link>
       <p className="mt-3 text-center text-xs leading-relaxed text-muted">{props.guarantee ?? GUARANTEE.short}</p>
     </div>
+  );
+}
+
+/**
+ * Report-credit licenses (lib/licenses): the three options with live prices from the early-buyer ladder (cached like
+ * every price on the site and refreshed on each payment; checkout re-reads the live price). Server component.
+ */
+export async function LicenseCards() {
+  const s = await getSlots();
+  const prices = { snapshot: s.snapshot.priceCents, pro: s.pro.priceCents };
+  const options = LICENSE_IDS.map((id) => licenseQuote(id, prices));
+  return (
+    <section id="licenses" className="scroll-mt-24 rounded-2xl border border-line bg-surface-muted p-6 sm:p-8" aria-labelledby="licenses-h">
+      <div className="max-w-3xl">
+        <h2 id="licenses-h" className="text-xl font-semibold tracking-tight sm:text-2xl">
+          {LICENSE_COPY.headline}
+        </h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-muted">
+          One payment buys a license key worth several reports. {LICENSE_COPY.promise} {LICENSE_COPY.lockIn}
+        </p>
+      </div>
+      <ul className="mt-6 grid gap-3 md:grid-cols-3">
+        {options.map((o) => (
+          <li key={o.id} className="flex flex-col rounded-xl border border-line bg-white p-5">
+            <h3 className="font-semibold">{o.label}</h3>
+            <p className="mt-3 text-3xl leading-none font-semibold tracking-tight tabular-nums">
+              {dollars(o.priceCents)}
+              <span className="ml-1.5 text-sm font-normal tracking-normal text-muted">one-time</span>
+            </p>
+            <p className="mt-2 text-sm text-muted">
+              <span className="font-medium text-foreground">{dollars(o.perReportCents)} per report</span>
+              {o.savingCents > 0 ? ` · ${dollars(o.savingCents)} less than ${o.reports} at ${dollars(o.singleCents)}` : ""}
+            </p>
+            <Link href={`/checkout?tier=${o.id}`} className="btn-ghost mt-5 w-full">
+              Get the {o.reports}-report license
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-5 text-sm leading-relaxed text-muted">
+        {LICENSE_COPY.rules} A license counts as its number of reports sold, and prices go up ${LADDER.STEP_CENTS / 100} every {LADDER.PER_SLOT} reports sold.{" "}
+        {LICENSE_COPY.guarantee}{" "}
+        <Link href="/license" className="btn-link">
+          Already have a key?
+        </Link>
+      </p>
+    </section>
   );
 }

@@ -76,6 +76,76 @@ export const TIERS = {
 } as const;
 export type TierId = keyof typeof TIERS;
 
+/* ------------------------------------------------------------------------------------------------------------------
+ * Report-credit licenses: pay once for N reports of one tier, at a multiple of that tier's live early-buyer price, and
+ * redeem them any time, on any website, with a key (lib/licenses). Pure and client-safe.
+ * ---------------------------------------------------------------------------------------------------------------- */
+
+export type LicenseId = "lic_pro5" | "lic_pro20" | "lic_snap10";
+export type LicenseTier = "snapshot" | "pro";
+export type LicenseProduct = {
+  id: LicenseId;
+  tier: LicenseTier;
+  /** Reports on the license. */
+  reports: number;
+  /** Price = this many times the tier's live price (a 5-report Pro license costs 4 Pro Reports: one is free). */
+  priceMultiple: number;
+  /** Stripe product name. */
+  name: string;
+  /** Short label for pickers and the pricing page. */
+  label: string;
+};
+
+export const LICENSES: Record<LicenseId, LicenseProduct> = {
+  lic_pro5: { id: "lic_pro5", tier: "pro", reports: 5, priceMultiple: 4, name: "WhyThem Pro license · 5 reports", label: "Pro license · 5 reports" },
+  lic_pro20: { id: "lic_pro20", tier: "pro", reports: 20, priceMultiple: 15, name: "WhyThem Pro license · 20 reports", label: "Pro license · 20 reports" },
+  lic_snap10: { id: "lic_snap10", tier: "snapshot", reports: 10, priceMultiple: 8, name: "WhyThem Snapshot license · 10 reports", label: "Snapshot license · 10 reports" },
+};
+/** Display order: the 5-report Pro license first (the one most buyers want). */
+export const LICENSE_IDS: LicenseId[] = ["lic_pro5", "lic_pro20", "lic_snap10"];
+export const isLicenseId = (t: unknown): t is LicenseId => typeof t === "string" && t in LICENSES;
+
+/**
+ * Per-report margin floor: what one report must at least bring in after costs. lib/margin (another stream) owns the
+ * real numbers (contract: export const MIN_REPORT_CENTS: Record<"snapshot" | "pro", number>); until it lands this
+ * fallback is used. MERGE: replace this constant with `export { MIN_REPORT_CENTS } from "@/lib/margin"`.
+ */
+export const LICENSE_MIN_REPORT_CENTS: Record<LicenseTier, number> = { snapshot: 700, pro: 2500 };
+
+/**
+ * A license's price from its tier's live early-buyer price (whole dollars, so the per-report price is clean), never
+ * below the margin floor times the number of reports. Not discountable: no codes, friend discount or price hold.
+ */
+export function licensePriceCents(id: LicenseId, tierPriceCents: number, floor: Record<LicenseTier, number> = LICENSE_MIN_REPORT_CENTS) {
+  const l = LICENSES[id];
+  const byLadder = Math.round(tierPriceCents) * l.priceMultiple;
+  const minimum = floor[l.tier] * l.reports;
+  return Math.ceil(Math.max(byLadder, minimum) / 100) * 100;
+}
+
+/** What each report on the license costs (rounded down to the cent: never claims a lower price than the real one). */
+export const perReportCents = (id: LicenseId, priceCents: number) => Math.floor(priceCents / LICENSES[id].reports);
+
+/** A license's price and per-report price from the live ladder prices. */
+export function licenseQuote(id: LicenseId, prices: { snapshot: number; pro: number }, floor?: Record<LicenseTier, number>) {
+  const l = LICENSES[id];
+  const priceCents = licensePriceCents(id, prices[l.tier], floor);
+  const singleCents = prices[l.tier];
+  return { ...l, priceCents, perReportCents: perReportCents(id, priceCents), singleCents, savingCents: Math.max(0, singleCents * l.reports - priceCents) };
+}
+
+/**
+ * How many early-buyer slots an order takes, and on which product's ladder: one per report sold. A license moves its
+ * tier's ladder by its number of reports; upgrades count as a Pro Report. Anything else (agency packs, re-runs, license
+ * redemptions) moves no ladder. Pure.
+ */
+export function ladderUnits(tier: string): { tier: "snapshot" | "pro" | "dfy"; n: number } | null {
+  if (tier === "snapshot" || tier === "pro" || tier === "dfy") return { tier, n: 1 };
+  if (tier === "upgrade") return { tier: "pro", n: 1 };
+  if (isLicenseId(tier)) return { tier: LICENSES[tier].tier, n: LICENSES[tier].reports };
+  return null;
+}
+
 /** Progress line while the engines run: questions, engines and answers are three different numbers. */
 export function runningMessage(questions: number, engines: number, answers: number) {
   return `Asking ${questions} question${questions === 1 ? "" : "s"} on ${engines} engine${engines === 1 ? "" : "s"} (${answers} answer${answers === 1 ? "" : "s"} in total)…`;

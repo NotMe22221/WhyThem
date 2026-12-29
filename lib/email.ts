@@ -308,6 +308,14 @@ export async function sendAgencyAlreadyExists(email: string, domain: string, sig
 }
 
 /** Ops alert to the owner (ADMIN_EMAIL). Never sent to customers. */
+/**
+ * The license key email (lib/licenses licenseEmail): transactional (it delivers what was bought), so it goes even to
+ * people who unsubscribed from follow-ups, and carries no marketing. Returns false when sending failed.
+ */
+export async function sendLicenseKey(to: string, mail: { subject: string; text: string }) {
+  return send(to, mail.subject, mail.text);
+}
+
 export async function sendAdminAlert(subject: string, text: string) {
   if (!env.ADMIN_EMAIL) {
     console.warn(`[alert] ${subject}\n${text}`);
