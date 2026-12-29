@@ -206,7 +206,7 @@ const REP_END = HAS('vo6') ? T6 : T8, PLAN_END = HAS('vo7') ? T7 : T8;
 const WIN_IN = FULL ? T5 - 0.6 : T5 - 0.25;
 const tHome = V8C ? tSo : T8, tRun = BCL + 0.22;
 // after the press: the check running, then (with the sign-off) the result with its 48-hour price hold
-const tHold = HAS('vo9') ? BCL + 1.0 : FAR, WIN_OUT = HAS('vo9') ? T9 + 1.0 : BCL + 0.95;
+const tHold = HAS('vo9') ? (MK.hold ?? BCL + 0.5) : FAR, WIN_OUT = HAS('vo9') ? T9 + 1.0 : BCL + 0.95;
 const tPrice = HAS('vo7') ? tOne : V8C ? T8 : FAR;
 const LASTP = HAS('vo9') ? 'hold' : 'run';
 
@@ -337,7 +337,7 @@ const steps = Array.from({ length: NSTEP }, (_, i) => {
   return { col, tag, lab, x, top: chB - hgt };
 });
 const lgBase = el('div', '', '', ladderG, `position:absolute;left:${chL}px;width:${chR - chL}px;top:${chB}px;height:2px;background:var(--line)`);
-const lgFoot = el('div', 't', 'Free check in 60 seconds · whythem.dev', ladderG, `font:600 ${pick(26, 30, 26)}px var(--font);letter-spacing:-.01em;color:var(--ink);white-space:nowrap`);
+const lgFoot = el('div', 't', 'Free check in about a minute · whythem.dev', ladderG, `font:600 ${pick(26, 30, 26)}px var(--font);letter-spacing:-.01em;color:var(--ink);white-space:nowrap`);
 const lgT = V8C ? [wd('vo8', 'The', 1) - 0.05, wd('vo8', 'goes', 1), wd('vo8', 'up', 1), wd('vo8', 'every', 1), wd('vo8', 'ten', 1)] : [];
 
 // cursor (16:9) / tap marker (9:16, 1:1)
@@ -372,7 +372,7 @@ function cursorAt(t) {
 const endLogo = el('div', 't', logo.innerHTML);
 const endLine = el('div', 'cap', TOUCH ? 'See who AI recommends<br><em>instead of you.</em>' : 'See who AI recommends <em>instead of you.</em>', dom, `font-size:${pick(68, 76, 66)}px;white-space:nowrap`);
 const endUrl = el('div', 't', 'whythem.dev', dom, `font:500 ${pick(46, 54, 46)}px var(--mono);background:#fff;border:2px solid var(--ink);border-radius:${16 * K}px;padding:${14 * K}px ${30 * K}px`);
-const endSub = el('div', 't', 'Free check in 60 seconds · no sign-up', dom, `font:500 ${pick(28, 32, 28)}px var(--font);color:var(--muted);white-space:nowrap`);
+const endSub = el('div', 't', 'Free check in about a minute · no sign-up', dom, `font:500 ${pick(28, 32, 28)}px var(--font);color:var(--muted);white-space:nowrap`);
 const fine = el('div', 't', 'Example data. Independent tool, not affiliated with any AI provider.', dom, `font:500 ${pick(19, 22, 18)}px var(--mono);color:var(--faint);white-space:nowrap`);
 
 /* ===================== headlines over the product ===================== */
@@ -383,7 +383,7 @@ const HEADS = [
   ...(HAS('vo6') ? [[T6, tPlan, 'A ranked fix plan:|<em>start here this week.</em>'], [tPlan, tRerun, 'Pages and pitches,|<em>drafted for you.</em>'], [tRerun, PLAN_END, 'Then a re-run:|<em>before → after.</em>']] : []),
   ...(HAS('vo7') ? [[T7, tOne, 'Every number links|to <em>the raw answer.</em>'], [tOne, T8, 'One payment.|<em>No subscription.</em>']] : []),
   ...(V8C ? [[T8, tThe, 'Early buyers|<em>pay less.</em>'], [tThe, tSo, 'The price goes up|<em>+$30 every 10 sales.</em>']] : []),
-  [tHome, HAS('vo9') ? tHold : WIN_OUT, 'Free check in|<em>60 seconds.</em>'],
+  [tHome, HAS('vo9') ? tHold : WIN_OUT, 'Free check in|<em>about a minute.</em>'],
   ...(HAS('vo9') ? [[tHold, WIN_OUT, 'With your email,|<em>price held 48 hours.</em>']] : []),
 ];
 
@@ -578,7 +578,7 @@ function render(t) {
 
   // ---- S9: end card (each element lands on its word)
   // with the sign-off the logo lands as the window leaves (just after "WhyThem."), the line on "See"; the 15 s cut
-  // has no sign-off line: the card builds right after the running check, during "It takes 60 seconds"
+  // has no sign-off line: the card builds right after the running check, during "It takes about a minute"
   const eT = HAS('vo9') ? [WIN_OUT + 0.1, wd('vo9', 'See', 1) - 0.05, wd('vo9', 'what', 1) - 0.1, wd('vo9', 'fix', 1), END('vo9') - 0.2]
     : [0, .14, .34, .5, .66].map(d => WIN_OUT + 0.2 + d);
   const ep = i => range(t, eT[i], eT[i] + .55);

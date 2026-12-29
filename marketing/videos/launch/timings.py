@@ -11,7 +11,7 @@ Each timeline gets its own entry:
   evergreen                   the full film; the price beat is vo8c ("Early buyers pay less. The price goes up every
                               ten sales… so start with a free check today."): it names no price, so it never goes stale
   cut30_evergreen             ~31 s cut-down: vo1, vo5, vo6, vo8c, vo9
-  cut15                       ~16 s cut-down: vo1, vo5, vo8b ("Start with a free check. It takes 60 seconds."), end card
+  cut15                       ~16 s cut-down: vo1, vo5, vo8b ("Start with a free check. It takes about a minute."), end card
 (The old "launch" timelines quoted a dated launch price (vo8a) and were retired with the slot pricing.)
 Every timeline also carries "caps": short 2-6 word phrase chunks with word timings, for burned-in captions
 (the film's ?captions=1 mode). Re-running is deterministic.
@@ -23,16 +23,18 @@ TEMPO = 1.04          # 4% faster delivery: keeps the film near a minute without
 START = 0.5           # music intro before the first word
 GAP = 0.3             # pause between lines
 END_HOLD = 1.9        # end card hold after the last word
+HOLD_RUN = 0.5        # the running check after the free-check press (films with the sign-off)
+HOLD_READ = 2.6       # the price-hold result, alone on screen before the sign-off starts
 TEXT = {
     "vo1": "Your buyers have stopped Googling. They ask AI who to buy.",
     "vo2": "In fact, 51% of B2B software buyers now start their research in an AI chatbot more often than in Google. So when they ask… is your company on the list?",
     "vo3": "And one screenshot won't tell you. Ask again… and you get a different answer.",
     "vo4": "WhyThem asks the questions your buyers ask, many times, across ChatGPT, Gemini, Perplexity, Claude, and Google's AI Overviews.",
     "vo5": "You see who AI recommends instead of you, how often, and the exact pages it reads before it decides.",
-    "vo6": "Then you get a ranked fix plan, drafted pages and pitches… and a re-run to prove it worked.",
+    "vo6": "Then you get a ranked fix plan, drafted pages and pitches… and a re-run to see what changed.",
     "vo7": "Every number links to the raw answer behind it. One payment. No subscription.",
     "vo8c": "Early buyers pay less. The price goes up every ten sales… so start with a free check today.",
-    "vo8b": "Start with a free check. It takes 60 seconds.",
+    "vo8b": "Start with a free check. It takes about a minute.",
     "vo9": "WhyThem. See who AI recommends instead of you… and what to fix.",
 }
 VARIANTS = {
@@ -41,8 +43,8 @@ VARIANTS = {
     "cut15": ["vo1", "vo5", "vo8b"],
 }
 # The 15 s cut has no sign-off line: after the press the running check shows, then the end card comes up over
-# "It takes 60 seconds" and holds a beat.
-HOLD = {"cut15": 1.3}
+# "It takes about a minute" and holds a beat.
+HOLD = {"cut15": 1.9}
 # Sidecar caption files (next to the videos), per timeline.
 SIDECAR = {"evergreen": "whythem-launch-film-evergreen", "cut30_evergreen": "whythem-cut30-evergreen", "cut15": "whythem-cut15"}
 
@@ -53,7 +55,9 @@ def duration(path):
 
 words = json.load(open(os.path.join(HERE, "audio", "words.json")))
 # vo8c came later, with its own word file ([{text, start, end}]); "sales..." is written with the ellipsis the rest use.
-words["vo8c"] = [[w["text"].replace("...", "…"), w["start"], w["end"]] for w in json.load(open(os.path.join(HERE, "audio", "vo8c.words.json")))]
+# vo6 and vo8b were re-recorded later ("…a re-run to see what changed.", "It takes about a minute.") in the same voice.
+for _vid in ("vo8c", "vo6", "vo8b"):
+    words[_vid] = [[w["text"].replace("...", "…"), w["start"], w["end"]] for w in json.load(open(os.path.join(HERE, "audio", f"{_vid}.words.json")))]
 
 
 def build(ids, end_hold=END_HOLD):
@@ -61,6 +65,11 @@ def build(ids, end_hold=END_HOLD):
     for i, vid in enumerate(ids):
         if i:
             t += GAP + (0.1 if vid == "vo9" else 0)  # a breath before the sign-off
+        if vid == "vo9" and ids[i - 1] == "vo8c":
+            # After the press on "today": a short look at the check running, then the result's 48-hour price hold has
+            # to sit on screen long enough to read before the sign-off starts (HOLD_RUN + HOLD_READ).
+            today = next(s for w, s, e in lines[-1]["words"] if w.lower().startswith("today"))
+            t = max(t, today + 0.1 + HOLD_RUN + HOLD_READ)
         d = duration(os.path.join(HERE, "audio", f"{vid}.mp3")) / TEMPO
         ws = [[w, round(t + s / TEMPO, 3), round(t + e / TEMPO, 3)] for w, s, e in words[vid]]
         # The scene for a line is keyed by its role, so vo8b/vo8c both drive the "offer" scene.
@@ -99,10 +108,11 @@ for name, ids in VARIANTS.items():
         m["num"] = round(word_start(L["vo7"], "links"), 3)
     if L["vo8"]["id"] == "vo8c":  # "…so start with a free check today.": the press lands on "today"
         m["press"] = round(word_start(L["vo8"], "today") + 0.1, 3)
-    else:  # vo8b, no sign-off: press right after "free check." so the end card can follow during "It takes 60 seconds."
+        m["hold"] = round(m["press"] + HOLD_RUN, 3)  # the result with the price hold (not a click)
+    else:  # vo8b, no sign-off: press right after "free check." so the end card can follow during "It takes about a minute."
         m["press"] = round(word_end(L["vo8"], "check") + 0.15, 3)
     tl["marks"] = m
-    tl["clicks"] = sorted(m.values())
+    tl["clicks"] = sorted(v for k, v in m.items() if k != "hold")
     out[name] = tl
 
 # Words a caption line should not end on: function words, and the adjectives of this script ("a free | check").

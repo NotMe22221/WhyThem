@@ -71,16 +71,16 @@ how often, and the exact pages
 it reads before it decides.
 
 19
-00:00:38,823 --> 00:00:40,803
+00:00:39,023 --> 00:00:40,726
 Then you get a ranked fix plan,
 
 20
-00:00:40,823 --> 00:00:42,803
+00:00:40,746 --> 00:00:42,930
 drafted pages and pitches…
 
 21
-00:00:42,823 --> 00:00:45,050
-and a re-run to prove it worked.
+00:00:42,950 --> 00:00:45,050
+and a re-run to see what changed.
 
 22
 00:00:45,151 --> 00:00:46,208
@@ -111,14 +111,14 @@ The price goes up every ten sales…
 so start with a free check today.
 
 29
-00:00:57,609 --> 00:00:58,836
+00:00:59,807 --> 00:01:01,034
 WhyThem.
 
 30
-00:00:58,917 --> 00:01:01,298
+00:01:01,115 --> 00:01:03,495
 See who AI recommends instead of you…
 
 31
-00:01:01,378 --> 00:01:02,913
+00:01:03,576 --> 00:01:05,111
 and what to fix.
 
