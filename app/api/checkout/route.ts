@@ -21,6 +21,9 @@ import { fulfilWithoutStripe, startDevDfyUpgrade } from "@/lib/fulfill";
 import { FRIEND_COOKIE, friendQuote } from "@/lib/friend-referral";
 import { heldPriceFor, verifiedHold } from "@/lib/price-hold";
 import { rerunCheckout } from "./rerun";
+import { licenseCheckout, runWithLicense } from "./license";
+import { LICENSE_IDS } from "@/lib/pipeline/presets";
+import { clientKey } from "@/lib/guards";
 
 const ReportBody = z.object({
   tier: z.enum(["snapshot", "pro"]),
@@ -40,6 +43,8 @@ const ReportBody = z.object({
   /** The free check this checkout started from: its 48-hour price hold applies (checked here, never trusted). */
   teaserId: z.string().max(64).optional(),
   teaserToken: z.string().max(200).optional(),
+  /** Run this report with a license credit instead of paying (lib/licenses). Never in a URL: posted from the page. */
+  licenseKey: z.string().max(80).optional(),
   prompts: z.array(z.object({ text: z.string().min(5).max(300), intent: z.string() })).min(3).max(60),
   competitors: z.array(z.object({ name: z.string().min(1).max(80), domain: z.string().max(200) })).min(1).max(15),
 });
@@ -55,6 +60,12 @@ const RerunBody = z.object({
   token: z.string().min(10).max(200),
   priceToken: z.string().max(300).optional(),
   credit: z.boolean().optional(),
+});
+/** A report-credit license (lib/licenses): one payment for N reports, never discounted. */
+const LicenseBody = z.object({
+  tier: z.enum(LICENSE_IDS as [string, ...string[]]),
+  email: z.string().email(),
+  priceToken: z.string().max(300).optional(),
 });
 const AgencyBody = z.object({
   tier: z.enum(["agency3", "agency10", "agency25"]),
@@ -79,6 +90,14 @@ export async function POST(req: NextRequest) {
     // (Top-ups for a signed-in agency go through the dashboard's server action, with the agency from the session.)
     const res = await startAgencyCheckout({ tier: p.data.tier, email: p.data.email, agencyDomain: domain, consent: !!p.data.consent, ref });
     return "url" in res ? Response.json({ url: res.url }) : Response.json({ error: res.error, code: res.code, detail: res.detail }, { status: res.status });
+  }
+
+  /* ---------- Report-credit licenses ---------- */
+  if (typeof json?.tier === "string" && json.tier.startsWith("lic_")) {
+    const p = LicenseBody.safeParse(json);
+    if (!p.success) return Response.json({ error: "Enter the email the license key should go to." }, { status: 400 });
+    // No referral `ref`: licenses earn no agency commission.
+    return licenseCheckout({ tier: p.data.tier as (typeof LICENSE_IDS)[number], email: p.data.email, priceToken: p.data.priceToken });
   }
 
   /* ---------- Pro -> Done-for-you upgrade ---------- */
@@ -108,6 +127,11 @@ export async function POST(req: NextRequest) {
   const competitors = p.data.competitors
     .map((c) => ({ key: slugKey(c.name), name: c.name.trim(), domain: normalizeDomain(c.domain) ?? `${slugKey(c.name)}.com` }))
     .filter((c, i, arr) => arr.findIndex((x) => x.key === c.key) === i);
+
+  // Run it with a license credit: no payment, no add-ons, no discounts (the license decides Snapshot or Pro).
+  if (p.data.licenseKey) {
+    return runWithLicense(r, { key: p.data.licenseKey, email: p.data.email, consent: p.data.consent, prompts: p.data.prompts, competitors }, clientKey(req));
+  }
 
   await db.delete(schema.prompts).where(eq(schema.prompts.reportId, r.id));
   await db.insert(schema.prompts).values(prompts.map((x, i) => ({ reportId: r.id, text: x.text.trim(), intent: x.intent, position: i, userEdited: true })));

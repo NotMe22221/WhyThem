@@ -19,6 +19,10 @@ import { upgradableSnapshot, upgradeCreditCents } from "@/lib/upgrade";
 import { dfyBlockMessage, dfyUpgradeFor, dfyUpgradePriceCents, isDfyUpgrade } from "@/lib/dfy-upgrade";
 import { DfyUpgradeCheckout } from "./DfyUpgradeCheckout";
 import { RerunCheckout } from "./RerunCheckout";
+import { LicenseCheckout } from "./LicenseCheckout";
+import { LICENSE_IDS, isLicenseId, type LicenseId } from "@/lib/pipeline/presets";
+import { licenseQuote } from "@/lib/license-pricing";
+import { LADDER, type Slots } from "@/lib/ladder";
 import { checkExtraRerun, extraRerunMessage } from "@/lib/rerun";
 import { TIERS } from "@/lib/pipeline/presets";
 import { customerFor, readyRewards, FRIEND_COOKIE, FRIEND_RE } from "@/lib/friend-referral";
@@ -74,6 +78,9 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
     }
   }
 
+  // A report-credit license: one payment, N reports, never discounted.
+  if (isLicenseId(s("tier"))) return licensePage(s("tier") as LicenseId, slots);
+
   // A $39 re-run of the newest run (linked from the report, the plan and emails), or a free one with a friend reward.
   if (s("tier") === "rerun") return rerunPage(s("rerunOf"), s("rt"), s("credit") === "1", slots.pro.priceCents);
 
@@ -122,6 +129,7 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
       initialDfy={(s("dfy") === "1" || s("tier") === "dfy") && !up}
       initialDomain={saved?.domain ?? s("domain")}
       initialEmail={saved?.email || initialEmail}
+      licenseFromSession={s("license") === "1"}
       initialDraft={saved?.draft}
       teaserId={s("teaser") || undefined}
       teaserToken={s("tt") || undefined}
@@ -135,6 +143,29 @@ async function CheckoutPageInner(props: PageProps<"/checkout">) {
       deal={await getLaunchDeal()}
     />
   );
+}
+
+/** The license checkout: the three licenses priced from the live ladder, each with its tier's signed price. */
+function licensePage(initial: LicenseId, slots: Slots) {
+  const prices = { snapshot: slots.snapshot.priceCents, pro: slots.pro.priceCents };
+  const options = LICENSE_IDS.map((id) => {
+    const q = licenseQuote(id, prices);
+    const t = slots[q.tier];
+    return {
+      id,
+      tier: q.tier,
+      label: q.label,
+      reports: q.reports,
+      priceCents: q.priceCents,
+      perReportCents: q.perReportCents,
+      singleCents: q.singleCents,
+      savingCents: q.savingCents,
+      priceToken: priceToken(q.tier, t.priceCents),
+      slotsLeft: t.left,
+      nextCents: t.nextCents,
+    };
+  });
+  return <LicenseCheckout options={options} initial={initial} step={LADDER.STEP_CENTS} perSlot={LADDER.PER_SLOT} />;
 }
 
 /** The $39 re-run checkout, or a notice saying why this link can't be used (with a link to the right report). */

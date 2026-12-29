@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PricingCards } from "@/components/PricingCards";
+import { LicenseCards, PricingCards } from "@/components/PricingCards";
 import { CompareTable } from "@/components/marketing/CompareTable";
 import { CheckIcon, ChevronDownIcon, RefreshIcon, ShieldIcon, WrenchIcon } from "@/components/ui/icons";
 import { GUARANTEE } from "@/lib/guarantee";
-import { OFFER } from "@/lib/offer-copy";
+import { LICENSE_REFUND_DAYS, OFFER } from "@/lib/offer-copy";
 import { JsonLd } from "@/components/JsonLd";
 import { getLaunchDeal, promo } from "@/lib/promos";
 import { getSlots } from "@/lib/slots";
@@ -23,20 +23,24 @@ export async function generateMetadata(): Promise<Metadata> {
   const s = await getSlots();
   return pageMeta({
     title: `Pricing: one-time AI visibility report from ${dollars(s.snapshot.priceCents)}`,
-    description: `One-time AI search visibility (GEO/AEO) reports: ${priceList(s)}. Free check $0. +$30 after every 10 sales. No subscription, 7-day money-back guarantee.`,
+    description: `One-time AI search visibility (GEO/AEO) reports: ${priceList(s)}. Free check $0. Multi-report licenses. +$30 after every 10 reports sold. No subscription, 7-day money-back guarantee.`,
     path: "/pricing",
   });
 }
 
 const PRICING_FAQ: [string, string][] = [
-  ["Why do prices go up?", "Early-buyer pricing: the Pro Report and done-for-you start low and go up $30 after every 10 paid sales, up to $500; the Snapshot rises with its own sales and always stays at least $30 below the Pro Report. The counter only moves on real paid orders (every one counts, including orders at a held price or with a code), and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
+  ["Why do prices go up?", "Early-buyer pricing: the Pro Report and done-for-you start low and go up $30 after every 10 reports sold, up to $500; the Snapshot rises with its own sales and always stays at least $30 below the Pro Report. The counter only moves on real paid orders (every one counts, including orders at a held price or with a code; a license counts as its number of reports), and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
   [
     "How do price holds and launch codes work?",
-    "Prices rise $30 after every 10 real paid orders; a free check with your email holds that day's Snapshot and Pro prices for you for 48 hours (never extended; if a price rises after it runs out, we may email you once, within two days of the rise, with one more 48-hour hold at the prices from just before it), and a launch code works only until the expiry shown with it and while its uses last, both enforced by Stripe.",
+    "Prices rise $30 after every 10 reports sold in real paid orders; a free check with your email holds that day's Snapshot and Pro prices for you for 48 hours (never extended; if a price rises after it runs out, we may email you once, within two days of the rise, with one more 48-hour hold at the prices from just before it), and a launch code works only until the expiry shown with it and while its uses last, both enforced by Stripe.",
   ],
   ["Is there a subscription?", "No. Every report is a one-time payment. You keep the report, and the Pro Report includes one free re-run between day 7 and day 60 so you can see what changed."],
   ["What's the difference between the Snapshot and the Pro Report?", "The Snapshot asks 30 buyer questions across 5 AI engines and gives you competitor share of voice, the pages AI cites, technical checks and a 30/60/90-day plan. The Pro Report asks 50 questions, with ChatGPT, Gemini and Perplexity answering each one 3 times, adds live web-search answers, an outreach list of the pages to get onto with drafted pitches, a fact-check of what AI says about you, a fix kit and a free re-run."],
   ["Can I check again after my re-run?", "Yes. From 7 days after any paid report or re-run, you can run it again for $39: the same questions and competitors, compared with your newest run, with clear changes marked apart from normal variation. You can also get one free by giving a friend 20% off their first report."],
+  [
+    "What is a license?",
+    `One payment for several reports: a Pro license with 5 reports (priced at 4 Pro Reports), a Pro license with 20 reports (priced at 15) or a Snapshot license with 10 reports (priced at 8). The price follows today's early-buyer price, so buying a license locks it in for every report on it. You get a key that never expires while WhyThem operates and works on any website; share it with your team or a client. Licenses can't be combined with codes, friend discounts or price holds, and unused reports are refundable within ${LICENSE_REFUND_DAYS} days of purchase (reports already run aren't, so the 7-day guarantee for single reports doesn't apply to them).`,
+  ],
   ["Can I upgrade from the Snapshot to Pro later?", "Yes. What you paid for the Snapshot counts toward the Pro Report for the same company."],
   ["What if the report isn't useful?", "Email us within 7 days of purchase for a full refund, no questions asked."],
   ["Who's behind WhyThem?", whoAnswer()],
@@ -82,7 +86,7 @@ async function AnswerFirst() {
       </p>
       <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-muted">
         <strong className="font-medium text-foreground">Early-buyer pricing.</strong> Prices start low and go up $
-        {LADDER.STEP_CENTS / 100} after every {LADDER.PER_SLOT} paid sales of that report, up to ${LADDER.MAX_CENTS / 100} (the Snapshot always stays at least $30 below the Pro Report). Only real paid orders move the price
+        {LADDER.STEP_CENTS / 100} after every {LADDER.PER_SLOT} reports sold of that kind, up to ${LADDER.MAX_CENTS / 100} (the Snapshot always stays at least $30 below the Pro Report). Only real paid orders move the price
         {pro ? ` (Pro Report: ${pro})` : ""}. You pay the price shown when you check out.
       </p>
     </>
@@ -119,6 +123,10 @@ export default function Pricing() {
       <div className="mt-8">
         <h2 className="sr-only">Plans</h2>
         <PricingCards />
+      </div>
+
+      <div className="mt-10">
+        <LicenseCards />
       </div>
 
       <section className="mt-24" aria-labelledby="compare-h">

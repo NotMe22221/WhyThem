@@ -50,6 +50,13 @@
       "when": 1798151974818,
       "tag": "0006_friend_referrals",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798564440230,
+      "tag": "0007_licenses",
+      "breakpoints": true
     }
   ]
 }

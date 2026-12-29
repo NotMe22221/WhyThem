@@ -11,6 +11,8 @@ import { hashToken } from "@/lib/session";
 import { recordReferral, syncReferral } from "@/lib/referrals";
 import { refreshSlots } from "@/lib/slots";
 import { recordFriendReward, referHrefFor, rewardEmail, voidFriendRewards } from "@/lib/friend-referral";
+import { LicenseKeyTaken, emailLicenseKey, generateLicenseKey, issueLicense, openKey, sealKey, syncLicenseCredits } from "@/lib/licenses";
+import { isLicenseId } from "@/lib/pipeline/presets";
 import {
   CLAIMABLE_STATUSES,
   REVENUE_STATUSES,
@@ -59,6 +61,14 @@ type Meta = OrderMoneyMeta & {
   /** Friend referral: the referrer's code and the discount given (20% of the base price). */
   friendRef?: string;
   friendDiscountCents?: number;
+  /** License purchase (tier lic_*): the key, sealed (lib/licenses sealKey) until it has been shown once AND emailed. */
+  licenseSealed?: string;
+  licenseRevealedAt?: string;
+  /** Hash of the reveal token in the success URL (only that page can reveal the key). */
+  licenseRevealHash?: string;
+  licenseEmailedAt?: string;
+  /** Report run with a license credit ($0, tier license_run): the license it spent. */
+  licenseId?: string;
 };
 type EarlyDispute = { id: string; status: string; amount: number; pi: string; fees: number[] };
 const metaOf = (o: { metadata: unknown }) => (o.metadata ?? {}) as Meta;
@@ -260,6 +270,8 @@ async function fulfilOrder(orderId: string, ctx: { email: string; session?: Stri
   try {
     if (isAgencyTier(order.tier)) {
       await fulfillAgency(order.id, { email: ctx.email, agencyDomain: metaOf(order).agencyDomain ?? "", customerId: order.customerId ?? undefined });
+    } else if (isLicenseId(order.tier)) {
+      await deliverLicense(order.id, ctx.email);
     } else if (order.reportId && !metaOf(order).dfyFor) {
       await queuePaidReport(order, ctx.email);
     }
@@ -267,11 +279,13 @@ async function fulfilOrder(orderId: string, ctx: { email: string; session?: Stri
     // Friend referral: the referrer's free re-run, pending until the friend is past the refund window.
     await rewardReferrer(order.id, ctx.email).catch((e) => console.error("[friend referral]", e));
     // After fulfilment, so an agency's own top-up already carries its agencyId and earns no commission (CODE-12).
+    // Licenses never earn commission (terms): they're priced at the margin floor per report, with nothing to give away.
     const [fresh] = await db.select().from(O).where(eq(O.id, order.id));
-    if (fresh) await recordReferral(fresh, ctx.email).catch((e) => console.error("[referral]", e));
+    if (fresh && !isLicenseId(fresh.tier)) await recordReferral(fresh, ctx.email).catch((e) => console.error("[referral]", e));
     // A partial refund recorded before fulfilment (out-of-order events) had no credits or commission to adjust yet:
     // bring both in line with it now that they exist.
     await syncAgencyCredits(order.id);
+    await syncLicense(order.id);
     await syncReferral(order.id).catch((e) => console.error("[referral]", e));
     await db
       .update(O)
@@ -342,17 +356,90 @@ async function rewardReferrer(orderId: string, buyerEmail: string) {
 }
 
 /**
- * Orders that are fulfilled without a Stripe payment: local development (dev_unpaid, never counted) and a free re-run
- * paid with a friend-referral reward ($0, metadata.rewardId). Queues the report exactly as a paid webhook would.
+ * Orders that are fulfilled without a Stripe payment: local development (dev_unpaid, never counted), a free re-run
+ * paid with a friend-referral reward ($0, metadata.rewardId) and a report run with a license credit ($0, test mode,
+ * tier license_run, metadata.licenseId). Queues the report exactly as a paid webhook would. A dev_unpaid license
+ * purchase issues its license (local development only: production always has Stripe).
  */
 export async function fulfilWithoutStripe(orderId: string, email: string) {
   const db = await getDb();
   const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+  if (order && isLicenseId(order.tier) && order.status === "dev_unpaid") return deliverLicense(order.id, email);
   if (!order?.reportId) return;
-  const free = order.tier === "rerun" && order.amountCents === 0 && !!metaOf(order).rewardId && order.status === "paid";
+  const free =
+    order.amountCents === 0 &&
+    order.status === "paid" &&
+    ((order.tier === "rerun" && !!metaOf(order).rewardId) || (order.tier === LICENSE_RUN_TIER && !!metaOf(order).licenseId && !order.livemode));
   if (order.status !== "dev_unpaid" && !free) return;
   await queuePaidReport(order, email);
   if (order.status === "dev_unpaid") await rewardReferrer(order.id, email).catch((e) => console.error("[friend referral]", e));
+}
+
+/** The order tier of a report run with a license credit: $0, livemode false, so never revenue or a ladder sale. */
+export const LICENSE_RUN_TIER = "license_run";
+
+/**
+ * Issue the license a license order paid for and email its key, each exactly once and safe to retry after a crash:
+ * the key is generated once and kept sealed on the order (so a retry issues and emails the SAME key), the license is
+ * unique per order, and the email is marked sent (a failed one alerts the owner). The sealed key is deleted once it has
+ * been both shown on the success page and emailed (lib/licenses dropSealedWhenDelivered).
+ */
+async function deliverLicense(orderId: string, email: string) {
+  const db = await getDb();
+  const O = schema.orders;
+  const [order] = await db.select().from(O).where(eq(O.id, orderId));
+  if (!order || !isLicenseId(order.tier)) return;
+  const meta = metaOf(order);
+  let key = openKey(meta.licenseSealed);
+  if (!key) {
+    key = generateLicenseKey();
+    const sealed = sealKey(key);
+    if (sealed) {
+      // Only one delivery seals a key; a concurrent one adopts it.
+      const won = await db
+        .update(O)
+        .set({ metadata: mergeMeta({ licenseSealed: sealed }) })
+        .where(and(eq(O.id, orderId), sql`${O.metadata}->>'licenseSealed' is null`))
+        .returning({ id: O.id });
+      if (!won.length) {
+        const [now] = await db.select().from(O).where(eq(O.id, orderId));
+        key = openKey(metaOf(now ?? order).licenseSealed) ?? key;
+      }
+    }
+  }
+  let res;
+  try {
+    res = await issueLicense(order, email || meta.email || "", key);
+  } catch (e) {
+    if (e instanceof LicenseKeyTaken) {
+      // Pick a new key on the retry (Stripe retries on our 500).
+      await db.update(O).set({ metadata: sql`coalesce(${O.metadata}, '{}'::jsonb) - 'licenseSealed'` }).where(eq(O.id, orderId));
+    }
+    throw e;
+  }
+  if (!res) return;
+  const to = email || meta.email || "";
+  // The email carries the key: only when this is the key the license was issued with (a fresh issue, or a retry that
+  // still has the sealed key and finds the license it created), and only once.
+  const keyMatches = res.created || (!!meta.licenseSealed && res.license.keyLast4 === key.slice(-4));
+  // A failed send alerts the owner and keeps the sealed key, so it can be resent from /license/admin.
+  if (keyMatches && !meta.licenseEmailedAt) await emailLicenseKey(order, to, key);
+  else if (!meta.licenseEmailedAt) {
+    // The key the license was issued with is gone (no sealed copy left to email): only a replacement key can help.
+    await sendAdminAlert(
+      `License key could not be emailed: order ${order.id}`,
+      `The license for order ${order.id} (${order.tier}, key ending ${res.license.keyLast4}) was issued, but its key was never emailed and no copy is kept. Issue a replacement key from ${appUrl}/license/admin.`,
+    ).catch((e) => console.error("[license alert]", e));
+  }
+  if (res.created) await track("license_issued", { tier: order.tier, livemode: order.livemode });
+}
+
+/** Keep a license in line with its order's refunds and disputes (lib/licenses syncLicenseCredits). */
+async function syncLicense(orderId: string) {
+  const db = await getDb();
+  const [o] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId));
+  if (!o || !isLicenseId(o.tier) || !(REVENUE_STATUSES as readonly string[]).includes(o.status)) return;
+  await syncLicenseCredits(o, disputeTakesMoney(metaOf(o).dispute?.status));
 }
 
 /** Done-for-you orders in these states hold the work for their report (a full refund or a failed payment frees it). */
@@ -596,6 +683,7 @@ async function applyRefund(orderId: string, amountRefunded: number, chargeAmount
     })
     .where(and(eq(O.id, orderId), inArray(O.status, [...REVENUE_STATUSES])));
   await syncAgencyCredits(orderId);
+  await syncLicense(orderId);
   await syncReferral(orderId).catch((e) => console.error("[referral]", e));
   await voidFriendRewards(orderId).catch((e) => console.error("[friend referral]", e));
   refreshSlots();
@@ -676,6 +764,7 @@ export async function onDispute(s: Stripe | null, dispute: Stripe.Dispute) {
     .set({ status: newStatus, metadata: mergeMeta({ dispute: next }) })
     .where(eq(schema.orders.id, order.id));
   await syncAgencyCredits(order.id);
+  await syncLicense(order.id);
   await syncReferral(order.id).catch((e) => console.error("[referral]", e));
   await voidFriendRewards(order.id).catch((e) => console.error("[friend referral]", e));
   refreshSlots();
@@ -685,7 +774,11 @@ export async function onDispute(s: Stripe | null, dispute: Stripe.Dispute) {
     await sendAdminAlert(
       `Dispute ${status}: order ${order.id}`,
       `Stripe dispute ${dispute.id} on order ${order.id} (${order.tier}, $${(order.amountCents / 100).toFixed(2)}) is now "${status}".${
-        status === "won" && isAgencyTier(order.tier) ? "\n\nFrozen agency credits are NOT given back automatically (some may have been used); restore them by hand if the agency should keep them." : ""
+        status === "won" && isAgencyTier(order.tier)
+          ? "\n\nFrozen agency credits are NOT given back automatically (some may have been used); restore them by hand if the agency should keep them."
+          : status === "won" && isLicenseId(order.tier)
+            ? "\n\nThe license was voided while disputed and is NOT reactivated automatically: set licenses.status back to 'active' and its remaining reports by hand if the buyer should keep it."
+            : ""
       }\n\nAdmin: ${appUrl}/admin`,
     ).catch((e) => console.error("[dispute alert]", e));
   }

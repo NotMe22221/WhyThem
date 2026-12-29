@@ -276,3 +276,37 @@ export const referralRewards = pgTable(
     uniqueIndex("referral_rewards_redeemed_report_uq").on(t.redeemedReportId).where(sql`${t.redeemedReportId} is not null`),
   ],
 );
+
+/**
+ * Report-credit licenses (lib/licenses): one payment for N reports of one tier, redeemable any time on any website
+ * with a key (WTL-XXXX-XXXX-XXXX-XXXX). Only the key's SHA-256 and its last 4 characters are stored; the full key is shown
+ * once and emailed. `order_id` is the purchase (unique, so a repeated webhook issues one license). status: active | void.
+ * `removed` = unused reports taken back by partial refunds (a delta target, so repeated refund events never take twice).
+ */
+export const licenses = pgTable("licenses", {
+  id: id(),
+  keyHash: text("key_hash").notNull().unique(),
+  keyLast4: text("key_last4").notNull(),
+  tier: text("tier").notNull(), // snapshot | pro
+  total: integer("total").notNull(),
+  remaining: integer("remaining").notNull(),
+  removed: integer("removed").notNull().default(0),
+  email: text("email"),
+  orderId: uuid("order_id").notNull().unique(),
+  status: text("status").notNull().default("active"),
+  note: text("note"),
+  createdAt: createdAt(),
+});
+
+/** One row per report run with a license credit. report_id is unique: one report never spends two credits. */
+export const licenseRedemptions = pgTable(
+  "license_redemptions",
+  {
+    id: id(),
+    licenseId: uuid("license_id").notNull(),
+    reportId: uuid("report_id").notNull().unique(),
+    email: text("email"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("license_redemptions_license_idx").on(t.licenseId, t.createdAt)],
+);

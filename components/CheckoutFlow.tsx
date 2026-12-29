@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GUARANTEE } from "@/lib/guarantee";
 import { IconCheck, IconChevron, IconClock, IconLock, IconPlus, IconX } from "@/components/app/icons";
 import { IntentTag, Spinner, Stepper } from "@/components/app/checkout-parts";
-import { OFFER } from "@/lib/offer-copy";
+import { LICENSE_SESSION_KEY, OFFER } from "@/lib/offer-copy";
 import { dollars, type LadderView } from "@/lib/ladder";
 import { LadderTrack } from "@/components/LadderTrack";
 import { HoldNotice, type HoldInfo } from "@/components/HoldNotice";
@@ -25,6 +25,8 @@ type Draft = {
   competitors: { name: string; domain: string }[];
   prompts: Prompt[];
 };
+/** A license key checked by the server (POST /api/license/lookup): this report runs on one of its credits. */
+type AppliedLicense = { key: string; tier: Tier; remaining: number; total: number };
 /** Prompts carry a stable key so editing or removing one never moves focus or text to another row. */
 type Row = Prompt & { k: number };
 
@@ -85,6 +87,8 @@ export function CheckoutFlow(props: {
   graceMinutes?: number | null;
   /** The Product Hunt launch deal, only while Stripe accepts the code (lib/promos.ts getLaunchDeal). */
   deal?: LaunchDeal | null;
+  /** Came from /license ("Run a report with this license"): the key waits in sessionStorage, never in the URL. */
+  licenseFromSession?: boolean;
 }) {
   const [tier, setTier] = useState<Tier>(props.initialTier);
   const [domain, setDomain] = useState(props.initialDomain);
@@ -108,6 +112,57 @@ export function CheckoutFlow(props: {
   const autoStarted = useRef(false);
   const now = useClock();
   const draftCtrl = useRef<AbortController | null>(null);
+  // Report-credit license (lib/licenses): applied only once the server has checked the key.
+  const [license, setLicense] = useState<AppliedLicense | null>(null);
+  const [licOpen, setLicOpen] = useState(false);
+  const [licKey, setLicKey] = useState("");
+  const [licBusy, setLicBusy] = useState(false);
+  const [licError, setLicError] = useState<string | null>(null);
+  const [licNote, setLicNote] = useState<string | null>(null);
+
+  /** Check a key with the server and, if it has reports left, run this report on it (its tier decides the report). */
+  async function applyLicense(raw: string) {
+    if (licBusy) return;
+    setLicBusy(true);
+    setLicError(null);
+    setLicNote(null);
+    const res = await fetch("/api/license/lookup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: raw }) }).catch(() => null);
+    const data = res ? await res.json().catch(() => null) : null;
+    setLicBusy(false);
+    if (!res || !data) return setLicError("We couldn't check the key. Please try again.");
+    if (!res.ok) return setLicError(data.error ?? "That key didn't work.");
+    const v = data.license as { tier: Tier; remaining: number; total: number; status: string };
+    if (v.status !== "active") return setLicError("This license is no longer active (it was refunded).");
+    if (v.remaining <= 0) return setLicError("There are no reports left on this license.");
+    if (v.tier !== tier) setLicNote(`This is a ${v.tier === "pro" ? "Pro" : "Snapshot"} license, so this report is a ${v.tier === "pro" ? "Pro Report" : "Snapshot"} (${props.maxPrompts[v.tier]} questions).`);
+    setTier(v.tier);
+    setDfy(false);
+    setRerun(false);
+    setLicKey(data.key);
+    setLicOpen(true);
+    setLicense({ key: data.key, tier: v.tier, remaining: v.remaining, total: v.total });
+  }
+  function removeLicense() {
+    setLicense(null);
+    setLicNote(null);
+    setLicOpen(false);
+    try {
+      sessionStorage.removeItem(LICENSE_SESSION_KEY);
+    } catch {}
+  }
+  // Arriving from /license: pick the key up from this tab's sessionStorage.
+  useEffect(() => {
+    if (!props.licenseFromSession) return;
+    let k: string | null = null;
+    try {
+      k = sessionStorage.getItem(LICENSE_SESSION_KEY);
+    } catch {}
+    if (!k) return;
+    const key = k;
+    const t = setTimeout(() => void applyLicense(key), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -144,7 +199,7 @@ export function CheckoutFlow(props: {
   const quoteTier = tier;
   const quoteDfy = dfy && tier === "pro" && !props.upgrade;
   const quoteKey = `${email.trim().toLowerCase()}|${quoteTier}|${quoteDfy ? 1 : 0}|${draft?.id ?? ""}`;
-  const quotable = !!props.friendInvite && !!draft && !props.upgrade && !quoteDfy && EMAIL_RE.test(email.trim());
+  const quotable = !!props.friendInvite && !!draft && !props.upgrade && !quoteDfy && !license && EMAIL_RE.test(email.trim());
   const quoting = quotable && friend?.key !== quoteKey;
   useEffect(() => {
     if (!quotable || !draft) return;
@@ -216,7 +271,7 @@ export function CheckoutFlow(props: {
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft || busy || quoting) return; // wait for the friend-discount quote, so the total shown is the total charged
+    if (!draft || busy || (quoting && !license)) return; // wait for the friend-discount quote, so the total shown is the total charged
     setBusy("pay");
     setError(null);
     try {
@@ -229,8 +284,10 @@ export function CheckoutFlow(props: {
           token: draft.token,
           email,
           consent,
-          dfy: dfy && tier === "pro" && !props.upgrade,
-          rerun: rerun && tier === "snapshot",
+          dfy: dfy && tier === "pro" && !props.upgrade && !license,
+          rerun: rerun && tier === "snapshot" && !license,
+          // Run it with a license credit instead of paying: the server checks and spends the credit.
+          ...(license ? { licenseKey: license.key } : {}),
           upgradeFrom: props.upgrade?.id,
           upgradeToken: props.upgrade?.token,
           // Proof of the price this page showed: if the slot price moved up meanwhile, the server honours it for a short while.
@@ -252,7 +309,17 @@ export function CheckoutFlow(props: {
         // Show the total the server will charge (with or without the friend discount); the buyer presses Pay again.
         setFriend({ key: quoteKey, discountCents: typeof data.friend.discountCents === "number" ? data.friend.discountCents : null, note: data.friend.note ?? null });
       }
+      if (license && ["license_used", "license_void", "license_unknown", "license_invalid"].includes(data?.code)) {
+        setLicense(null);
+        setLicOpen(true);
+        setLicError(data.error);
+      }
       if (!res.ok || !data.url) throw new Error(`${data.error ?? "Couldn't start checkout."}${data.detail ? ` (Stripe says: ${data.detail})` : ""}`);
+      if (license) {
+        try {
+          sessionStorage.removeItem(LICENSE_SESSION_KEY);
+        } catch {}
+      }
       window.location.assign(data.url);
     } catch (err) {
       setError((err as Error).message);
@@ -284,13 +351,15 @@ export function CheckoutFlow(props: {
   const priceOf = (t: Tier) => heldFor(t) ?? props.prices[t];
   const PRICE: Record<Tier, number> = { snapshot: priceOf("snapshot") / 100, pro: priceOf("pro") / 100 };
   const credit = props.upgrade && tier === "pro" ? props.upgrade.creditCents / 100 : 0;
-  const withDfy = dfy && tier === "pro" && !props.upgrade;
+  const withDfy = dfy && tier === "pro" && !props.upgrade && !license;
   const dfyPrice = props.prices.dfy / 100;
   const friendCents = !withDfy && !props.upgrade && friend?.key === quoteKey && friend.discountCents ? friend.discountCents : 0;
-  const totalCents = withDfy ? props.prices.dfy : priceOf(tier) - friendCents + (rerun && tier === "snapshot" ? 3900 : 0) - Math.round(credit * 100);
+  const totalCents = license ? 0 : withDfy ? props.prices.dfy : priceOf(tier) - friendCents + (rerun && tier === "snapshot" ? 3900 : 0) - Math.round(credit * 100);
   const total = dollars(totalCents).slice(1);
   const product = withDfy ? "Done-for-you" : props.upgrade ? "Pro Report upgrade" : tier === "pro" ? "Pro Report" : "Snapshot";
-  const canChooseTier = !props.upgrade && !withDfy;
+
+  const canChooseTier = !props.upgrade && !withDfy && !license;
+  const licenseLine = license ? `${license.tier === "pro" ? "Pro" : "Snapshot"} license: ${license.remaining} of ${license.total} reports left, this one uses 1` : null;
   const busyAttr = (on: boolean) => ({ "aria-disabled": on || undefined });
 
   const tierPicker = (compact: boolean) => (
@@ -338,7 +407,9 @@ export function CheckoutFlow(props: {
                 <span className="font-medium text-foreground">Your ${props.upgrade.creditCents / 100} Snapshot payment counts toward Pro.</span> Same competitors, {OFFER.proShort}.
               </p>
             ) : (
-              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">Pick a report, tell us your site, then check the questions we&apos;ll ask AI before you pay.</p>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">
+                {license ? "Tell us the website, then check the questions we'll ask AI before the report runs on your license." : "Pick a report, tell us your site, then check the questions we'll ask AI before you pay."}
+              </p>
             )}
 
             {canChooseTier && !auto && <div className="mt-6 max-w-md">{tierPicker(false)}</div>}
@@ -410,7 +481,9 @@ export function CheckoutFlow(props: {
                     ? "We're reading your site and drafting your buyers' questions. This takes about 30 seconds."
                     : withDfy
                       ? `Next: confirm your questions and competitors, then pay $${dfyPrice}.`
-                      : "Next, you'll review the questions and competitors we'll test before paying."}
+                      : license
+                        ? "Next, you'll review the questions and competitors we'll test before the report runs."
+                        : "Next, you'll review the questions and competitors we'll test before paying."}
                 </p>
               </div>
             </form>
@@ -422,18 +495,26 @@ export function CheckoutFlow(props: {
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-base font-semibold">{withDfy ? "Done-for-you" : props.upgrade ? "Pro Report" : tier === "pro" ? "Pro Report" : "Snapshot"}</h2>
                 <p className="font-semibold tabular-nums">
-                  {withDfy ? `$${dfyPrice}` : props.upgrade ? `$${PRICE.pro - credit}` : `$${PRICE[tier]}`}
+                  {license ? "1 report" : withDfy ? `$${dfyPrice}` : props.upgrade ? `$${PRICE.pro - credit}` : `$${PRICE[tier]}`}
                   {!withDfy && props.upgrade && credit > 0 && <span className="ml-1.5 text-sm font-normal text-muted line-through">${PRICE.pro}</span>}
                 </p>
               </div>
               {(() => {
-                const note = withDfy ? props.slotNotes?.dfy : props.upgrade ? null : props.slotNotes?.[tier];
+                const note = license ? null : withDfy ? props.slotNotes?.dfy : props.upgrade ? null : props.slotNotes?.[tier];
                 return note ? <p className="mt-0.5 text-xs font-medium text-accent">{note}. The price is set when you pay.</p> : null;
               })()}
               {withDfy && <p className="mt-0.5 text-sm text-muted">Pro Report included · delivered within 7 days</p>}
-              {hold && holdSite && !withDfy && <HoldNotice hold={hold} note={false} className="mt-3" />}
-              <DealBanner deal={props.deal ?? null} className="mt-3" />
-              {props.friendInvite && !withDfy && !props.upgrade && (
+              {license ? (
+                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-900">
+                  <span className="font-medium">Using your license: no payment.</span> {licenseLine}.
+                </p>
+              ) : (
+                <>
+                  {hold && holdSite && !withDfy && <HoldNotice hold={hold} note={false} className="mt-3" />}
+                  <DealBanner deal={props.deal ?? null} className="mt-3" />
+                </>
+              )}
+              {props.friendInvite && !withDfy && !props.upgrade && !license && (
                 <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-900">
                   You were invited by a friend: 20% off your first Snapshot or Pro Report, shown on the next step.
                 </p>
@@ -447,7 +528,7 @@ export function CheckoutFlow(props: {
                 ))}
               </ul>
               <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-muted">
-                One-time payment, no subscription. {withDfy ? GUARANTEE.dfy : GUARANTEE.long}
+                {license ? "Paid with one report from your license." : <>One-time payment, no subscription. {withDfy ? GUARANTEE.dfy : GUARANTEE.long}</>}
               </p>
               {withDfy && !props.upgrade && (
                 <button type="button" className="btn-link mt-4 min-h-11 text-sm" onClick={() => setDfy(false)}>
@@ -465,9 +546,9 @@ export function CheckoutFlow(props: {
   // The price right now: a held price (with its real expiry), or the early-buyer ladder with the real counts. When the
   // last few slots at this price are going, say so, and say exactly how long this page's price is honoured
   // (PRICE_GRACE_MS, see lib/money.ts and lib/price-token.ts).
-  const ladder = props.upgrade ? null : props.ladders?.[withDfy ? "dfy" : tier];
+  const ladder = props.upgrade || license ? null : props.ladders?.[withDfy ? "dfy" : tier];
   const fewLeft = !!ladder && ladder.left != null && ladder.left <= 3 && !!props.graceMinutes;
-  const priceNow = props.upgrade ? null : !withDfy && hold && holdSite ? (
+  const priceNow = props.upgrade || license ? null : !withDfy && hold && holdSite ? (
     <HoldNotice hold={hold} note={false} className="mt-4" />
   ) : ladder ? (
     <div className="mt-4 rounded-lg border border-line px-3 pt-2.5 pb-3">
@@ -490,7 +571,15 @@ export function CheckoutFlow(props: {
     }, {}),
   );
   const tooShort = (p: Row) => p.text.trim().length > 0 && p.text.trim().length < 5;
-  const payLabel = busy === "pay" ? "Starting secure checkout…" : quoting ? "Checking your friend discount…" : `Pay $${total} and run my report`;
+  const payLabel = license
+    ? busy === "pay"
+      ? "Starting your report…"
+      : "Run my report with the license"
+    : busy === "pay"
+      ? "Starting secure checkout…"
+      : quoting
+        ? "Checking your friend discount…"
+        : `Pay $${total} and run my report`;
 
   return (
     <div className="mx-auto max-w-6xl px-5 pb-32 pt-8 sm:pt-12 lg:pb-16">
@@ -501,7 +590,7 @@ export function CheckoutFlow(props: {
           </div>
           <div>
             <h1 ref={headingRef} tabIndex={-1} className="scroll-mt-24 text-3xl font-semibold tracking-tight text-balance outline-none sm:text-4xl">
-              {withDfy ? "Done-for-you: review and pay" : "Review and pay"}
+              {withDfy ? "Done-for-you: review and pay" : license ? "Review and run" : "Review and pay"}
             </h1>
             <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted">
               {withDfy && <span className="font-medium text-foreground">${dfyPrice} total, Pro Report included. </span>}
@@ -680,7 +769,13 @@ export function CheckoutFlow(props: {
             {canChooseTier && <div className="mt-4">{tierPicker(true)}</div>}
             {priceNow}
 
-            <div className="mt-4 space-y-3 text-sm">
+            {licenseLine && (
+              <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm leading-relaxed text-emerald-900">
+                <span className="font-medium">Paid with your license.</span> {licenseLine}.
+              </p>
+            )}
+            {licNote && <p className="mt-2 text-xs leading-relaxed text-muted">{licNote}</p>}
+            <div className={`mt-4 space-y-3 text-sm ${license ? "hidden" : ""}`}>
               {tier === "snapshot" ? (
                 <label className="flex cursor-pointer items-start gap-3">
                   <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
@@ -726,9 +821,9 @@ export function CheckoutFlow(props: {
                   {product}
                   <span className="block truncate text-xs text-muted">{withDfy ? "Pro Report included" : `${max} questions · ${domain}`}</span>
                 </dt>
-                <dd className="tabular-nums">${withDfy ? dfyPrice : PRICE[tier]}</dd>
+                <dd className="tabular-nums">{license ? "1 license report" : `$${withDfy ? dfyPrice : PRICE[tier]}`}</dd>
               </div>
-              {rerun && tier === "snapshot" && (
+              {rerun && tier === "snapshot" && !license && (
                 <div className="flex justify-between gap-3">
                   <dt>Re-run add-on</dt>
                   <dd className="tabular-nums">+$39</dd>
@@ -752,8 +847,57 @@ export function CheckoutFlow(props: {
               </div>
             </dl>
             {friendCents > 0 && <p className="mt-2 text-xs text-muted">Promo codes can&apos;t be combined with the friend discount.</p>}
-            <DealBanner deal={props.deal ?? null} className="mt-3" />
-            {!friendCents && !quoting && friend?.key === quoteKey && friend.note && <p className="mt-2 text-xs text-muted">{friend.note}</p>}
+            {!license && <DealBanner deal={props.deal ?? null} className="mt-3" />}
+            {!props.upgrade && (
+              <div className="mt-3 text-sm">
+                {license ? (
+                  <button type="button" className="btn-link min-h-11 px-0 text-sm" onClick={removeLicense}>
+                    Pay instead of using the license
+                  </button>
+                ) : !licOpen ? (
+                  <button type="button" className="btn-link min-h-11 px-0 text-sm" aria-expanded={false} aria-controls="co-license" onClick={() => setLicOpen(true)}>
+                    Have a license key?
+                  </button>
+                ) : (
+                  <div id="co-license" className="rounded-lg border border-line p-3">
+                    <label htmlFor="co-license-key" className="field-label">
+                      License key
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="co-license-key"
+                        className="input min-w-0 font-mono text-[15px]"
+                        value={licKey}
+                        onChange={(e) => setLicKey(e.target.value)}
+                        onKeyDown={(e) => {
+                          // Enter applies the key instead of submitting the payment form.
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void applyLicense(licKey);
+                          }
+                        }}
+                        placeholder="WTL-XXXX-XXXX-XXXX-XXXX"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        aria-invalid={!!licError || undefined}
+                        aria-describedby={licError ? "co-license-error" : undefined}
+                      />
+                      <button type="button" className="btn-ghost shrink-0 aria-disabled:opacity-70" aria-disabled={licBusy || undefined} onClick={() => void applyLicense(licKey)}>
+                        {licBusy ? <Spinner /> : null}
+                        Apply
+                      </button>
+                    </div>
+                    {licError && (
+                      <p id="co-license-error" role="alert" className="mt-2 text-xs text-red-800">
+                        {licError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            {!license && !friendCents && !quoting && friend?.key === quoteKey && friend.note && <p className="mt-2 text-xs text-muted">{friend.note}</p>}
 
             <div className="mt-5 space-y-4">
               {editEmail || !email ? (
@@ -783,7 +927,7 @@ export function CheckoutFlow(props: {
                   </p>
                 </div>
               )}
-              <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
+              <label className={`flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted ${license ? "hidden" : ""}`}>
                 <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <span>If I don&apos;t finish, email me a link to my saved checkout, plus one reminder a day later. Unsubscribe in one click.</span>
               </label>
@@ -792,12 +936,24 @@ export function CheckoutFlow(props: {
                   {error}
                 </p>
               )}
-              <button ref={payRef} className="btn-primary w-full aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null || quoting)}>
+              <button ref={payRef} className="btn-primary w-full aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null || (quoting && !license))}>
                 {busy === "pay" && <Spinner />}
                 {payLabel}
               </button>
             </div>
 
+            {license ? (
+              <ul className="mt-5 space-y-2 text-xs leading-relaxed text-muted">
+                <li className="flex gap-2">
+                  <IconCheck className="mt-px h-3.5 w-3.5" />
+                  <span>No payment: this report uses one report from your license. If it can&apos;t start, the report goes back on the license.</span>
+                </li>
+                <li className="flex gap-2">
+                  <IconClock className="mt-px h-3.5 w-3.5" />
+                  <span>You&apos;ll see your report being built live, and we&apos;ll email the link to the address above (usually about 10 minutes).</span>
+                </li>
+              </ul>
+            ) : (
             <ul className="mt-5 space-y-2 text-xs leading-relaxed text-muted">
               <li className="flex gap-2">
                 <IconLock className="mt-px h-3.5 w-3.5" />
@@ -822,6 +978,7 @@ export function CheckoutFlow(props: {
                 <span>After payment you&apos;ll see your report being built live, and we&apos;ll email you the link (usually about 10 minutes).</span>
               </li>
             </ul>
+            )}
           </div>
         </aside>
       </form>
@@ -838,7 +995,7 @@ export function CheckoutFlow(props: {
             </div>
             <button type="submit" form="pay-form" className="btn-primary shrink-0 aria-disabled:cursor-wait aria-disabled:opacity-70" {...busyAttr(busy !== null)}>
               {busy === "pay" ? <Spinner /> : null}
-              {busy === "pay" ? "Starting…" : `Pay $${total}`}
+              {busy === "pay" ? "Starting…" : license ? "Run with license" : `Pay $${total}`}
             </button>
           </div>
         </div>
