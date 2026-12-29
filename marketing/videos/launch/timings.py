@@ -10,8 +10,8 @@ lays the lines out with short gaps, and writes:
 Each timeline gets its own entry:
   evergreen                   the full film; the price beat is vo8c ("Early buyers pay less. The price goes up every
                               ten sales… so start with a free check today."): it names no price, so it never goes stale
-  cut30_evergreen             ~31 s cut-down: vo1, vo5, vo6, vo8c, vo9
-  cut15                       ~16 s cut-down: vo1, vo5, vo8b ("Start with a free check. It takes about a minute."), end card
+  cut30_evergreen             ~34 s cut-down: vo1, vo5, vo6, vo8c, vo9
+  cut15                       ~17 s cut-down: vo1, vo5, vo8b ("Start with a free check. It takes about a minute."), end card
 (The old "launch" timelines quoted a dated launch price (vo8a) and were retired with the slot pricing.)
 Every timeline also carries "caps": short 2-6 word phrase chunks with word timings, for burned-in captions
 (the film's ?captions=1 mode). Re-running is deterministic.
