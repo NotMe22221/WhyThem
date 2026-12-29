@@ -115,7 +115,7 @@ if (EP === 'launch') {
   const tag = el('LAUNCH OFFER', 'abs'); tag.style.cssText += `background:var(--accent);color:#fff;border-radius:999px;padding:16px 34px;font:600 ${fsz(30)}px var(--mono);letter-spacing:.18em`;
   const price = big('Pro Report<br><span style="color:var(--accent)">$99</span>', fsz(TALL ? 150 : 130));
   const was = el('until Jan 15 · then $149', 'abs'); was.style.cssText += `font:600 ${fsz(44)}px var(--font);color:var(--muted)`;
-  const feats = ['50 buyer questions × 6 AI engines', 'Who AI recommends instead of you', 'The pages AI reads, to get onto', 'Fix kit + 4-week content plan', 'Action plan for your team', 'Free re-run: before / after'].map((f) => { const e = el(`<span style="color:var(--accent);margin-right:18px">✓</span>${f}`, 'abs'); e.style.cssText += `font:600 ${fsz(TALL ? 52 : 44)}px var(--font);letter-spacing:-.01em;width:${CW}px`; return e; });
+  const feats = ['50 buyer questions · 5 AI engines + live web', 'Who AI recommends instead of you', 'The pages AI reads, to get onto', 'Fix kit + 4-week content plan', 'Action plan for your team', 'Free re-run: before / after'].map((f) => { const e = el(`<span style="color:var(--accent);margin-right:18px">✓</span>${f}`, 'abs'); e.style.cssText += `font:600 ${fsz(TALL ? 52 : 44)}px var(--font);letter-spacing:-.01em;width:${CW}px`; return e; });
   const once = big('One-time. No subscription.<br><span style="color:var(--muted);font-weight:600">7-day money-back guarantee.</span>', fsz(TALL ? 64 : 56));
   const cta = big('Start with a free check.', fsz(TALL ? 80 : 72));
   render = t => {
