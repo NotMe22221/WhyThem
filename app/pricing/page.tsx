@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PRICING_FAQ: [string, string][] = [
-  ["Why do prices go up?", "Early-buyer pricing: each report starts low and goes up $30 after every 10 sales, up to $500. The counter only moves on real paid orders (every one counts, including orders at a held price or with a code), and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
+  ["Why do prices go up?", "Early-buyer pricing: the Pro Report and done-for-you start low and go up $30 after every 10 paid sales, up to $500; the Snapshot rises with its own sales and always stays at least $30 below the Pro Report. The counter only moves on real paid orders (every one counts, including orders at a held price or with a code), and you always pay the price shown at checkout. The earlier you buy, the less you pay."],
   [
     "How do price holds and launch codes work?",
     "Prices rise $30 after every 10 real paid orders; a free check with your email holds that day's Snapshot and Pro prices for you for 48 hours (never extended; if a price rises after it runs out, we may email you once, within two days of the rise, with one more 48-hour hold at the prices from just before it), and a launch code works only until the expiry shown with it and while its uses last, both enforced by Stripe.",
@@ -81,8 +81,8 @@ async function AnswerFirst() {
         $399 or 25 for $999, and Snapshot and Pro reports have a 7-day money-back guarantee.
       </p>
       <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-muted">
-        <strong className="font-medium text-foreground">Early-buyer pricing.</strong> Each report starts low and goes up $
-        {LADDER.STEP_CENTS / 100} after every {LADDER.PER_SLOT} sales, up to ${LADDER.MAX_CENTS / 100}. Only real paid orders move the price
+        <strong className="font-medium text-foreground">Early-buyer pricing.</strong> Prices start low and go up $
+        {LADDER.STEP_CENTS / 100} after every {LADDER.PER_SLOT} paid sales of that report, up to ${LADDER.MAX_CENTS / 100} (the Snapshot always stays at least $30 below the Pro Report). Only real paid orders move the price
         {pro ? ` (Pro Report: ${pro})` : ""}. You pay the price shown when you check out.
       </p>
     </>
@@ -99,7 +99,7 @@ export default function Pricing() {
         <p className="mt-4 max-w-[62ch] leading-relaxed text-muted">
           AI-search audits from agencies often cost hundreds to thousands of dollars, and monitoring tools charge every month to watch a number. Most companies first need
           to know where they stand and what to fix. That&apos;s what this is: live answers from 5 AI engines (plus live web answers on Pro), a ranked fix plan, and on Pro a free re-run to
-          prove it worked.
+          see what changed.
         </p>
         <p className="mt-5 text-sm text-muted">
           Not sure yet?{" "}
