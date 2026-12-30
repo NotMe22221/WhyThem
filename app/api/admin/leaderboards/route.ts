@@ -3,30 +3,14 @@ import { revalidateTag } from "next/cache";
 import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
-import { adminPasswordOk, isAdmin } from "@/lib/session";
-import { adminLoginAttempt } from "@/lib/admin-login";
-import { clientKey } from "@/lib/guards";
+import { adminApiAuth } from "@/lib/admin-api";
 import { createReport, kickoff } from "@/lib/reports";
 import { normalizeDomain } from "@/lib/domains";
 import { slugify } from "@/lib/leaderboards";
 
-/**
- * Admin-only leaderboard API, for scripts and the owner's tools: the same actions as /admin/leaderboards.
- * Auth: the admin session cookie, or `Authorization: Bearer <ADMIN_PASSWORD>`. A bearer attempt goes through the same
- * brute-force brake as the /admin sign-in form (wrong passwords count per IP and overall), so this adds no easier way in.
- */
-async function authorized(req: NextRequest): Promise<Response | null> {
-  if (await isAdmin()) return null;
-  const h = req.headers.get("authorization") ?? "";
-  const m = /^Bearer\s+(.+)$/i.exec(h);
-  if (!m) return new Response("Not found", { status: 404 });
-  const result = await adminLoginAttempt(clientKey(req), adminPasswordOk(m[1].trim()));
-  if (result === "ok") return null;
-  return Response.json({ error: result === "limit" ? "Too many wrong attempts. Try again in an hour." : "Unauthorized" }, { status: result === "limit" ? 429 : 401 });
-}
-
+/** Admin-only leaderboard API (same actions as /admin/leaderboards). Auth: lib/admin-api. */
 export async function GET(req: NextRequest) {
-  const denied = await authorized(req);
+  const denied = await adminApiAuth(req);
   if (denied) return denied;
   const db = await getDb();
   const boards = await db.select().from(schema.leaderboards).orderBy(desc(schema.leaderboards.updatedAt));
@@ -57,7 +41,7 @@ const Body = z.discriminatedUnion("action", [
 ]);
 
 export async function POST(req: NextRequest) {
-  const denied = await authorized(req);
+  const denied = await adminApiAuth(req);
   if (denied) return denied;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Bad request", issues: parsed.error.issues }, { status: 400 });
