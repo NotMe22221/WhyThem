@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { stripe } from "@/lib/stripe";
 import { onCheckoutCompleted } from "@/lib/fulfill";
@@ -19,6 +19,16 @@ export async function reconcileOrder(order: Pick<OrderRow, "id" | "status" | "st
     if (!s || !order.stripeCheckoutSessionId || !WAITING.includes(order.status)) return false;
     const session = await s.checkout.sessions.retrieve(order.stripeCheckoutSessionId);
     if (session.metadata?.orderId !== order.id) return false;
+    if (session.status === "expired") {
+      // Never paid and can't be any more: remember it so the sweep stops asking Stripe (status stays "pending" for the
+      // checkout-recovery emails, which read Stripe themselves).
+      const db = await getDb();
+      await db
+        .update(schema.orders)
+        .set({ metadata: sql`coalesce(${schema.orders.metadata}, '{}'::jsonb) || '{"stripeSessionExpired": true}'::jsonb` })
+        .where(eq(schema.orders.id, order.id));
+      return false;
+    }
     if (session.status !== "complete") return false;
     if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") return false;
     await onCheckoutCompleted(s, session);
@@ -43,7 +53,7 @@ export async function reconcileForReport(reportId: string): Promise<boolean> {
   return order ? reconcileOrder(order) : false;
 }
 
-/** Cron sweep: waiting orders from the last 3 days that are at least 2 minutes old (the webhook usually wins before that). */
+/** Cron sweep: waiting orders from the last 30 days, at least 2 minutes old (the webhook usually wins before that), skipping sessions already seen expired. */
 export async function reconcilePendingOrders(limit = 15): Promise<number> {
   const db = await getDb();
   const O = schema.orders;
@@ -51,7 +61,7 @@ export async function reconcilePendingOrders(limit = 15): Promise<number> {
   const rows = await db
     .select({ id: O.id, status: O.status, stripeCheckoutSessionId: O.stripeCheckoutSessionId })
     .from(O)
-    .where(and(inArray(O.status, WAITING), isNotNull(O.stripeCheckoutSessionId), gte(O.createdAt, new Date(now - 3 * 864e5)), lte(O.createdAt, new Date(now - 2 * 60_000))))
+    .where(and(inArray(O.status, WAITING), isNotNull(O.stripeCheckoutSessionId), gte(O.createdAt, new Date(now - 30 * 864e5)), lte(O.createdAt, new Date(now - 2 * 60_000)), sql`coalesce((${O.metadata}->>'stripeSessionExpired')::boolean, false) = false`))
     .orderBy(desc(O.createdAt))
     .limit(limit);
   let n = 0;

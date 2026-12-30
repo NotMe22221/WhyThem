@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const retrieve = vi.fn();
 const onCheckoutCompleted = vi.fn();
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ getDb: vi.fn(), schema: { orders: {} } }));
+const update = vi.fn(() => ({ set: () => ({ where: async () => undefined }) }));
+vi.mock("@/lib/db", () => ({ getDb: async () => ({ update }), schema: { orders: { metadata: "metadata", id: "id" } } }));
 vi.mock("@/lib/stripe", () => ({ stripe: () => ({ checkout: { sessions: { retrieve } } }) }));
 vi.mock("@/lib/fulfill", () => ({ onCheckoutCompleted: (...a: unknown[]) => onCheckoutCompleted(...a) }));
 
@@ -35,6 +36,14 @@ describe("reconcileOrder (missed-webhook safety net)", () => {
     expect(await reconcileOrder(order)).toBe(false);
     expect(await reconcileOrder(order)).toBe(false);
     expect(await reconcileOrder(order)).toBe(false);
+    expect(onCheckoutCompleted).not.toHaveBeenCalled();
+  });
+
+  it("marks expired sessions so the sweep stops checking them", async () => {
+    update.mockClear();
+    retrieve.mockResolvedValue({ status: "expired", payment_status: "unpaid", metadata: { orderId: "o1" } });
+    expect(await reconcileOrder(order)).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
     expect(onCheckoutCompleted).not.toHaveBeenCalled();
   });
 
