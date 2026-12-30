@@ -18,6 +18,7 @@ import { dollars } from "@/lib/ladder";
 import { liveSlots } from "@/lib/slots";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { privateTitle } from "@/components/report/meta";
+import { hasFixPrompts } from "@/lib/fix-prompt";
 
 export async function generateMetadata(props: PageProps<"/r/[id]">): Promise<Metadata> {
   return privateTitle(props, "AI visibility report");
@@ -135,6 +136,7 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
       rerun={rerun}
       answersHref={`/r/${r.id}/answers${viewQ}`}
       pdfHref={`/api/report/${r.id}/pdf${viewQ}`}
+      fixesMdHref={hasFixPrompts(view.kind) ? `/api/report/${r.id}/fixes${viewQ}` : undefined}
       isOwner={owner}
       isRerun={isRerun}
       stats={stats}

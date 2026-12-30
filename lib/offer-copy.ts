@@ -17,6 +17,12 @@ export const OFFER = {
 } as const;
 
 /**
+ * The fix prompts (lib/fix-prompt): every fix in a paid report has a "Copy as AI-agent prompt" button, and the fix plan
+ * downloads as one .md file (/api/report/<id>/fixes). Snapshot gets them too; this line is sold on the Pro list only.
+ */
+export const FIX_PROMPTS = "Every fix as a copy-paste prompt for Claude, ChatGPT or Cursor, plus a .md download";
+
+/**
  * What we say about checking our numbers. True since the report links each number to a filtered view of its answers
  * (/r/<id>/answers?q=…&engine=…; checked in the live /sample HTML on Dec 24 2026). Kept apart from OFFER: tests/offers.test.ts
  * still guards OFFER against this claim from before those links existed (plan WS5 task 4 restores it; the merge flips

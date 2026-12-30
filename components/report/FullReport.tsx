@@ -25,7 +25,7 @@ import {
 } from "@/lib/report-numbers";
 import { Bar, Cell, Light, ScoreDial, Section, TableRegion, cellColor, engineLabel, engineShort } from "./parts";
 import { ReportNav } from "@/components/app/ReportNav";
-import { IconAlert, IconArrow, IconCheck, IconChevron, IconLock, IconShare, IconX } from "@/components/app/icons";
+import { IconAlert, IconArrow, IconCheck, IconChevron, IconDownload, IconLock, IconShare, IconX } from "@/components/app/icons";
 import { CopyButton } from "./CopyButton";
 import { PrintButton } from "./PrintButton";
 import { PrintExpand } from "./PrintExpand";
@@ -33,6 +33,7 @@ import { ShareBar } from "@/components/ShareBar";
 import { Changes } from "./Changes";
 import { intentLabel } from "@/components/app/checkout-parts";
 import { startHere, type StartAction } from "@/lib/start-here";
+import { comparisonText, faqText, fixPrompts } from "@/lib/fix-prompt";
 
 const NAV: [string, string][] = [
   ["summary", "Scorecard"],
@@ -58,6 +59,7 @@ export function FullReport({
   answersHref,
   upgradeLabel,
   pdfHref,
+  fixesMdHref,
   sample,
   isOwner = false,
   isRerun = false,
@@ -76,6 +78,8 @@ export function FullReport({
   answersHref?: string;
   upgradeLabel?: string;
   pdfHref?: string;
+  /** "Download fixes (.md)": /api/report/<id>/fixes with the viewer's token. Paid reports only. */
+  fixesMdHref?: string;
   previous?: ViewReport;
   rerun?: React.ReactNode;
   /** The buyer's own link (?t=), not a shared (?s=) view. */
@@ -151,6 +155,8 @@ export function FullReport({
   const facts = factCheckCopy(x.factErrors);
   const firstSteps = startHere(r, { planHref });
   const nav = firstSteps.length ? NAV : NAV.filter(([id]) => id !== "start-here");
+  // Paid reports: every fix as a self-contained prompt for an AI coding/writing agent (lib/fix-prompt). Free checks: none.
+  const prompts = fixPrompts(r, h);
 
   return (
     <div style={{ ["--brand" as string]: brandColor }}>
@@ -989,6 +995,14 @@ export function FullReport({
               </Link>
             </div>
           )}
+          {fixesMdHref && r.fixes.length > 0 && (
+            <div className="no-print mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-muted">Every fix has a ready-made prompt for Claude, ChatGPT, Cursor, Claude Code or Codex.</p>
+              <a href={fixesMdHref} download className="btn-ghost btn-sm shrink-0 self-start sm:self-auto">
+                <IconDownload className="h-4 w-4 text-muted" /> Download fixes (.md)
+              </a>
+            </div>
+          )}
           <div className="space-y-8">
             {[30, 60, 90].map((phase) => {
               const list = r.fixes.filter((f) => f.phase === phase);
@@ -1021,6 +1035,12 @@ export function FullReport({
                               </span>
                             ))}
                           </p>
+                        )}
+                        {prompts[f.id] && (
+                          <div className="no-print mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3">
+                            <CopyButton text={prompts[f.id]} label="Copy as AI-agent prompt" />
+                            <span className="text-xs text-muted">Paste it into Claude, ChatGPT, Cursor, Claude Code or Codex.</span>
+                          </div>
                         )}
                       </details>
                     ))}
@@ -1248,14 +1268,10 @@ function DfyCard({ href, brand, rival, pages }: { href: string; brand: string; r
 }
 
 function FixKitView({ kit }: { kit: NonNullable<ViewReport["fixkit"]> }) {
-  const faqText = kit.faq.map((f) => `Q: ${f.q}\nA: ${f.a}`).join("\n\n");
-  const cp = kit.comparisonPage;
-  const compText = cp
-    ? `# ${cp.h1}\n\n${cp.intro}\n\n| Feature | Us | Them |\n|---|---|---|\n${cp.rows.map((r) => `| ${r.feature} | ${r.us} | ${r.them} |`).join("\n")}\n\n## Who should choose which\n${cp.whoShouldChoose}\n\n${cp.faq.map((f) => `**${f.q}**\n${f.a}`).join("\n\n")}`
-    : "";
+  const compText = comparisonText(kit);
   return (
     <div className="space-y-6">
-      <Asset title="FAQ answering your buyers' questions" text={faqText} />
+      <Asset title="FAQ answering your buyers' questions" text={faqText(kit)} />
       {kit.faqJsonLd && <Asset title="FAQPage structured data (optional)" text={kit.faqJsonLd} mono />}
       {compText && <Asset id="fixkit-comparison" title="Comparison page outline" text={compText} />}
       {kit.factsPage && <Asset title="“At a glance” facts page" text={kit.factsPage} />}

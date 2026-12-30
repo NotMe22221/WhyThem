@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Price, SlotNote } from "@/components/SlotPrice";
 import { GUARANTEE } from "@/lib/guarantee";
-import { LICENSE_COPY, OFFER, PROOF } from "@/lib/offer-copy";
+import { FIX_PROMPTS, LICENSE_COPY, OFFER, PROOF } from "@/lib/offer-copy";
 import { getSlots } from "@/lib/slots";
 import { LICENSE_IDS } from "@/lib/pipeline/presets";
 import { licenseQuote } from "@/lib/license-pricing";
@@ -41,6 +41,7 @@ export function PricingCards({ domain, teaser, held }: { domain?: string; teaser
             "Outreach list: the pages to get onto",
             "Fact-check of what AI says about you",
             "Fix kit: FAQ, comparison page, pitch emails",
+            FIX_PROMPTS,
             "One free re-run with before/after comparison",
           ]}
           href={q("pro")}

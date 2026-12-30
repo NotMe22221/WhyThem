@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GUARANTEE } from "@/lib/guarantee";
 import { IconCheck, IconChevron, IconClock, IconLock, IconPlus, IconX } from "@/components/app/icons";
 import { IntentTag, Spinner, Stepper } from "@/components/app/checkout-parts";
-import { LICENSE_SESSION_KEY, OFFER } from "@/lib/offer-copy";
+import { FIX_PROMPTS, LICENSE_SESSION_KEY, OFFER } from "@/lib/offer-copy";
 import { dollars, type LadderView } from "@/lib/ladder";
 import { LadderTrack } from "@/components/LadderTrack";
 import { HoldNotice, type HoldInfo } from "@/components/HoldNotice";
@@ -37,6 +37,7 @@ const INCLUDED: Record<Tier, string[]> = {
     "Outreach list: the cited pages that leave you out",
     "Fact-check of what AI says about you",
     "Fix kit: FAQ, comparison page, pitch emails",
+    FIX_PROMPTS,
     "One free re-run with before/after comparison",
     "Everything in Snapshot",
   ],
