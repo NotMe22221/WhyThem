@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { io } from "next/cache";
 import type { Metadata } from "next";
 import { ensureShareToken, getReport, reportAccess } from "@/lib/reports";
@@ -19,6 +19,7 @@ import { liveSlots } from "@/lib/slots";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { privateTitle } from "@/components/report/meta";
 import { hasFixPrompts } from "@/lib/fix-prompt";
+import { reconcileForReport } from "@/lib/reconcile";
 
 export async function generateMetadata(props: PageProps<"/r/[id]">): Promise<Metadata> {
   return privateTitle(props, "AI visibility report");
@@ -36,6 +37,10 @@ async function ReportPageInner(props: PageProps<"/r/[id]">) {
   // Shared links (?s=) are read-only: no upgrade credit, re-run, action plan edits or the buyer's email.
   const owner = access === "owner";
 
+  if (owner && sp.paid === "1" && r.status === "awaiting_payment" && (await reconcileForReport(r.id))) {
+    // Stripe confirmed the payment directly (its webhook hadn't arrived yet): reload so the page shows the build.
+    redirect(`/r/${r.id}?t=${encodeURIComponent(t!)}&paid=1`);
+  }
   if (r.status !== "complete" || !r.metrics) {
     return (
       <div>

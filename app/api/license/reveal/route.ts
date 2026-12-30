@@ -7,6 +7,7 @@ import { clientKey } from "@/lib/guards";
 import { rateLimit } from "@/lib/reports";
 import { dropSealedWhenDelivered, openKey, revealTokenHash } from "@/lib/licenses";
 import { LICENSES, isLicenseId } from "@/lib/pipeline/presets";
+import { reconcileOrder } from "@/lib/reconcile";
 
 const Body = z.object({ o: z.string().uuid(), rt: z.string().min(10).max(100) });
 const PAID = ["paid", "partially_refunded", "dev_unpaid"];
@@ -31,6 +32,10 @@ export async function POST(req: NextRequest) {
   if (!order || !isLicenseId(order.tier) || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return Response.json({ error: "This link isn't valid." }, { status: 404 });
   const product = LICENSES[order.tier];
   const base = { tier: product.tier, total: product.reports, label: product.label, email: meta.email ?? null };
+  if (WAITING.includes(order.status) && (await reconcileOrder(order))) {
+    // Stripe says it's paid but the webhook hasn't arrived: fulfilled now; the next poll reveals the key.
+    return Response.json({ pending: true, ...base });
+  }
   if (WAITING.includes(order.status)) return Response.json({ pending: true, ...base });
   if (!PAID.includes(order.status)) return Response.json({ error: "This license was refunded or its payment didn't go through." }, { status: 409 });
   const [lic] = await db.select().from(schema.licenses).where(eq(schema.licenses.orderId, order.id));
