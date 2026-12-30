@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { IconCheck, IconChevron, IconLink, IconLock } from "@/components/app/icons";
 import { isOverdue, nextTask, taskAnchor, weekTasks } from "@/lib/plan";
+import { CopyButton } from "@/components/report/CopyButton";
 
 type Task = {
   id: string;
@@ -15,6 +16,8 @@ type Task = {
   carried?: boolean;
   /** Due after the re-run window closes. */
   afterRerun?: boolean;
+  /** Paid reports: the fix as a self-contained prompt for an AI agent (lib/fix-prompt). */
+  prompt?: string;
 };
 
 const fmtDue = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -123,6 +126,7 @@ export function PlanChecklist({
             <IconChevron className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
           </summary>
           <p className="mb-3 whitespace-pre-wrap text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere]">{t.detail}</p>
+          <AgentPrompt prompt={t.prompt} />
         </details>
       </li>
     );
@@ -259,6 +263,7 @@ function ThisWeek({
                     <IconChevron className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                   </summary>
                   <p className="mb-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere]">{t.detail}</p>
+                  <AgentPrompt prompt={t.prompt} />
                 </details>
               </li>
             );
@@ -287,6 +292,17 @@ function ThisWeek({
 }
 
 /** Copy a link; only says "Copied" when the browser really copied it, otherwise shows the link to select by hand. */
+/** "Copy as AI-agent prompt" under a fix's how-to (paid reports only: free-check tasks carry no prompt). */
+function AgentPrompt({ prompt }: { prompt?: string }) {
+  if (!prompt) return null;
+  return (
+    <div className="no-print mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <CopyButton text={prompt} label="Copy as AI-agent prompt" />
+      <span className="text-xs text-muted">For Claude, ChatGPT, Cursor, Claude Code or Codex.</span>
+    </div>
+  );
+}
+
 export function CopyLink({ url, label = "Copy team link", className = "btn-ghost btn-sm" }: { url: string; label?: string; className?: string }) {
   const [st, setSt] = useState<"idle" | "copied" | "manual">("idle");
   return (

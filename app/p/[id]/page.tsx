@@ -11,6 +11,9 @@ import { GUARANTEE } from "@/lib/guarantee";
 import { PageLoading } from "@/components/PageLoading";
 import { CopyLink, PlanChecklist } from "@/components/PlanChecklist";
 import { privateTitle } from "@/components/report/meta";
+import { fixPrompts } from "@/lib/fix-prompt";
+import { answerStats } from "@/lib/report-stats";
+import { headlineNumbers } from "@/lib/report-numbers";
 import { IconArrowLeft, IconCalendar, IconDownload, IconMail, IconShare } from "@/components/app/icons";
 
 const longDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
@@ -39,6 +42,8 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
   const openCount = openTaskCount(tasks, state);
   // One name for the paid report across the page: white-label prospects never see WhyThem's tier names.
   const label = fullReportLabel(wl);
+  // Paid reports: each fix task carries the same AI-agent prompt as the report's fix plan (none on a free check).
+  const prompts = isFree ? {} : fixPrompts(v, headlineNumbers(v.metrics, await answerStats({ id: r.id, completedAt: r.completedAt, metrics: v.metrics })));
   const upsell = owner && isFree && lockedCount > 0 ? <Upsell wl={wl} domain={v.domain} id={id} token={t!} locked={lockedCount} /> : null;
   // Pro owners with work left can hand it over (WS4 prices the upgrade; the Pro payment counts toward it). Not from a
   // re-run's plan: it shares the original's order, so the Pro payment could be credited twice.
@@ -112,7 +117,7 @@ async function PlanInner(props: PageProps<"/p/[id]">) {
           tokenParam={tokenParam}
           initial={state}
           now={new Date().toISOString()}
-          tasks={all.map((x) => ({ ...x, due: x.due.toISOString() }))}
+          tasks={all.map((x) => ({ ...x, due: x.due.toISOString(), prompt: !x.locked && x.id.startsWith("fix:") ? prompts[x.id.slice(4)] : undefined }))}
           lockedNote={`In ${label}`}
           weekExtras={weekExtras}
         />
