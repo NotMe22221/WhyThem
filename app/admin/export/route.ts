@@ -1,12 +1,13 @@
 import { NextRequest } from "next/server";
-import { isAdmin } from "@/lib/session";
+import { adminApiAuth } from "@/lib/admin-api";
 import { exportData, orderDispute, orderFee, profitSummary, toCsv } from "@/lib/export";
 
 const usd = (c: number) => (c / 100).toFixed(2);
 
 /** Private export for the Hackmas judges: orders (no customer emails), cost ledger, and the profit summary. */
 export async function GET(req: NextRequest) {
-  if (!(await isAdmin())) return new Response("Unauthorized", { status: 401 });
+  const denied = await adminApiAuth(req);
+  if (denied) return denied.status === 404 ? new Response("Unauthorized", { status: 401 }) : denied;
   const file = req.nextUrl.searchParams.get("file");
   const { orders, costs } = await exportData();
   const stamp = new Date().toISOString().slice(0, 10);
